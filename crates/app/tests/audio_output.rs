@@ -30,6 +30,13 @@ fn pump(app: &mut App, engine: &Engine, ms: u64) -> Vec<String> {
     notices
 }
 
+/// The track plays through an output: mpv names the track while it tries
+/// one, before the output opens or fails.
+fn sounds(app: &App) -> bool {
+    app.model.int(PropertyId::CurrentAudio).is_some()
+        && app.model.text(PropertyId::CurrentAo).is_some()
+}
+
 #[test]
 fn the_track_comes_back_when_an_output_opens_again() {
     let dir = std::env::temp_dir().join(format!("rvp-output-{}", std::process::id()));
@@ -72,16 +79,26 @@ fn the_track_comes_back_when_an_output_opens_again() {
         "{notices:?}"
     );
 
-    // An output opens again. RVP reads the device list every RETRY while
-    // the track waits, and takes the track back once a device is named:
-    // where the system names none (a build machine without sound), the
-    // track waits on.
-    engine.set_text("ao", "null").expect("ao");
+    // RVP reads the device list RETRY after the loss and selects the
+    // track again once a device is named, but the output still does not
+    // open (a device the system names that is not ready yet, the owner's
+    // log of 2026-12-17): the track stays lost and RVP tries again later.
     let listed = engine
         .get_text("audio-device-list")
         .is_some_and(|list| has_device(&list));
-    let deadline = Instant::now() + RETRY * 3;
-    while app.model.int(PropertyId::CurrentAudio).is_none() && Instant::now() < deadline {
+    pump(
+        &mut app,
+        &engine,
+        (RETRY * 3 / 2).as_millis().try_into().unwrap_or(3000),
+    );
+    assert!(!sounds(&app), "no output opens yet");
+
+    // Now an output opens: the next try, twice RETRY after the first,
+    // brings the track back. Where the system names no device (a build
+    // machine without sound), the track waits on.
+    engine.set_text("ao", "null").expect("ao");
+    let deadline = Instant::now() + RETRY * 4;
+    while !sounds(&app) && Instant::now() < deadline {
         pump(&mut app, &engine, 50);
     }
     if listed {
@@ -89,7 +106,7 @@ fn the_track_comes_back_when_an_output_opens_again() {
         assert_eq!(app.model.text(PropertyId::CurrentAo), Some("null"));
     } else {
         eprintln!("note: no sound device is listed here; the track waits for one");
-        assert_eq!(app.model.int(PropertyId::CurrentAudio), None);
+        assert!(!sounds(&app));
     }
     engine.quit().expect("quit");
     let _ = std::fs::remove_dir_all(&dir);

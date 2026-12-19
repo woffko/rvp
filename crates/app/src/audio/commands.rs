@@ -1069,10 +1069,13 @@ impl App {
                     );
                     notice = Some(UiRequest::Osd("Audio: no sound device".to_owned()));
                 }
-                Output::Back(track) => {
+                Output::Back { track, attempt } => {
                     crate::log::report(
                         crate::log::Level::Info,
-                        &format!("audio: a sound device is back; audio track {track} again"),
+                        &format!(
+                            "audio: a sound device is listed; audio track {track} again \
+                             (try {attempt})"
+                        ),
                     );
                     drop(engine.set_text("aid", &track.to_string()));
                 }
