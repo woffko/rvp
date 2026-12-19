@@ -616,13 +616,26 @@ fn title_bar_and_video_drag_move_the_window() {
             .release(&mut chrome, &bindings, window(), 110, 50, Button::Left)
             .is_empty()
     );
-    // Not while maximized.
+    // A hand's tremble while clicking stays a click: the move starts at
+    // Qt's drag distance (10 pixels), not at 4.
+    pointer.press(&mut chrome, window(), 100, 50, Button::Left);
+    assert!(pointer.moved(&mut chrome, window(), 103, 53).is_empty());
+    assert_eq!(
+        pointer.release(&mut chrome, &bindings, window(), 103, 53, Button::Left),
+        vec![Effect::Action(Action::PlayPause)]
+    );
+    // Not while maximized, where a press on the video stays a click
+    // however far it travels.
     let maximized = Context {
         movable: false,
         ..window()
     };
     pointer.press(&mut chrome, maximized, 100, 50, Button::Left);
     assert!(pointer.moved(&mut chrome, maximized, 110, 50).is_empty());
+    assert_eq!(
+        pointer.release(&mut chrome, &bindings, maximized, 130, 60, Button::Left),
+        vec![Effect::Action(Action::PlayPause)]
+    );
 }
 
 /// M14's Mouse page options: only the title bar moves the window, drags
@@ -924,11 +937,12 @@ fn the_control_panel_has_its_own_window_pages_and_sliders() {
             .press(&mut chrome, panel, 1, 1, Button::Left)
             .is_empty()
     );
+    assert!(pointer.moved(&mut chrome, panel, 9, 1).is_empty());
     assert_eq!(
-        pointer.moved(&mut chrome, panel, 9, 1),
+        pointer.moved(&mut chrome, panel, 11, 1),
         vec![Effect::StartMove]
     );
-    pointer.release(&mut chrome, &bindings, panel, 9, 1, Button::Left);
+    pointer.release(&mut chrome, &bindings, panel, 11, 1, Button::Left);
     pointer.press(&mut chrome, panel, 15, 30, Button::Right);
     assert!(
         pointer

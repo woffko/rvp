@@ -27,7 +27,10 @@
 //!   skin area or the video moves it; with "prevent window from being
 //!   dragged outside of title bar" ([`PointerOptions::drag_title_only`],
 //!   M14) only the title bar does. The move starts once the pointer
-//!   travels a few pixels, so clicks and double clicks stay clicks.
+//!   travels [`MOVE_DISTANCE`] (Qt's drag distance), so clicks and double
+//!   clicks stay clicks; where the window cannot move (maximized,
+//!   fullscreen, only the title bar moves it) a press on the video stays a
+//!   click however the pointer travels.
 //! * With [`PointerOptions::drag_picture`] a drag on the video with Alt
 //!   pans the picture, with Ctrl zooms it and with Shift stretches it; with
 //!   [`PointerOptions::drag_subtitles`] one with Ctrl+Alt moves the
@@ -42,9 +45,10 @@
 //!   resize border and no mouse gestures; dragging its background moves it.
 //! * In the video area the bound gestures apply; with
 //!   `left_click_video_only` the left click acts nowhere else. A single
-//!   click acts at once (section 4: reaction under 50 ms). When it turns into
-//!   a double click, a toggling single-click action is undone first, so a
-//!   double click leaves play/pause as it was.
+//!   click acts as the button is let go (section 4: reaction under 50 ms
+//!   from then), since a press that travels may move the window. When it
+//!   turns into a double click, a toggling single-click action is undone
+//!   first, so a double click leaves play/pause as it was.
 
 use rvp_skin::hit::Hit;
 
@@ -79,6 +83,12 @@ const BORDER: i32 = 5;
 const CORNER: i32 = 16;
 /// Pointer travel that turns a press in the video area into a window move.
 const DRAG_DISTANCE: i32 = 4;
+/// How far (along both axes together) a press on the title bar, an empty
+/// skin area or the video travels before it moves the window: Qt's default
+/// drag distance, which Windows' platform plugin keeps. At 4 pixels a
+/// hand's tremble while clicking on the video moved the window by nothing
+/// and lost the click, play/pause among them (the owner, 2026-12-19).
+const MOVE_DISTANCE: i32 = 10;
 
 /// The pointer shape over the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -847,7 +857,7 @@ impl Pointer {
                 click,
                 title,
             } => {
-                if (x - x0).abs() + (y - y0).abs() >= DRAG_DISTANCE {
+                if (x - x0).abs() + (y - y0).abs() >= MOVE_DISTANCE {
                     // A drag on 360° video turns the view instead.
                     if click && ctx.turn_view {
                         self.drag = Drag::Turn { x, y };
@@ -856,8 +866,20 @@ impl Pointer {
                             dy: y - y0,
                         }];
                     }
+                    let moves = ctx.movable && (title || !ctx.options.drag_title_only);
+                    if click && !moves {
+                        // Nothing for a drag to do: still a click.
+                        return Vec::new();
+                    }
                     self.drag = Drag::Idle;
-                    if ctx.movable && (title || !ctx.options.drag_title_only) {
+                    if moves {
+                        if click {
+                            crate::log::write(
+                                crate::log::Level::Debug,
+                                "pointer: a press on the video travelled: it moves the window, \
+                                 no click",
+                            );
+                        }
                         return vec![Effect::StartMove];
                     }
                 }
@@ -980,7 +1002,14 @@ impl Pointer {
                         chrome.hit(x, y),
                         Some(Hit::Control { element: e, .. }) if e == element
                     );
-                    if !over || chrome.held_back(element) {
+                    if !over {
+                        crate::log::write(
+                            crate::log::Level::Debug,
+                            &format!("pointer: {command} let go off the control: no click"),
+                        );
+                        return Vec::new();
+                    }
+                    if chrome.held_back(element) {
                         return Vec::new();
                     }
                     if let Some(action) = Action::from_skin_command(command) {
