@@ -62,17 +62,18 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
-- The third alpha, v0.1.0-alpha.3 (3671ee3, 2026-11-28), is the newest
+- The fourth alpha, v0.1.0-alpha.4 (a5fa882, 2026-12-19), is the newest
   pre-release on the repository's Releases page: the Windows installer
   and portable ZIP built in WSL with the libmpv of the release
   `libmpv-20261029` (which CI's Windows jobs build and test with too),
   the Linux AppImage and .deb from CI at that commit, and
   SHA256SUMS.txt. Before it went out: `cargo xtask ci`, GitHub's CI, the
   Windows VM's `m3`, `m18` and `m8` (the installer's `m8-all.ps1` on the
-  release's own file) and the kit's `m2build` and `m18` on the Ubuntu VM
-  (`m18` again on its own: right after `m2build` the VM took 86 s to
-  show the first frame, and a check timed out). The second alpha,
-  v0.1.0-alpha.2 (45ae990, 2026-11-21), was made the same way.
+  release's own file; one Crystality check of its BlackSpace part timed
+  out while the VM was loaded, and `m7` again passed whole) and the kit's
+  `m2build` and then `m18` on the Ubuntu VM. The third and second alphas,
+  v0.1.0-alpha.3 (3671ee3, 2026-11-28) and v0.1.0-alpha.2 (45ae990,
+  2026-11-21), were made the same way.
 - The first alpha, v0.1.0-alpha.1 (792c29f), keeps its Linux AppImage
   and .deb. Its Windows installer and portable ZIP were withdrawn on
   2026-11-21: they were packaged with an older libmpv build than the one
