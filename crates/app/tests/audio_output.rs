@@ -89,7 +89,14 @@ impl Playing {
     fn wait(&mut self, what: &str, limit: Duration, done: impl Fn(&App) -> bool) {
         let deadline = Instant::now() + limit;
         while !done(&self.app) {
-            assert!(Instant::now() < deadline, "{what}: {:?}", self.notices);
+            assert!(
+                Instant::now() < deadline,
+                "{what}: {:?}, track {:?}, output {:?}, time {:?}",
+                self.notices,
+                self.engine.get_text("current-tracks/audio/id"),
+                self.engine.get_text("current-ao"),
+                self.engine.get_text("time-pos"),
+            );
             self.pump(20);
         }
     }
@@ -270,5 +277,30 @@ fn audio_turned_off_and_the_ends_of_files_are_no_loss() {
     playing.engine.command("stop", &[]).expect("stop");
     playing.pump(300);
     assert!(playing.losses() <= 1, "{:?}", playing.notices);
+    playing.end();
+}
+
+#[test]
+fn a_file_whose_output_changes_as_it_starts_plays_on() {
+    let mut playing = Playing::new("starts", &[LONG], true);
+    // Some of these starts leave mpv without an output, waiting for good.
+    for start in 1..=10 {
+        playing.wait("an output", SOON, sounds);
+        playing
+            .engine
+            .command("ao-reload", &[])
+            .expect("the device changes");
+        playing.wait("playback starts", SOON, |app| {
+            sounds(app)
+                && app
+                    .model
+                    .double(PropertyId::TimePos)
+                    .is_some_and(|time| time > 0.2)
+        });
+        assert_eq!(playing.losses(), 0, "start {start}: {:?}", playing.notices);
+        playing.engine.command("stop", &[]).expect("stop");
+        playing.wait("the file closed", SOON, silent);
+        playing.open(LONG);
+    }
     playing.end();
 }

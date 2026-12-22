@@ -275,7 +275,9 @@ smoothing for users without SVP, after a study of the engines.
   apart, then twice as far each time up to 32 s), until the track plays
   with an output: a listed device may still not open (a monitor's HDMI
   endpoint not ready yet, 2026-12-17). mpv reports nothing while paused,
-  so the shell's one-second tick asks too. Tests make an output fail with
+  so the shell's one-second tick asks too. A device that changes in the
+  moment a file starts can leave mpv waiting for an output for good, the
+  picture too (`aid` "no", then the track, starts both). Tests make an output fail with
   `ao=pcm` into a missing folder (`tests/audio_output.rs`, rvp-engine's
   `headless.rs`). `PropertyId`'s change set holds 64 properties.
 - The second audio device (`crates/app/src/audio/second.rs`) is a second

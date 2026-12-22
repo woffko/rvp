@@ -26,6 +26,14 @@
 //! fast that no observed value changes, and the next read tries again.
 //! While playback is paused mpv reports nothing, so the shell's one-second
 //! tick asks too.
+//!
+//! A device that changes just as a file starts (Windows reports such
+//! changes in bursts) can leave mpv without an output and without an
+//! error: the track is selected and its sound decoded, but no output opens
+//! and playback never starts (libmpv 0.37 and the build of October 2026,
+//! one start in twenty to one in six under load, measured 2026-12-22;
+//! never once a file plays). Selecting the same track again does nothing
+//! then; turning audio off and on starts both.
 
 use std::time::{Duration, Instant};
 
@@ -45,6 +53,9 @@ pub enum Output {
     /// A device is listed: select this track again, the `attempt`th time
     /// for this loss.
     Back { track: i64, attempt: u32 },
+    /// mpv opened no output as the file started and waits: audio off, then
+    /// this track again.
+    Stuck { track: i64 },
 }
 
 /// A track without an output, in which file, when the device list was
@@ -75,6 +86,9 @@ pub struct Watch {
     chosen: Option<i64>,
     /// Playback of this file has started.
     started: bool,
+    /// Since when a track is selected without an output before playback of
+    /// the file started.
+    opening: Option<Instant>,
     lost: Option<Lost>,
 }
 
@@ -112,6 +126,7 @@ impl Watch {
     /// file. mpv has tried its audio by then, and a track given up as the
     /// one of the file before was changes no observed value.
     pub fn first_restart(&mut self) -> bool {
+        self.opening = None;
         !std::mem::replace(&mut self.started, true)
     }
 
@@ -148,9 +163,13 @@ impl Watch {
             if audio.output.is_some() {
                 self.lost = None;
                 self.chosen = None;
+                self.opening = None;
+            } else if !self.started {
+                self.opening.get_or_insert(now);
             }
             return None;
         }
+        self.opening = None;
         let path = audio.path?;
         if audio.output.is_some() || self.lost.is_some() || self.last_track().is_none() {
             return None;
@@ -165,6 +184,20 @@ impl Watch {
             attempts: 0,
         });
         Some(Output::Lost)
+    }
+
+    /// Whether mpv waits for an output it does not open: a file has not
+    /// started [`RETRY`] after its track was left without one. `decoded`
+    /// says whether mpv has sound for an output and none open now (a slow
+    /// source has no sound yet); it is asked only then.
+    pub fn stuck(&mut self, decoded: impl FnOnce() -> bool, now: Instant) -> Option<Output> {
+        let since = self.opening?;
+        if now.saturating_duration_since(since) < RETRY {
+            return None;
+        }
+        self.opening = Some(now);
+        let track = self.last_track()?;
+        decoded().then_some(Output::Stuck { track })
     }
 
     fn last_track(&self) -> Option<i64> {
@@ -446,6 +479,31 @@ mod tests {
             watch.devices(CHANGED, Some(FILE), at(start, 5010)),
             Some(back(4, 1))
         );
+    }
+
+    #[test]
+    fn a_file_that_does_not_start_for_want_of_an_output_is_stuck() {
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        let waits = audio(Some(1), Some(1), None);
+        watch.audio(waits, gave_up, start);
+        watch.audio(waits, gave_up, at(start, 500));
+        assert_eq!(watch.stuck(|| true, at(start, 1999)), None);
+        // No sound decoded yet: a slow source.
+        assert_eq!(watch.stuck(|| false, at(start, 2000)), None);
+        assert_eq!(watch.stuck(|| true, at(start, 3999)), None);
+        let stuck = Some(Output::Stuck { track: 1 });
+        assert_eq!(watch.stuck(|| true, at(start, 4000)), stuck);
+        assert_eq!(watch.stuck(|| true, at(start, 4001)), None);
+        // It starts.
+        let plays = audio(Some(1), Some(1), Some("wasapi"));
+        watch.audio(plays, gave_up, at(start, 4100));
+        assert_eq!(watch.stuck(|| true, at(start, 9000)), None);
+        // Once a file plays, a track without an output is no such wait: it
+        // opens one or is given up.
+        assert!(watch.first_restart());
+        watch.audio(waits, gave_up, at(start, 9000));
+        assert_eq!(watch.stuck(|| true, at(start, 20_000)), None);
     }
 
     #[test]

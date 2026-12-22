@@ -1064,6 +1064,11 @@ impl App {
             };
             found.extend(self.audio_output.audio(audio, gave_up, now));
         }
+        let decoded = || {
+            engine.get_text("current-ao").is_none()
+                && engine.get_text("audio-params/format").is_some()
+        };
+        found.extend(self.audio_output.stuck(decoded, now));
         let listed = if changes.contains(PropertyId::AudioDeviceList) {
             Some(
                 self.model
@@ -1113,6 +1118,17 @@ impl App {
                              (try {attempt})"
                         ),
                     );
+                    drop(engine.set_text("aid", &track.to_string()));
+                }
+                Output::Stuck { track } => {
+                    crate::log::report(
+                        crate::log::Level::Info,
+                        &format!(
+                            "audio: no output opened as the file started; audio off and \
+                             track {track} again"
+                        ),
+                    );
+                    drop(engine.set_text("aid", "no"));
                     drop(engine.set_text("aid", &track.to_string()));
                 }
             }
