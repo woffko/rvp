@@ -158,6 +158,13 @@ smoothing for users without SVP, after a study of the engines.
 - Keep the GUI thread free during playback: no blocking mpv calls in loops
   (`Player::diagnostics` is for rare reads), no disk flushes (use
   `storage::Writer`), and chrome updates through `Player::damaged` only.
+- No press may lose its click (`crates/app/src/pointer.rs`): a button
+  that reaches into the window's 5 px resize border is a button there
+  (every skin's title bar has such), one replaced while it is pressed
+  (Play by Pause) still clicks, and a press drags only from 10 px on. Qt
+  reports the second of two quick clicks as `pressed` and then
+  `doubleClicked`: what a press does must not be done again for the
+  latter.
 - `shell/qml/Main.qml` imports only Qt Quick: Qt Quick Controls and Dialogs
   live in files loaded on first use, which keeps the window's start fast.
 - `shell/build.rs` deletes cxx-qt-build's stale `plugin.qmltypes` before each

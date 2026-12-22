@@ -4,7 +4,9 @@
 //! PotPlayer behaviour reproduced (R1, `docs/r1/mouse-actions.tsv`):
 //!
 //! * Buttons act on release over the same button; releasing elsewhere
-//!   cancels the click.
+//!   cancels the click. A button whose place another one took meanwhile
+//!   (Pause and Play change places as playback does, late while mpv is
+//!   busy) still counts where it was pressed.
 //! * A right click on a control runs its `AltCmdID` (right click on Previous
 //!   is "30 Sec Backward"); elsewhere it is the right-click gesture (the
 //!   context menu).
@@ -23,7 +25,10 @@
 //!   for good where it is let go ([`Effect::SeekRelease`]; owner,
 //!   2026-10-15: the bar shows where it is wanted, not where the video
 //!   already is).
-//! * The frame edges resize the window; dragging the title bar, an empty
+//! * The frame edges resize the window, but for the buttons that reach into
+//!   them: the skins' title bar buttons begin 1 to 4 pixels below the top
+//!   edge, and a press on the upper tenth to third of Close resized the
+//!   window instead (2026-12-22). Dragging the title bar, an empty
 //!   skin area or the video moves it; with "prevent window from being
 //!   dragged outside of title bar" ([`PointerOptions::drag_title_only`],
 //!   M14) only the title bar does. The move starts once the pointer
@@ -50,8 +55,9 @@
 //!   turns into a double click, a toggling single-click action is undone
 //!   first, so a double click leaves play/pause as it was.
 
+use rvp_skin::Rect;
 use rvp_skin::hit::Hit;
-
+use rvp_skin::layout::Kind;
 use rvp_skin::playlist::ListHit;
 
 use crate::action::{Action, ListAction};
@@ -81,13 +87,12 @@ pub const EDGE_BOTTOM: i32 = 8;
 const BORDER: i32 = 5;
 /// Length of the corner zones along the border.
 const CORNER: i32 = 16;
-/// Pointer travel that turns a press in the video area into a window move.
-const DRAG_DISTANCE: i32 = 4;
-/// How far (along both axes together) a press on the title bar, an empty
-/// skin area or the video travels before it moves the window: Qt's default
-/// drag distance, which Windows' platform plugin keeps. At 4 pixels a
-/// hand's tremble while clicking on the video moved the window by nothing
-/// and lost the click, play/pause among them (the owner, 2026-12-19).
+/// How far a press travels before it drags: on the title bar, an empty
+/// skin area or the video (along both axes together) it moves the window,
+/// on playlist rows (up or down) the selected ones. Qt's default drag
+/// distance, which Windows' platform plugin keeps. At 4 pixels a hand's
+/// tremble while clicking on the video moved the window by nothing and
+/// lost the click, play/pause among them (the owner, 2026-12-19).
 const MOVE_DISTANCE: i32 = 10;
 
 /// The pointer shape over the window.
@@ -261,6 +266,8 @@ enum Drag {
     Idle,
     Button {
         element: usize,
+        /// Where it was pressed.
+        rect: Rect,
         command: &'static str,
         menu: Option<&'static str>,
         file: Option<&'static str>,
@@ -491,12 +498,45 @@ fn control_effect(
     Vec::new()
 }
 
+/// Whether a button is under the point. Sliders are none: a seek bar may
+/// lie along the window's whole edge.
+fn on_button(chrome: &Chrome, x: i32, y: i32) -> bool {
+    let Some(Hit::Control {
+        node,
+        command: Some(command),
+        ..
+    }) = chrome.hit(x, y)
+    else {
+        return false;
+    };
+    !command.starts_with(RESIZE_COMMAND)
+        && chrome
+            .layout()
+            .and_then(|placed| placed.nodes.get(node))
+            .is_some_and(|node| node.kind == Kind::Button)
+}
+
+/// Whether the button `element`, pressed at `rect`, is let go at the
+/// point: over it, or where it was when it left the layout meanwhile.
+fn lets_go_on(chrome: &Chrome, element: usize, rect: Rect, x: i32, y: i32) -> bool {
+    if let Some(Hit::Control { element: under, .. }) = chrome.hit(x, y)
+        && under == element
+    {
+        return true;
+    }
+    rect.contains(x, y)
+        && chrome
+            .layout()
+            .is_some_and(|placed| placed.nodes.iter().all(|node| node.element.id != element))
+}
+
 fn target(chrome: &Chrome, ctx: Context, x: i32, y: i32) -> Target {
     // A movable window's edges resize it, also while its bars hide over
-    // the video (Skins > "Auto hide main skin", M14).
+    // the video (Skins > "Auto hide main skin", M14); a button that shows
+    // there is a button.
     if ctx.movable && !ctx.panel {
         let edges = edges_at(x, y, ctx.width, ctx.height);
-        if edges != 0 {
+        if edges != 0 && !(ctx.chrome_shown && on_button(chrome, x, y)) {
             return Target::Edge(edges);
         }
     }
@@ -532,7 +572,7 @@ fn slider_node(chrome: &Chrome, element: usize) -> Option<usize> {
         .layout()?
         .nodes
         .iter()
-        .position(|node| node.element.id == element && node.kind == rvp_skin::layout::Kind::Slider)
+        .position(|node| node.element.id == element && node.kind == Kind::Slider)
 }
 
 /// Where the pointer is along the slider's node.
@@ -635,10 +675,9 @@ impl Pointer {
                     return vec![Effect::StartResize(edges)];
                 }
                 chrome.state.pressed = Some(element);
-                let is_slider = chrome
-                    .layout()
-                    .and_then(|placed| placed.nodes.get(node))
-                    .is_some_and(|n| n.kind == rvp_skin::layout::Kind::Slider);
+                let placed = chrome.layout().and_then(|placed| placed.nodes.get(node));
+                let is_slider = placed.is_some_and(|n| n.kind == Kind::Slider);
+                let rect = placed.map_or(Rect::new(x, y, 1, 1), |n| n.rect);
                 if is_slider {
                     let fraction = slider_fraction(chrome, node, x, y).unwrap_or(0.0);
                     self.drag = Drag::Slider {
@@ -650,6 +689,7 @@ impl Pointer {
                 } else {
                     self.drag = Drag::Button {
                         element,
+                        rect,
                         command,
                         menu,
                         file,
@@ -740,7 +780,7 @@ impl Pointer {
             Drag::Rows {
                 y: start, moving, ..
             } => {
-                if !*moving && (y - *start).abs() < DRAG_DISTANCE {
+                if !*moving && (y - *start).abs() < MOVE_DISTANCE {
                     return Vec::new();
                 }
                 *moving = true;
@@ -765,7 +805,9 @@ impl Pointer {
         }
     }
 
-    /// The second press of a double click (it replaces the press).
+    /// The second press of a double click. Qt reports it as a press first
+    /// (`MouseArea`'s `pressed`, then `doubleClicked`), so [`Self::press`]
+    /// has already acted on it.
     pub fn double_click(
         &mut self,
         chrome: &mut Chrome,
@@ -821,8 +863,10 @@ impl Pointer {
                 self.swallow_release = true;
                 vec![Effect::List(ListEffect::Action(ListAction::AddAlbum))]
             }
-            // Controls take the second click as another click.
-            _ => self.press(chrome, ctx, x, y, button),
+            // Controls took the second press as another press: again here,
+            // the playlist's arrows scrolled twice for it and a tab's mark
+            // deleted two albums.
+            _ => Vec::new(),
         }
     }
 
@@ -993,16 +1037,13 @@ impl Pointer {
             Button::Left => match drag {
                 Drag::Button {
                     element,
+                    rect,
                     command,
                     menu,
                     file,
                     page,
                 } => {
-                    let over = matches!(
-                        chrome.hit(x, y),
-                        Some(Hit::Control { element: e, .. }) if e == element
-                    );
-                    if !over {
+                    if !lets_go_on(chrome, element, rect, x, y) {
                         crate::log::write(
                             crate::log::Level::Debug,
                             &format!("pointer: {command} let go off the control: no click"),

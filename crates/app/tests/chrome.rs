@@ -4,10 +4,13 @@
 
 use rvp_app::chrome::{Chrome, Mode};
 use rvp_app::playback::SeekHover;
-use rvp_app::playlist::Playlists;
-use rvp_app::pointer::{Button, Context, EDGE_LEFT, Effect, Modifiers, Pointer};
+use rvp_app::playlist::{Album, Entry, Playlists, Select};
+use rvp_app::pointer::{
+    Button, Context, EDGE_LEFT, EDGE_RIGHT, EDGE_TOP, Effect, ListEffect, Modifiers, Pointer,
+};
 use rvp_app::{Action, Bindings, view};
 use rvp_engine::{PlayerModel, PropertyId, Value};
+use rvp_skin::playlist::ListHit;
 use rvp_skin::{Image, Rect, Skin, SkinArchive};
 
 fn put(image: &mut Image, rect: Rect, color: [u8; 4]) {
@@ -803,6 +806,83 @@ fn edges_resize_and_show_resize_cursors() {
 }
 
 #[test]
+fn buttons_that_reach_into_the_edges_take_their_whole_picture() {
+    let mut chrome = chrome();
+    let mut pointer = Pointer::default();
+    let bindings = Bindings::potplayer_defaults();
+    let close = chrome
+        .layout()
+        .and_then(|placed| placed.find_command("ID_APP_EXIT"))
+        .expect("Close")
+        .rect;
+    // A pixel below the top edge and two from the right one: most of it
+    // lies in the border and the corner.
+    assert_eq!(close, Rect::new(190, 1, 8, 8));
+    for y in close.y..close.bottom() {
+        for x in close.x..close.right() {
+            pointer.moved(&mut chrome, window(), x, y);
+            assert_eq!(pointer.cursor, rvp_app::pointer::Cursor::Arrow, "{x},{y}");
+            assert!(
+                pointer
+                    .press(&mut chrome, window(), x, y, Button::Left)
+                    .is_empty(),
+                "{x},{y}"
+            );
+            assert_eq!(
+                pointer.release(&mut chrome, &bindings, window(), x, y, Button::Left),
+                vec![Effect::Action(Action::Exit)],
+                "{x},{y}"
+            );
+        }
+    }
+    // Around it the corner still resizes.
+    for (x, y) in [(199, 0), (198, 5), (190, 0)] {
+        assert_eq!(
+            pointer.press(&mut chrome, window(), x, y, Button::Left),
+            vec![Effect::StartResize(EDGE_RIGHT | EDGE_TOP)],
+            "{x},{y}"
+        );
+    }
+    // Hidden bars (Skins > "Auto hide main skin") leave the edge alone.
+    let hidden = Context {
+        chrome_shown: false,
+        ..window()
+    };
+    assert_eq!(
+        pointer.press(&mut chrome, hidden, 195, 2, Button::Left),
+        vec![Effect::StartResize(EDGE_RIGHT | EDGE_TOP)]
+    );
+}
+
+#[test]
+fn a_button_replaced_while_it_is_pressed_still_clicks() {
+    let mut chrome = chrome();
+    let mut pointer = Pointer::default();
+    let bindings = Bindings::potplayer_defaults();
+    let (x, y) = center(&chrome, "CMD_MEDIA_PLAY");
+    pointer.press(&mut chrome, window(), x, y, Button::Left);
+    // Playback starts meanwhile (a click before this one, answered late):
+    // Pause takes Play's place.
+    show(&mut chrome, &playing_model(10.0));
+    assert!(
+        chrome
+            .layout()
+            .is_some_and(|placed| placed.find_command("CMD_MEDIA_PLAY").is_none())
+    );
+    assert_eq!(
+        pointer.release(&mut chrome, &bindings, window(), x, y, Button::Left),
+        vec![Effect::Action(Action::PlayPause)]
+    );
+    // Let go elsewhere it is no click.
+    pointer.press(&mut chrome, window(), x, y, Button::Left);
+    assert!(
+        pointer
+            .release(&mut chrome, &bindings, window(), 100, 50, Button::Left)
+            .is_empty()
+    );
+}
+
+#[test]
 fn fullscreen_uses_the_overlay_bars() {
     let mut chrome = chrome();
     let bindings = Bindings::potplayer_defaults();
@@ -1032,4 +1112,113 @@ fn vlc_controls_take_their_own_clicks() {
         Pointer::default().double_click(&mut chrome, &bindings, ctx, 50, 5, Button::Left),
         vec![Effect::Action(action("toggle-fullscreen"))]
     );
+}
+
+/// A skin that is all playlist panel, with three albums and more entries
+/// than fit.
+fn playlist_chrome() -> Chrome {
+    let markup = "<Skin Version='1.0'>
+<MainSkinArea Image='Atlas.png'>
+<Control>
+\t<Static Align='Client' Contain='CMD_PLAY_LIST_ALBUM_TAB' />
+</Control>
+</MainSkinArea>
+</Skin>
+";
+    let archive = SkinArchive::from_files(
+        "Playlist",
+        [
+            ("VideoSkin.xml", markup.as_bytes().to_vec()),
+            ("atlas.png", atlas()),
+        ],
+    );
+    let skin = Skin::load(archive, "VideoSkin.xml").expect("load the playlist skin");
+    let mut chrome = Chrome::new(Box::leak(Box::new(skin)));
+    let mut lists = Playlists::default();
+    for name in ["Second", "Third"] {
+        lists.albums.push(Album::new(name));
+    }
+    lists.albums[0].entries = (0..100)
+        .map(|index| Entry::new(&format!("/films/{index}.mkv")))
+        .collect();
+    chrome.data = view::data_model(&PlayerModel::new(), &lists, 100.0);
+    chrome.resize(Mode::Window, 400, 300).expect("layout");
+    chrome
+}
+
+/// The middle of what the playlist panel has of this kind.
+fn list_point(chrome: &Chrome, wanted: ListHit) -> (i32, i32) {
+    let geometry = chrome.list_geometry().expect("a playlist panel");
+    let mut points = (0..300)
+        .flat_map(|y| (0..400).map(move |x| (x, y)))
+        .filter(|&(x, y)| rvp_skin::playlist::hit(&geometry, 100, x, y) == Some(wanted));
+    let (left, top) = points.next().expect("shown");
+    let (right, bottom) = points.next_back().unwrap_or((left, top));
+    (i32::midpoint(left, right), i32::midpoint(top, bottom))
+}
+
+#[test]
+fn two_quick_clicks_in_the_playlist_act_twice() {
+    let mut chrome = playlist_chrome();
+    let bindings = Bindings::potplayer_defaults();
+    let ctx = Context {
+        width: 400,
+        height: 300,
+        ..window()
+    };
+    for (what, effect) in [
+        (ListHit::ScrollDown, ListEffect::ScrollBy(1)),
+        (ListHit::TabDelete(0), ListEffect::DeleteAlbum(0)),
+    ] {
+        let (x, y) = list_point(&chrome, what);
+        let mut pointer = Pointer::default();
+        // As Qt reports two quick clicks: press, release, press, double
+        // click, release.
+        let mut effects = pointer.press(&mut chrome, ctx, x, y, Button::Left);
+        effects.extend(pointer.release(&mut chrome, &bindings, ctx, x, y, Button::Left));
+        effects.extend(pointer.press(&mut chrome, ctx, x, y, Button::Left));
+        effects.extend(pointer.double_click(&mut chrome, &bindings, ctx, x, y, Button::Left));
+        effects.extend(pointer.release(&mut chrome, &bindings, ctx, x, y, Button::Left));
+        let done = effects
+            .iter()
+            .filter(|&&done| done == Effect::List(effect))
+            .count();
+        assert_eq!(done, 2, "{what:?}: {effects:?}");
+    }
+}
+
+#[test]
+fn a_tremble_on_a_playlist_row_is_no_drag() {
+    let mut chrome = playlist_chrome();
+    let bindings = Bindings::potplayer_defaults();
+    let ctx = Context {
+        width: 400,
+        height: 300,
+        ..window()
+    };
+    chrome.data.playlist.selected = [1, 2].into_iter().collect();
+    let (x, y) = list_point(&chrome, ListHit::Row(1));
+    let mut pointer = Pointer::default();
+    pointer.press(&mut chrome, ctx, x, y, Button::Left);
+    assert!(pointer.moved(&mut chrome, ctx, x, y + 6).is_empty());
+    // Still a click: it leaves this row alone selected.
+    assert_eq!(
+        pointer.release(&mut chrome, &bindings, ctx, x, y + 6, Button::Left),
+        vec![Effect::List(ListEffect::Select {
+            index: 1,
+            how: Select::Only,
+        })]
+    );
+    pointer.press(&mut chrome, ctx, x, y, Button::Left);
+    assert!(matches!(
+        pointer.moved(&mut chrome, ctx, x, y + 40)[..],
+        [Effect::List(ListEffect::DropMarker(Some(_)))]
+    ));
+    assert!(matches!(
+        pointer.release(&mut chrome, &bindings, ctx, x, y + 40, Button::Left)[..],
+        [
+            Effect::List(ListEffect::DropMarker(None)),
+            Effect::List(ListEffect::MoveBefore(_))
+        ]
+    ));
 }
