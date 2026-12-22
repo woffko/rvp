@@ -257,15 +257,18 @@ smoothing for users without SVP, after a study of the engines.
   and one whose length is not what its frames make is written again.
 - When the last sound device goes (a USB DAC off and the monitor's HDMI
   audio gone), mpv fails to open any, drops the audio track and stays
-  silent after a device comes back, until the next file. It drops the
-  track without changing `aid` (only `current-tracks/audio/id` and
-  `current-ao` go; a user's "no audio" changes `aid`):
-  `crates/app/src/audio/output.rs` keeps that track and selects it again
+  silent after a device comes back, until the next file. Observed, that
+  looks like audio turned off: `current-tracks/audio/id` and `current-ao`
+  go, and `aid` too once the track had been asked for by its number, as
+  RVP's own try does (2026-12-21: the second loss in a file was taken for
+  the user's choice). Only the option tells them apart, `options/aid`:
+  "auto" for a track mpv gave up, "no" for audio turned off.
+  `crates/app/src/audio/output.rs` keeps the track and selects it again
   once mpv's `audio-device-list` names a device (its change, or reads 2 s
   apart, then twice as far each time up to 32 s), until the track plays
   with an output: a listed device may still not open (a monitor's HDMI
-  endpoint not ready yet, 2026-12-17), and a try mpv fails turns `aid`
-  off too, which is no user's choice. Tests make an output fail with
+  endpoint not ready yet, 2026-12-17). mpv reports nothing while paused,
+  so the shell's one-second tick asks too. Tests make an output fail with
   `ao=pcm` into a missing folder (`tests/audio_output.rs`, rvp-engine's
   `headless.rs`). `PropertyId`'s change set holds 64 properties.
 - The second audio device (`crates/app/src/audio/second.rs`) is a second

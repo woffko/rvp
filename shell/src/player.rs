@@ -3540,11 +3540,17 @@ impl qobject::Player {
         let reloaded = core.app.watch_subtitle_files(core.engine);
         let svp = core.app.svp_tick(core.engine, Instant::now());
         let speech = core.app.speech_tick(core.engine, Instant::now());
+        let sound = core.app.watch_audio_output(
+            core.engine,
+            rvp_engine::Changes::default(),
+            &[],
+            Instant::now(),
+        );
         if let Err(error) = core.app.tick(Instant::now()) {
             let text = format!("cannot save the playback state: {error}");
             self.as_mut().show_message(&text);
         }
-        for request in [watched, calibrated, installed, reloaded, svp]
+        for request in [watched, calibrated, installed, reloaded, svp, sound]
             .into_iter()
             .flatten()
             .chain(speech)

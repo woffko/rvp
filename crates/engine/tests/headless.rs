@@ -103,40 +103,59 @@ fn loading_fills_the_model() {
     assert_eq!(model.text(PropertyId::MediaTitle), Some("RVP fixture 60 s"));
 }
 
-/// An output that cannot open (here a file in a missing folder; on a
-/// desktop the last sound device gone) drops the audio track without
-/// changing `aid`, while the track that plays and the output go; asking
-/// for the track again once an output opens brings it back
-/// (`rvp_app::audio::output`).
+/// An output that fails while a file plays: mpv drops the audio track, and
+/// the output with it. `aid` as observed stays for a track mpv chose
+/// itself and goes for one asked for by its number, as when audio is
+/// turned off; only the option tells the two apart: "auto" for a track mpv
+/// gave up, "no" for audio turned off. Asking for the track again once an
+/// output opens brings it back (`rvp_app::audio::output`).
 #[test]
-fn a_failed_output_drops_the_track_but_not_aid() {
-    let mut player = Player::new();
-    player.load(LONG);
-    player.wait("audio plays", |model, _| {
+fn a_failed_output_drops_the_track_and_leaves_the_option_at_auto() {
+    fn plays(model: &PlayerModel) -> bool {
         model.int(PropertyId::CurrentAudio) == Some(1)
             && model.text(PropertyId::CurrentAo).is_some()
+    }
+    fn gone(model: &PlayerModel) -> bool {
+        model.int(PropertyId::CurrentAudio).is_none() && model.text(PropertyId::CurrentAo).is_none()
+    }
+    let mut player = Player::new();
+    player.load(LONG);
+    // Not before playback starts: libmpv 0.37 is left without an output
+    // when it is asked to open it again that early.
+    player.wait("audio plays", |model, events| {
+        plays(model)
+            && events
+                .iter()
+                .any(|event| matches!(event, EngineEvent::PlaybackRestart))
     });
     let missing = std::env::temp_dir()
         .join(format!("rvp-no-folder-{}", std::process::id()))
         .join("out.wav");
-    let engine = &player.engine;
-    engine
+    player
+        .engine
         .set_text("ao-pcm-file", &missing.display().to_string())
         .expect("file");
-    engine.set_text("ao", "pcm").expect("ao");
-    engine.command("ao-reload", &[]).expect("reload");
-    player.wait("the track dropped", |model, _| {
-        model.int(PropertyId::CurrentAudio).is_none()
-    });
-    assert_eq!(player.model.int(PropertyId::Aid), Some(1));
-    assert_eq!(player.model.text(PropertyId::CurrentAo), None);
-    assert_eq!(player.engine.get_text("aid").as_deref(), Some("no"));
-    player.engine.set_text("ao", "null").expect("ao");
-    player.engine.set_text("aid", "1").expect("aid");
-    player.wait("audio again", |model, _| {
-        model.int(PropertyId::CurrentAudio) == Some(1)
-            && model.text(PropertyId::CurrentAo) == Some("null")
-    });
+    // The first loss is of the track mpv chose, the second of the one asked
+    // for by its number to end the first.
+    for (loss, observed) in [(1, Some(1)), (2, None)] {
+        player.engine.set_text("ao", "pcm").expect("ao");
+        player.engine.command("ao-reload", &[]).expect("reload");
+        player.wait("the track dropped", |model, _| gone(model));
+        assert_eq!(player.model.int(PropertyId::Aid), observed, "loss {loss}");
+        assert_eq!(player.engine.get_text("aid").as_deref(), Some("no"));
+        assert_eq!(
+            player.engine.get_text("options/aid").as_deref(),
+            Some("auto"),
+            "loss {loss}"
+        );
+        player.engine.set_text("ao", "null").expect("ao");
+        player.engine.set_text("aid", "1").expect("aid");
+        player.wait("audio again", |model, _| plays(model));
+    }
+    player.engine.set_text("aid", "no").expect("aid");
+    player.wait("audio off", |model, _| gone(model));
+    assert_eq!(player.model.int(PropertyId::Aid), None);
+    assert_eq!(player.engine.get_text("options/aid").as_deref(), Some("no"));
 }
 
 /// The sound devices come as mpv's JSON, "auto" first: RVP reads them to

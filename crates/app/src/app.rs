@@ -2177,7 +2177,7 @@ impl App {
         }
 
         self.follow_second(engine, &events, now);
-        requests.extend(self.watch_audio_output(engine, changes, now));
+        requests.extend(self.watch_audio_output(engine, changes, &events, now));
         self.track_position(engine, now, &mut requests);
         if changes.contains(PropertyId::TimePos) {
             self.capture_tick(&mut requests);

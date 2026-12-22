@@ -303,6 +303,7 @@ impl App {
         };
         let chosen = remembered.or(rule);
         if let Some(id) = chosen {
+            self.audio_output.chosen(id);
             drop(engine.set_text("aid", &id.to_string()));
         }
         let off: Vec<String> = audio
@@ -326,6 +327,7 @@ impl App {
 
     /// An audio track was chosen in the file that plays.
     pub(crate) fn audio_track_chosen(&mut self, id: i64) {
+        self.audio_output.chosen(id);
         if self.settings.audio.remember_tracks
             && let Some(path) = self.model.loaded_path().map(str::to_owned)
         {
@@ -1016,28 +1018,51 @@ impl App {
 
     /// The sound device's loss and return (`crate::audio::output`). While a
     /// track waits for a device, the device list is read every
-    /// `output::RETRY` (a rare read on the window's thread, besides mpv's
-    /// own change of the list).
-    pub(crate) fn watch_audio_output(
+    /// `output::RETRY` and more (a rare read on the window's thread, besides
+    /// mpv's own change of the list). Called with each drain's changes and
+    /// from the shell's one-second tick with none: mpv reports nothing
+    /// while playback is paused.
+    pub fn watch_audio_output(
         &mut self,
         engine: &Engine,
         changes: rvp_engine::Changes,
+        events: &[EngineEvent],
         now: Instant,
     ) -> Option<UiRequest> {
-        use crate::audio::output::{Audio, Output, has_device};
+        use crate::audio::output::{Audio, Devices, Output, has_device};
+        let turned_off = || engine.get_text("options/aid").as_deref() == Some("no");
         let mut found = Vec::new();
-        if changes.any(&[
-            PropertyId::CurrentAudio,
-            PropertyId::Aid,
-            PropertyId::CurrentAo,
-        ]) {
+        // Of the file that plays now, not of the one before it.
+        let first_restart = events
+            .iter()
+            .rev()
+            .take_while(|event| !matches!(event, EngineEvent::StartFile))
+            .any(|event| matches!(event, EngineEvent::PlaybackRestart))
+            && self.audio_output.first_restart();
+        if first_restart
+            || changes.any(&[
+                PropertyId::CurrentAudio,
+                PropertyId::Aid,
+                PropertyId::CurrentAo,
+            ])
+        {
             let audio = Audio {
                 playing: self.model.int(PropertyId::CurrentAudio),
                 asked: self.model.int(PropertyId::Aid),
                 output: self.model.text(PropertyId::CurrentAo),
                 path: self.model.loaded_path(),
             };
-            found.extend(self.audio_output.audio(audio, now));
+            // Asked of mpv now: the observed values may be older. The
+            // file's tracks go with it, as its audio does.
+            let gave_up = || {
+                !turned_off()
+                    && engine.get_text("current-tracks/audio/id").is_none()
+                    && engine
+                        .tracks()
+                        .iter()
+                        .any(|track| track.kind == rvp_engine::TrackKind::Audio)
+            };
+            found.extend(self.audio_output.audio(audio, gave_up, now));
         }
         let listed = if changes.contains(PropertyId::AudioDeviceList) {
             Some(
@@ -1054,9 +1079,20 @@ impl App {
         } else {
             None
         };
-        if let Some(listed) = listed {
+        if let Some(listed) = listed
+            && self.audio_output.waits()
+        {
+            // Turned off since the loss (a controller's script): it stays
+            // off.
+            if turned_off() {
+                self.audio_output.turned_off();
+            }
+            let devices = Devices {
+                listed,
+                changed: changes.contains(PropertyId::AudioDeviceList),
+            };
             let path = self.model.loaded_path();
-            found.extend(self.audio_output.devices(listed, path, now));
+            found.extend(self.audio_output.devices(devices, path, now));
         }
         let mut notice = None;
         for output in found {

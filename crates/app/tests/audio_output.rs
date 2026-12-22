@@ -4,15 +4,20 @@
 //! audio track, RVP says so, and once an output opens again RVP selects
 //! the track again by itself. No window, no sound.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use rvp_app::audio::output::{RETRY, has_device};
 use rvp_app::{App, Settings, UiRequest};
-use rvp_engine::{Engine, EngineOptions, PropertyId};
+use rvp_engine::{Changes, Engine, EngineOptions, PropertyId};
 
 const LONG: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../testdata/media/fixture-60s.mkv"
+);
+const SHORT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/media/fixture-3s.mkv"
 );
 
 /// Drains for `ms` and returns the notices shown meanwhile.
@@ -37,77 +42,233 @@ fn sounds(app: &App) -> bool {
         && app.model.text(PropertyId::CurrentAo).is_some()
 }
 
-#[test]
-fn the_track_comes_back_when_an_output_opens_again() {
-    let dir = std::env::temp_dir().join(format!("rvp-output-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let engine = Engine::new(&EngineOptions::headless()).expect("engine");
-    let settings = Settings {
-        reopen_last_file: false,
-        remember_positions: false,
-        ipc_server: String::new(),
-        ..Settings::default()
-    };
-    let mut app = App::new(settings, &dir).expect("app");
-    app.start(&engine, &[LONG.to_owned()]).expect("start");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while app.model.int(PropertyId::CurrentAudio) != Some(1)
-        || app.model.text(PropertyId::CurrentAo).is_none()
-    {
-        assert!(Instant::now() < deadline, "the file plays with sound");
-        pump(&mut app, &engine, 20);
+/// RVP playing `files`, its folder and its engine; `output` says whether
+/// an output opens.
+struct Playing {
+    dir: PathBuf,
+    engine: Engine,
+    app: App,
+    notices: Vec<String>,
+}
+
+impl Playing {
+    fn new(name: &str, files: &[&str], output: bool) -> Self {
+        let dir = std::env::temp_dir().join(format!("rvp-output-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = Engine::new(&EngineOptions::headless()).expect("engine");
+        let missing = dir.join("missing").join("out.wav");
+        engine
+            .set_text("ao-pcm-file", &missing.display().to_string())
+            .expect("file");
+        if !output {
+            engine.set_text("ao", "pcm").expect("ao");
+        }
+        let settings = Settings {
+            reopen_last_file: false,
+            remember_positions: false,
+            ipc_server: String::new(),
+            ..Settings::default()
+        };
+        let mut app = App::new(settings, &dir).expect("app");
+        let files: Vec<String> = files.iter().map(|&file| file.to_owned()).collect();
+        app.start(&engine, &files).expect("start");
+        Self {
+            dir,
+            engine,
+            app,
+            notices: Vec::new(),
+        }
     }
 
-    // The output goes: mpv drops the track, RVP says so.
-    let missing = dir.join("missing").join("out.wav");
-    engine
-        .set_text("ao-pcm-file", &missing.display().to_string())
-        .expect("file");
-    engine.set_text("ao", "pcm").expect("ao");
-    engine.command("ao-reload", &[]).expect("reload");
-    let mut notices = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while app.model.int(PropertyId::CurrentAudio).is_some() {
-        assert!(Instant::now() < deadline, "the track goes");
-        notices.extend(pump(&mut app, &engine, 20));
+    fn pump(&mut self, ms: u64) {
+        let notices = pump(&mut self.app, &self.engine, ms);
+        self.notices.extend(notices);
     }
-    notices.extend(pump(&mut app, &engine, 200));
-    assert!(
-        notices
+
+    /// Drains until `done`, or fails after `limit`.
+    fn wait(&mut self, what: &str, limit: Duration, done: impl Fn(&App) -> bool) {
+        let deadline = Instant::now() + limit;
+        while !done(&self.app) {
+            assert!(Instant::now() < deadline, "{what}: {:?}", self.notices);
+            self.pump(20);
+        }
+    }
+
+    fn open(&mut self, file: &str) {
+        self.app
+            .open(&self.engine, &[file.to_owned()], false)
+            .expect("open");
+    }
+
+    /// The output goes, as the last sound device does: it cannot open
+    /// again until [`Self::plug`].
+    fn unplug(&self) {
+        self.engine.set_text("ao", "pcm").expect("ao");
+        self.engine.command("ao-reload", &[]).expect("reload");
+    }
+
+    fn plug(&self) {
+        self.engine.set_text("ao", "null").expect("ao");
+    }
+
+    /// How often RVP said that no sound device is left.
+    fn losses(&self) -> usize {
+        self.notices
             .iter()
-            .any(|notice| notice == "Audio: no sound device"),
-        "{notices:?}"
-    );
-
-    // RVP reads the device list RETRY after the loss and selects the
-    // track again once a device is named, but the output still does not
-    // open (a device the system names that is not ready yet, the owner's
-    // log of 2026-12-17): the track stays lost and RVP tries again later.
-    let listed = engine
-        .get_text("audio-device-list")
-        .is_some_and(|list| has_device(&list));
-    pump(
-        &mut app,
-        &engine,
-        (RETRY * 3 / 2).as_millis().try_into().unwrap_or(3000),
-    );
-    assert!(!sounds(&app), "no output opens yet");
-
-    // Now an output opens: the next try, twice RETRY after the first,
-    // brings the track back. Where the system names no device (a build
-    // machine without sound), the track waits on.
-    engine.set_text("ao", "null").expect("ao");
-    let deadline = Instant::now() + RETRY * 4;
-    while !sounds(&app) && Instant::now() < deadline {
-        pump(&mut app, &engine, 50);
+            .filter(|notice| *notice == "Audio: no sound device")
+            .count()
     }
-    if listed {
-        assert_eq!(app.model.int(PropertyId::CurrentAudio), Some(1));
-        assert_eq!(app.model.text(PropertyId::CurrentAo), Some("null"));
-    } else {
-        eprintln!("note: no sound device is listed here; the track waits for one");
-        assert!(!sounds(&app));
+
+    /// Whether the system names a sound device (a build machine without
+    /// sound does not: a lost track waits there for good).
+    fn listed(&self) -> bool {
+        let listed = self
+            .engine
+            .get_text("audio-device-list")
+            .is_some_and(|list| has_device(&list));
+        if !listed {
+            eprintln!("note: no sound device is listed here; the track waits for one");
+        }
+        listed
     }
-    engine.quit().expect("quit");
-    let _ = std::fs::remove_dir_all(&dir);
+
+    fn end(self) {
+        self.engine.quit().expect("quit");
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn silent(app: &App) -> bool {
+    app.model.int(PropertyId::CurrentAudio).is_none()
+}
+
+const SOON: Duration = Duration::from_secs(10);
+
+#[test]
+fn the_track_comes_back_each_time_an_output_opens_again() {
+    let mut playing = Playing::new("again", &[LONG], true);
+    playing.wait("the file plays with sound", SOON, sounds);
+    playing.pump(300);
+    // The first loss is of the track mpv chose, the next ones of the track
+    // RVP asked for to end the one before: mpv reports those as it does
+    // audio turned off (the owner's log of 2026-12-21, sound lost twice in
+    // one film and back only once).
+    for loss in 1..=3 {
+        playing.unplug();
+        playing.wait("the track goes", SOON, silent);
+        playing.pump(200);
+        assert_eq!(playing.losses(), loss, "{:?}", playing.notices);
+        if !playing.listed() {
+            break;
+        }
+        if loss == 1 {
+            // Listed, but it does not open yet (the owner's log of
+            // 2026-12-17): the track stays lost and RVP tries again later.
+            playing.pump((RETRY * 3 / 2).as_millis().try_into().unwrap_or(3000));
+            assert!(!sounds(&playing.app), "no output opens yet");
+        }
+        playing.plug();
+        playing.wait("sound again", RETRY * 5, sounds);
+        assert_eq!(playing.app.model.int(PropertyId::CurrentAudio), Some(1));
+        playing.pump(200);
+        assert_eq!(playing.losses(), loss, "{:?}", playing.notices);
+    }
+    playing.end();
+}
+
+#[test]
+fn the_sound_comes_back_while_playback_is_paused() {
+    let mut playing = Playing::new("paused", &[LONG], true);
+    playing.wait("the file plays with sound", SOON, sounds);
+    playing.pump(300);
+    playing.engine.set_text("pause", "yes").expect("pause");
+    playing.pump(200);
+    playing.unplug();
+    playing.wait("the track goes", SOON, silent);
+    playing.pump(200);
+    assert_eq!(playing.losses(), 1, "{:?}", playing.notices);
+    playing.plug();
+    if playing.listed() {
+        // Paused, mpv reports nothing and RVP drains nothing: only the
+        // shell's one-second tick asks.
+        let deadline = Instant::now() + RETRY * 5;
+        while playing.engine.get_text("current-ao").is_none() {
+            assert!(Instant::now() < deadline, "sound again");
+            std::thread::sleep(Duration::from_millis(100));
+            drop(playing.app.watch_audio_output(
+                &playing.engine,
+                Changes::default(),
+                &[],
+                Instant::now(),
+            ));
+        }
+    }
+    playing.end();
+}
+
+#[test]
+fn a_file_opened_without_an_output_gets_its_sound_later() {
+    let mut playing = Playing::new("opened", &[LONG], false);
+    playing.wait("RVP says so", SOON, |app| {
+        app.model
+            .double(PropertyId::TimePos)
+            .is_some_and(|time| time > 0.3)
+    });
+    assert_eq!(playing.losses(), 1, "{:?}", playing.notices);
+    // The next file starts as silent as this one: mpv reports no change,
+    // and RVP still knows.
+    playing.open(SHORT);
+    playing.wait("the next file", SOON, |app| {
+        app.model
+            .loaded_path()
+            .is_some_and(|path| path.ends_with("fixture-3s.mkv"))
+            && app
+                .model
+                .double(PropertyId::TimePos)
+                .is_some_and(|time| time > 0.3)
+    });
+    assert_eq!(playing.losses(), 2, "{:?}", playing.notices);
+    playing.open(LONG);
+    playing.pump(500);
+    playing.plug();
+    if playing.listed() {
+        playing.wait("sound", RETRY * 5, sounds);
+    }
+    playing.end();
+}
+
+#[test]
+fn audio_turned_off_and_the_ends_of_files_are_no_loss() {
+    let mut playing = Playing::new("off", &[SHORT, LONG], true);
+    playing.wait("the file plays with sound", SOON, sounds);
+    // On to the next file by itself, then the end of playback.
+    playing.wait("the next file", SOON, |app| {
+        app.model
+            .loaded_path()
+            .is_some_and(|path| path.ends_with("fixture-60s.mkv"))
+            && sounds(app)
+    });
+    playing.pump(300);
+    // Off, as an on-screen controller's button does it: also once the
+    // track had been asked for by its number.
+    playing.engine.set_text("aid", "1").expect("aid");
+    playing.pump(100);
+    playing.engine.command("cycle", &["audio"]).expect("cycle");
+    playing.wait("the track goes", SOON, silent);
+    playing.pump((RETRY * 3 / 2).as_millis().try_into().unwrap_or(3000));
+    assert!(silent(&playing.app), "audio stays off");
+    // Off while a lost track waits: it stays off too.
+    playing.engine.set_text("aid", "1").expect("aid");
+    playing.wait("sound", SOON, sounds);
+    assert_eq!(playing.losses(), 0, "{:?}", playing.notices);
+    playing.unplug();
+    playing.wait("the track goes", SOON, silent);
+    playing.engine.set_text("aid", "no").expect("aid");
+    playing.plug();
+    playing.pump((RETRY * 3 / 2).as_millis().try_into().unwrap_or(3000));
+    assert!(silent(&playing.app), "audio stays off");
+    playing.engine.command("stop", &[]).expect("stop");
+    playing.pump(300);
+    assert!(playing.losses() <= 1, "{:?}", playing.notices);
+    playing.end();
 }

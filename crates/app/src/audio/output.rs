@@ -6,27 +6,32 @@
 //! monitor's device went five minutes later, and its return a minute after
 //! that brought no sound back.
 //!
-//! mpv drops the track without changing `aid`: the option still names the
-//! track, while `current-tracks/audio/id` and `current-ao` go (checked
-//! with an output that cannot open, `tests/headless.rs` in rvp-engine). A
-//! track turned off by the user or an on-screen controller changes `aid`
-//! too, so that one stays off. RVP keeps the dropped track and selects it
-//! again once mpv's `audio-device-list` names a device: when the list
-//! changes, and at reads of the list while it waits, [`RETRY`] apart and
-//! twice as far each time up to [`RETRY_MOST`].
+//! mpv drops the track for a failed output as for audio turned off: the
+//! track (`current-tracks/audio/id`) and the output (`current-ao`) go, and
+//! `aid` with them once the track had been asked for by its number (by the
+//! user, a remembered track, or RVP's own try after an earlier loss: the
+//! owner's log of 2026-12-21, two losses in one file, the second taken for
+//! the user's choice). What tells them apart is the option,
+//! `options/aid`: mpv sets it back to "auto" for a track it gave up
+//! (`mp_deselect_track`), and it says "no" when audio was turned off
+//! (`tests/headless.rs` in rvp-engine checks both). RVP keeps the last
+//! track and selects it again once mpv's `audio-device-list` names a
+//! device: when the list changes, and at reads of the list while it waits,
+//! [`RETRY`] apart and twice as far each time up to [`RETRY_MOST`].
 //!
 //! A device the list names may still not open: Windows makes a monitor's
 //! HDMI endpoint the default while it is not ready yet
 //! (`AUDCLNT_E_DEVICE_INVALIDATED`, the owner's log of 2026-12-17). The
 //! track stays lost until it plays: after a try mpv may drop it again so
-//! fast that no observed value changes, and the next read tries again. A
-//! try mpv fails turns `aid` off too, which within [`RETRY`] of the try is
-//! the try's failure, not the user's choice.
+//! fast that no observed value changes, and the next read tries again.
+//! While playback is paused mpv reports nothing, so the shell's one-second
+//! tick asks too.
 
 use std::time::{Duration, Instant};
 
-/// How long after a loss or a try the device list is read again; it
-/// doubles after each try that did not bring the sound back.
+/// How long after a loss, a try or a change of the device list the list
+/// is read again; it doubles with each read that did not bring the sound
+/// back.
 pub const RETRY: Duration = Duration::from_secs(2);
 /// The longest wait between reads.
 pub const RETRY_MOST: Duration = Duration::from_secs(32);
@@ -42,28 +47,34 @@ pub enum Output {
     Back { track: i64, attempt: u32 },
 }
 
-/// The track mpv dropped, in which file, when the device list was last
-/// read for it, and how often it was selected again.
+/// A track without an output, in which file, when the device list was
+/// last read for it, how often since it last changed, and how often the
+/// track was selected again.
 #[derive(Debug, Clone)]
 struct Lost {
-    track: i64,
     path: String,
     looked: Instant,
+    reads: u32,
     attempts: u32,
 }
 
 impl Lost {
-    /// The wait before the next read: [`RETRY`], doubled for each try.
+    /// The wait before the next read: [`RETRY`], doubled for each read.
     fn wait(&self) -> Duration {
-        RETRY
-            .saturating_mul(1 << self.attempts.min(4))
-            .min(RETRY_MOST)
+        RETRY.saturating_mul(1 << self.reads.min(4)).min(RETRY_MOST)
     }
 }
 
 /// Follows mpv's audio track, output and device list.
 #[derive(Debug, Default)]
 pub struct Watch {
+    /// The track that played or was asked for last in this file.
+    track: Option<i64>,
+    /// A track RVP selected that has not been heard yet: mpv may give it
+    /// up before any observed value names it.
+    chosen: Option<i64>,
+    /// Playback of this file has started.
+    started: bool,
     lost: Option<Lost>,
 }
 
@@ -72,7 +83,8 @@ pub struct Watch {
 pub struct Audio<'a> {
     /// The track that plays (`current-tracks/audio/id`).
     pub playing: Option<i64>,
-    /// The track asked for (`aid`; `None` when audio is off).
+    /// The track asked for (`aid`; `None` when audio is off or mpv gave a
+    /// track up that was asked for).
     pub asked: Option<i64>,
     /// The output (`current-ao`).
     pub output: Option<&'a str>,
@@ -80,47 +92,83 @@ pub struct Audio<'a> {
     pub path: Option<&'a str>,
 }
 
+/// The device list as read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Devices {
+    /// It names a device ([`has_device`]).
+    pub listed: bool,
+    /// mpv reported a change of it; else RVP read it as [`Watch::due`]
+    /// said.
+    pub changed: bool,
+}
+
 impl Watch {
     /// A new file: its own tracks.
     pub fn start_file(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Playback started or went on after a seek; true the first time in a
+    /// file. mpv has tried its audio by then, and a track given up as the
+    /// one of the file before was changes no observed value.
+    pub fn first_restart(&mut self) -> bool {
+        !std::mem::replace(&mut self.started, true)
+    }
+
+    /// RVP selects this audio track.
+    pub fn chosen(&mut self, track: i64) {
+        self.chosen = Some(track);
+    }
+
+    /// Audio was turned off: nothing to bring back.
+    pub fn turned_off(&mut self) {
         self.lost = None;
     }
 
-    /// mpv's audio state changed.
-    pub fn audio(&mut self, audio: Audio<'_>, now: Instant) -> Option<Output> {
+    /// Whether a track waits for a device.
+    #[must_use]
+    pub const fn waits(&self) -> bool {
+        self.lost.is_some()
+    }
+
+    /// mpv's audio state changed. `gave_up` says whether mpv gave a track
+    /// of the file up (audio was not turned off, and the file has one); it
+    /// is asked only when neither a track nor an output is left.
+    pub fn audio(
+        &mut self,
+        audio: Audio<'_>,
+        gave_up: impl FnOnce() -> bool,
+        now: Instant,
+    ) -> Option<Output> {
+        let asked = audio.asked.filter(|track| *track > 0);
+        self.track = asked.or(audio.playing).or(self.track);
         // Sound only with a track and an output: mpv names the track as
         // it tries one, before the output opens or fails.
-        if audio.playing.is_some() && audio.output.is_some() {
-            self.lost = None;
-            return None;
-        }
-        let asked = audio.asked.filter(|track| *track > 0);
-        if asked.is_none() {
-            let failed_try = self.lost.as_ref().is_some_and(|lost| {
-                lost.attempts > 0 && now.saturating_duration_since(lost.looked) < RETRY
-            });
-            if !failed_try {
-                // The user turned it off.
+        if audio.playing.is_some() {
+            if audio.output.is_some() {
                 self.lost = None;
+                self.chosen = None;
             }
             return None;
         }
-        if audio.playing.is_some() {
+        let path = audio.path?;
+        if audio.output.is_some() || self.lost.is_some() || self.last_track().is_none() {
             return None;
         }
-        let (Some(track), None, Some(path)) = (asked, audio.output, audio.path) else {
-            return None;
-        };
-        if self.lost.is_some() {
+        if !gave_up() {
             return None;
         }
         self.lost = Some(Lost {
-            track,
             path: path.to_owned(),
             looked: now,
+            reads: 0,
             attempts: 0,
         });
         Some(Output::Lost)
+    }
+
+    fn last_track(&self) -> Option<i64> {
+        self.chosen.or(self.track)
     }
 
     /// Whether to read the device list now: a track waits, and the list
@@ -132,29 +180,40 @@ impl Watch {
             .is_some_and(|lost| now.saturating_duration_since(lost.looked) >= lost.wait())
     }
 
-    /// The device list was read: `listed` says whether it names a device,
-    /// `path` is the file loaded now.
+    /// The device list was read; `path` is the file loaded now.
     ///
     /// A list changes in bursts as a device comes or goes: a try comes at
-    /// most [`RETRY`] after the last one.
-    pub fn devices(&mut self, listed: bool, path: Option<&str>, now: Instant) -> Option<Output> {
+    /// least [`RETRY`] after the last one, and a change in between makes
+    /// the next read come that soon.
+    pub fn devices(
+        &mut self,
+        devices: Devices,
+        path: Option<&str>,
+        now: Instant,
+    ) -> Option<Output> {
+        let track = self.last_track();
         let lost = self.lost.as_mut()?;
         if path != Some(lost.path.as_str()) {
             // Its file is gone.
             self.lost = None;
             return None;
         }
-        if lost.attempts > 0 && now.saturating_duration_since(lost.looked) < RETRY {
-            return None;
+        if devices.changed {
+            lost.reads = 0;
+            if lost.attempts > 0 && now.saturating_duration_since(lost.looked) < RETRY {
+                return None;
+            }
+        } else {
+            lost.reads = lost.reads.saturating_add(1);
         }
         lost.looked = now;
-        if !listed {
+        if !devices.listed {
             return None;
         }
         // Kept until the track plays (`Watch::audio`).
         lost.attempts += 1;
         Some(Output::Back {
-            track: lost.track,
+            track: track?,
             attempt: lost.attempts,
         })
     }
@@ -194,42 +253,86 @@ mod tests {
         }
     }
 
+    const LISTED: Devices = Devices {
+        listed: true,
+        changed: false,
+    };
+    const EMPTY: Devices = Devices {
+        listed: false,
+        changed: false,
+    };
+    const CHANGED: Devices = Devices {
+        listed: true,
+        changed: true,
+    };
+
+    /// mpv gave the track up, or audio was turned off.
+    fn gave_up() -> bool {
+        true
+    }
+    fn off() -> bool {
+        false
+    }
+
+    fn back(track: i64, attempt: u32) -> Output {
+        Output::Back { track, attempt }
+    }
+
     #[test]
     fn the_track_comes_back_with_a_device() {
         let start = Instant::now();
         let mut watch = Watch::default();
-        assert_eq!(
-            watch.audio(audio(Some(2), Some(2), Some("wasapi")), start),
-            None
-        );
+        let plays = audio(Some(2), Some(2), Some("wasapi"));
+        assert_eq!(watch.audio(plays, gave_up, start), None);
         // The output goes first, then the track, while `aid` stays.
+        let tries = audio(Some(2), Some(2), None);
+        assert_eq!(watch.audio(tries, gave_up, at(start, 10)), None);
+        let gone = audio(None, Some(2), None);
         assert_eq!(
-            watch.audio(audio(Some(2), Some(2), None), at(start, 10)),
-            None
-        );
-        assert_eq!(
-            watch.audio(audio(None, Some(2), None), at(start, 20)),
+            watch.audio(gone, gave_up, at(start, 20)),
             Some(Output::Lost)
         );
-        assert_eq!(watch.audio(audio(None, Some(2), None), at(start, 30)), None);
+        assert_eq!(watch.audio(gone, gave_up, at(start, 30)), None);
         assert!(!watch.due(at(start, 1000)));
         assert!(watch.due(at(start, 2020)));
-        assert_eq!(watch.devices(false, Some(FILE), at(start, 2020)), None);
+        assert_eq!(watch.devices(EMPTY, Some(FILE), at(start, 2020)), None);
         assert!(!watch.due(at(start, 3000)));
         assert_eq!(
-            watch.devices(true, Some(FILE), at(start, 70_000)),
-            Some(Output::Back {
-                track: 2,
-                attempt: 1
-            })
+            watch.devices(CHANGED, Some(FILE), at(start, 70_000)),
+            Some(back(2, 1))
         );
         // It plays again: nothing is left to try.
-        assert_eq!(
-            watch.audio(audio(Some(2), Some(2), Some("wasapi")), at(start, 70_050)),
-            None
-        );
+        assert_eq!(watch.audio(plays, gave_up, at(start, 70_050)), None);
+        assert!(!watch.waits());
         assert!(!watch.due(at(start, 200_000)));
-        assert_eq!(watch.devices(true, Some(FILE), at(start, 200_000)), None);
+        assert_eq!(watch.devices(CHANGED, Some(FILE), at(start, 200_000)), None);
+    }
+
+    #[test]
+    fn a_second_loss_in_the_file_is_one_too() {
+        // The owner's log of 2026-12-21: RVP's own try asked for the track
+        // by its number, so the next loss takes `aid` with it.
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, start);
+        watch.audio(audio(None, Some(1), None), gave_up, at(start, 10));
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, 20)),
+            Some(back(1, 1))
+        );
+        watch.audio(
+            audio(Some(1), Some(1), Some("wasapi")),
+            gave_up,
+            at(start, 60),
+        );
+        assert_eq!(
+            watch.audio(audio(None, None, None), gave_up, at(start, 9000)),
+            Some(Output::Lost)
+        );
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, 9010)),
+            Some(back(1, 1))
+        );
     }
 
     #[test]
@@ -237,96 +340,150 @@ mod tests {
         let start = Instant::now();
         let mut watch = Watch::default();
         assert_eq!(
-            watch.audio(audio(None, Some(1), None), start),
+            watch.audio(audio(None, Some(1), None), gave_up, start),
             Some(Output::Lost)
         );
-        // Listed at once, but it does not open: mpv drops the track again
-        // before any observed value changes.
+        // Listed at once, but it does not open: mpv drops the track again.
         assert_eq!(
-            watch.devices(true, Some(FILE), at(start, 2)),
-            Some(Output::Back {
-                track: 1,
-                attempt: 1
-            })
+            watch.devices(CHANGED, Some(FILE), at(start, 2)),
+            Some(back(1, 1))
         );
-        // mpv fails the try and turns `aid` off with it: no choice of the
-        // user's, so the track stays lost.
-        assert_eq!(
-            watch.audio(audio(Some(1), Some(1), None), at(start, 3)),
-            None
-        );
-        assert_eq!(watch.audio(audio(None, None, None), at(start, 18)), None);
-        // The waits double: 4, 8, 16 then 32 s, and stay there.
+        let tries = audio(Some(1), Some(1), None);
+        assert_eq!(watch.audio(tries, gave_up, at(start, 3)), None);
+        // No new loss to tell.
+        let gone = audio(None, None, None);
+        assert_eq!(watch.audio(gone, gave_up, at(start, 18)), None);
+        // The waits double: 2, 4, 8, 16 then 32 s, and stay there.
         let mut now = 2;
-        for (attempt, wait) in [(2, 4000), (3, 8000), (4, 16_000), (5, 32_000), (6, 32_000)] {
+        for (attempt, wait) in [
+            (2, 2000),
+            (3, 4000),
+            (4, 8000),
+            (5, 16_000),
+            (6, 32_000),
+            (7, 32_000),
+        ] {
             assert!(!watch.due(at(start, now + wait - 1)), "attempt {attempt}");
             assert!(watch.due(at(start, now + wait)), "attempt {attempt}");
             now += wait;
             assert_eq!(
-                watch.devices(true, Some(FILE), at(start, now)),
-                Some(Output::Back { track: 1, attempt })
+                watch.devices(LISTED, Some(FILE), at(start, now)),
+                Some(back(1, attempt))
             );
         }
-        // A change of the list soon after a try waits; a later one tries at
-        // once, whatever the wait.
-        assert_eq!(watch.devices(true, Some(FILE), at(start, now + 100)), None);
+        // A change of the list soon after a try waits for the next read,
+        // which comes RETRY after that try; a later one tries at once.
         assert_eq!(
-            watch.devices(true, Some(FILE), at(start, now + 2500)),
-            Some(Output::Back {
-                track: 1,
-                attempt: 7
-            })
-        );
-        // A second drop after a try is no new loss to tell.
-        assert_eq!(
-            watch.audio(audio(None, Some(1), None), at(start, now + 120)),
+            watch.devices(CHANGED, Some(FILE), at(start, now + 100)),
             None
+        );
+        assert!(!watch.due(at(start, now + 1999)));
+        assert!(watch.due(at(start, now + 2000)));
+        assert_eq!(
+            watch.devices(LISTED, Some(FILE), at(start, now + 2000)),
+            Some(back(1, 8))
+        );
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, now + 4500)),
+            Some(back(1, 9))
         );
     }
 
     #[test]
-    fn a_track_the_user_turns_off_stays_off() {
+    fn audio_turned_off_stays_off() {
         let start = Instant::now();
         let mut watch = Watch::default();
-        watch.audio(audio(Some(1), Some(1), Some("wasapi")), start);
-        assert_eq!(watch.audio(audio(None, None, None), at(start, 10)), None);
-        assert!(!watch.due(at(start, 5000)));
-        assert_eq!(watch.devices(true, Some(FILE), at(start, 5000)), None);
-        // Seen in two steps: the track first, `aid` after it.
-        watch.audio(audio(Some(1), Some(1), Some("wasapi")), at(start, 6000));
-        watch.audio(audio(None, Some(1), None), at(start, 6010));
-        assert_eq!(watch.audio(audio(None, None, None), at(start, 6020)), None);
-        assert_eq!(watch.devices(true, Some(FILE), at(start, 9000)), None);
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), off, start);
+        assert_eq!(
+            watch.audio(audio(None, None, None), off, at(start, 10)),
+            None
+        );
+        assert!(!watch.waits());
+        assert_eq!(watch.devices(CHANGED, Some(FILE), at(start, 5000)), None);
+        // Turned off while the track waits for a device.
+        watch.audio(audio(None, Some(1), None), gave_up, at(start, 6000));
+        assert!(watch.waits());
+        watch.turned_off();
+        assert_eq!(watch.devices(CHANGED, Some(FILE), at(start, 9000)), None);
+    }
+
+    #[test]
+    fn the_track_chosen_last_comes_back() {
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        // A file starts with no device: RVP selects the remembered track,
+        // and what mpv reports still names the one mpv chose.
+        watch.chosen(3);
+        watch.audio(audio(Some(1), Some(1), None), gave_up, start);
+        assert_eq!(
+            watch.audio(audio(None, None, None), gave_up, at(start, 10)),
+            Some(Output::Lost)
+        );
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, 20)),
+            Some(back(3, 1))
+        );
+        // Another one while it waits.
+        watch.chosen(2);
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, 3000)),
+            Some(back(2, 2))
+        );
+        // Heard: from now on the track that plays counts (a controller's
+        // script changes it without RVP).
+        watch.audio(
+            audio(Some(2), Some(2), Some("wasapi")),
+            gave_up,
+            at(start, 3100),
+        );
+        watch.audio(
+            audio(Some(4), Some(4), Some("wasapi")),
+            gave_up,
+            at(start, 4000),
+        );
+        watch.audio(audio(None, None, None), gave_up, at(start, 5000));
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, 5010)),
+            Some(back(4, 1))
+        );
     }
 
     #[test]
     fn an_output_that_stays_is_no_loss() {
         let start = Instant::now();
         let mut watch = Watch::default();
-        watch.audio(audio(Some(1), Some(1), Some("wasapi")), start);
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, start);
         // The end of a file: the track goes, the output stays.
         assert_eq!(
-            watch.audio(audio(None, Some(1), Some("wasapi")), at(start, 10)),
+            watch.audio(audio(None, Some(1), Some("wasapi")), gave_up, at(start, 10)),
             None
         );
-        assert!(!watch.due(at(start, 5000)));
+        assert!(!watch.waits());
     }
 
     #[test]
     fn a_new_file_or_another_file_forgets_the_track() {
         let start = Instant::now();
         let mut watch = Watch::default();
-        watch.audio(audio(None, Some(1), None), start);
+        assert!(watch.first_restart());
+        assert!(!watch.first_restart());
+        watch.audio(audio(None, Some(1), None), gave_up, start);
         watch.start_file();
-        assert!(!watch.due(at(start, 5000)));
-        watch.audio(audio(None, Some(1), None), at(start, 6000));
+        assert!(!watch.waits());
+        assert!(watch.first_restart());
+        // No track of this file is known: nothing to bring back.
         assert_eq!(
-            watch.devices(true, Some("/films/two.mkv"), at(start, 9000)),
+            watch.audio(audio(None, None, None), gave_up, at(start, 5000)),
             None
         );
-        assert!(!watch.due(at(start, 20_000)));
-        watch.audio(audio(None, Some(1), None), at(start, 21_000));
-        assert_eq!(watch.devices(true, None, at(start, 24_000)), None);
+        watch.audio(audio(None, Some(1), None), gave_up, at(start, 6000));
+        assert_eq!(
+            watch.devices(CHANGED, Some("/films/two.mkv"), at(start, 9000)),
+            None
+        );
+        assert!(!watch.waits());
+        watch.audio(audio(None, Some(1), None), gave_up, at(start, 21_000));
+        assert_eq!(watch.devices(CHANGED, None, at(start, 24_000)), None);
     }
 
     #[test]
