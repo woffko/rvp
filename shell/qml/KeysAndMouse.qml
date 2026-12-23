@@ -178,7 +178,9 @@ Item {
                 required property int index
                 width: list.width
                 height: rowLayout.implicitHeight + 8
-                color: index % 2 ? colors.alternateBase : colors.base
+                // Not the palette's alternate base: a dark Windows' is a
+                // deep shade of the accent colour.
+                color: index % 2 ? Qt.tint(colors.base, Qt.alpha(colors.text, 0.05)) : colors.base
                 RowLayout {
                     id: rowLayout
                     anchors.fill: parent

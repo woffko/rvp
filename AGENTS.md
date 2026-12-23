@@ -522,7 +522,17 @@ smoothing for users without SVP, after a study of the engines.
   `volume::mpv_volume_max` (a thousandth above, or mpv refuses the highest
   volume).
 - RVP's own QML files shadow Qt types of the same name inside the `Rvp`
-  module (`FolderDialog.qml`): import Qt's under a qualifier.
+  module (`FolderDialog.qml`, `CheckBox.qml`, `RadioButton.qml`): import
+  Qt's under a qualifier.
+- Windows' dark app theme (issue #2, 2026-12-23): Qt's "Windows" controls
+  style has no dark look (black on dark, white on white), so a start that
+  finds the theme dark takes Fusion, Linux's style, and a light one stays
+  light until the next start (`rvp_controls_style`, before QML loads;
+  `QT_QUICK_CONTROLS_STYLE` wins). Qt's palette there gives check boxes
+  and radio buttons the accent colour as their base, and rows a shade of
+  it (`alternateBase`): RVP's `CheckBox.qml` and `RadioButton.qml` take the
+  window's. Check a new window in both themes: `m14-all.ps1` does the
+  settings (`m14_texts_stand_out`) and saves the dark tour's windows.
 - Portable mode: `rvp.portable` next to the executable keeps the settings
   there; `RVP_CONFIG_DIR` and `RVP_STATE_DIR` still win (test runs).
 - RVP's own files are the user's alone on Unix (`storage.rs`'s module

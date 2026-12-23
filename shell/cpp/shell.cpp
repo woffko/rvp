@@ -38,6 +38,7 @@
 #include <QtGui/QOpenGLFunctions>
 #include <QtGui/QPainter>
 #include <QtGui/QScreen>
+#include <QtGui/QStyleHints>
 #include <QtGui/QPolygon>
 #include <QtGui/QRegion>
 #include <QtGui/QWindow>
@@ -52,6 +53,7 @@
 #include <QtQml/QQmlNetworkAccessManagerFactory>
 #include <QtQuick/QQuickOpenGLUtils>
 #include <QtQuick/QQuickWindow>
+#include <QtQuickControls2/QQuickStyle>
 
 #include "rvp-shell/src/ffi.cxxqt.h"
 
@@ -763,6 +765,26 @@ void rvp_set_window_icon()
     for (const int size : {16, 24, 32, 48, 64, 128, 256})
         icon.addFile(QStringLiteral(":/qt/qml/Rvp/look/icons/rvp-%1.png").arg(size), QSize(size, size));
     QGuiApplication::setWindowIcon(icon);
+}
+
+void rvp_controls_style()
+{
+#ifdef Q_OS_WIN
+    // Qt's "Windows" style, its default here, has no dark look: with
+    // Windows' dark app theme it drew white boxes and black texts on the
+    // dark window (issue #2). Fusion, the style RVP has on Linux, follows
+    // the palette. A style cannot change once a window has loaded it, so a
+    // light start stays light until RVP starts again, and the user's own
+    // choice (Qt's variable) wins. With a contrast theme the scheme is
+    // unknown and nothing changes.
+    if (!qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
+        return;
+    QStyleHints *hints = QGuiApplication::styleHints();
+    if (hints->colorScheme() == Qt::ColorScheme::Dark)
+        QQuickStyle::setStyle(QStringLiteral("Fusion"));
+    else if (hints->colorScheme() == Qt::ColorScheme::Light)
+        hints->setColorScheme(Qt::ColorScheme::Light);
+#endif
 }
 
 void rvp_language_fonts(rust::Str code)

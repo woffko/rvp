@@ -126,6 +126,8 @@ fn main() {
         .qml_file("qml/Menus.qml")
         .qml_file("qml/OpenDialog.qml")
         .qml_file("qml/Tip.qml")
+        .qml_file("qml/CheckBox.qml")
+        .qml_file("qml/RadioButton.qml")
         .qml_file("qml/AlbumName.qml")
         .qml_file("qml/FolderDialog.qml")
         .qml_file("qml/KeysAndMouse.qml")
@@ -162,6 +164,7 @@ fn main() {
         .qt_module("Gui")
         .qt_module("Qml")
         .qt_module("Quick")
+        .qt_module("QuickControls2")
         .qt_module("OpenGL")
         .qt_module("Network")
         .files([

@@ -28,7 +28,12 @@
 # 2. The registry after the runs: no Run value, and the RVP.* types the
 #    VM had before (an installed copy's) and no more; without an installed
 #    copy, RVP's application registration the self-test left goes too.
-# 3. The headless tests: settings and presets, the translations, the menus
+# 3. With Windows' app theme dark (the steps above run in the VM's own,
+#    light): the settings window's pages (`--selftest=language`: every
+#    text fits and stands out from the window) and the screenshot tour's
+#    windows, saved in C:\rvp-test\out\m14-dark to be looked through. The
+#    current user's theme (AppsUseLightTheme) is put back.
+# 4. The headless tests: settings and presets, the translations, the menus
 #    and the synthetic skin.
 param(
     [string]$Exe = 'C:\rvp-test\rvp-bundle\rvp.exe',
@@ -77,6 +82,31 @@ if ($typesBefore -eq 0 -and -not (Test-Path 'HKCU:\Software\Microsoft\Windows\Cu
     Remove-Item -Recurse -Force 'HKCU:\Software\RVP', 'HKCU:\Software\Classes\Applications\rvp.exe' `
         -ErrorAction SilentlyContinue
     Remove-ItemProperty -Path 'HKCU:\Software\RegisteredApplications' -Name RVP -ErrorAction SilentlyContinue
+}
+
+$themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+$themeBefore = (Get-ItemProperty $themeKey -ErrorAction SilentlyContinue).AppsUseLightTheme
+$out = 'C:\rvp-test\out\m14-dark'
+Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $out | Out-Null
+try {
+    Set-ItemProperty $themeKey AppsUseLightTheme 0 -Type DWord
+    foreach ($mode in @(@('--selftest=language', '--language=ru'), @('--selftest=tour', '--tour-grab'))) {
+        Write-Host "== the dark app theme: $mode"
+        Remove-Item -Recurse -Force C:\rvp-test\state, C:\rvp-test\config -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force C:\rvp-test\config | Out-Null
+        Set-Content -Path C:\rvp-test\config\settings.json -Value '{ "ipc-server": "" }' -Encoding ascii
+        $extra = $mode + @("--out=$out", '--mpv-options=ao=null', "$bundle\fixture-60s.mkv",
+            "$bundle\fixture-chapters.mkv")
+        & "$PSScriptRoot\run.ps1" -Exe $Exe -Extra $extra | Select-String -NotMatch $filter |
+            Select-String -Pattern '^(check |failures=|exit=)' | ForEach-Object { Write-Host $_.Line }
+    }
+} finally {
+    if ($null -eq $themeBefore) {
+        Remove-ItemProperty $themeKey AppsUseLightTheme -ErrorAction SilentlyContinue
+    } else {
+        Set-ItemProperty $themeKey AppsUseLightTheme $themeBefore -Type DWord
+    }
 }
 
 $env:RVP_TEST_SKIN = $Skin

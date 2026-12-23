@@ -184,6 +184,7 @@ bool rvp_instance_running(rust::Str name);
 bool rvp_instance_foreign(rust::Str name);
 void rvp_set_c_numeric_locale();
 void rvp_set_window_icon();
+void rvp_controls_style();
 void rvp_language_fonts(rust::Str code);
 std::size_t rvp_main_window_id();
 std::size_t rvp_video_window_create();

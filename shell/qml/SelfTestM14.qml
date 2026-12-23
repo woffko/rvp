@@ -41,6 +41,8 @@ Item {
     property int fitPage: -1
     property real fitShown: 0
     property var fitOverflow: []
+    // The texts and boxes that do not stand out from the window.
+    property var fitUnreadable: []
 
     function view() { return JSON.parse(player.settings_view(false)) }
     function setSetting(path, value) {
@@ -465,6 +467,7 @@ Item {
             if (fitPage < 0) {
                 fitPage = 0
                 fitOverflow = []
+                fitUnreadable = []
             }
             if (fitPage < settings.pages.length) {
                 if (fitShown === 0) {
@@ -474,10 +477,23 @@ Item {
                 }
                 if (Date.now() - fitShown < 150)
                     break
-                const walk = (item, page) => {
+                // Texts that lie on the window itself (`boxed`: inside a
+                // control with a background of its own) differ from it in
+                // lightness, and an empty check box is not filled: with
+                // Windows' dark app theme neither held (issue #2).
+                const ground = settings.color.hslLightness
+                const walk = (item, page, boxed) => {
                     for (const child of item.children || []) {
                         if (!child.visible)
                             continue
+                        if (!boxed && child.enabled && typeof child.text === "string" && child.text !== ""
+                                && child.color !== undefined && child.color.a > 0.5
+                                && Math.abs(child.color.hslLightness - ground) < 0.3)
+                            fitUnreadable.push(page + ": " + child.text.slice(0, 40) + " " + child.color)
+                        if (child.indicator && child.indicator.color !== undefined && child.checked === false
+                                && child.enabled && Math.abs(child.indicator.color.hslLightness - ground) > 0.3)
+                            fitUnreadable.push(page + ": the empty box of " + child.text.slice(0, 40) + " "
+                                               + child.indicator.color)
                         if (child.text !== undefined && typeof child.text === "string" && child.text !== ""
                                 && child.width > 0 && (child.truncated === true
                                     || (child.wrapMode === Text.NoWrap && child.elide === Text.ElideNone
@@ -498,12 +514,12 @@ Item {
                                 && shown.contentWidth > shown.width - (shown.leftPadding || 0)
                                    - (shown.rightPadding || 0) + 2)
                             fitOverflow.push(page + ": " + child.displayText)
-                        walk(child, page)
+                        walk(child, page, boxed || (child.background || null) !== null)
                     }
                 }
                 const page = settings.pageItem(fitPage)
                 if (page) {
-                    walk(page, settings.pages[fitPage].key)
+                    walk(page, settings.pages[fitPage].key, false)
                     // A row wider than the page's column pushes every row
                     // past the window's edge (a slider's long value did).
                     for (const column of page.contentChildren || [])
@@ -523,6 +539,8 @@ Item {
             fitPage = -1
             t.check("m14_language_fits", overflow.length === 0, language.code + " " + overflow.length + " "
                     + overflow.slice(0, 40).join(" | "))
+            t.check("m14_texts_stand_out", fitUnreadable.length === 0, "window " + settings.color + " "
+                    + fitUnreadable.length + " " + fitUnreadable.slice(0, 20).join(" | "))
             settings.close()
             setSetting("general.language", "en")
             if (t.mode === "language")

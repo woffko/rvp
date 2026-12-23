@@ -48,6 +48,10 @@ pub mod bridge {
         fn rvp_set_c_numeric_locale();
         /// Gives every window RVP's icon (`QGuiApplication::setWindowIcon`).
         fn rvp_set_window_icon();
+        /// Windows: the controls' style that can show the app theme, dark or
+        /// light, once the application object exists and before QML loads.
+        /// Nothing elsewhere.
+        fn rvp_controls_style();
         /// Windows: for a Chinese, Japanese or Korean interface language
         /// (`general.language`), that language's own UI font comes first
         /// for Han characters, kana, Bopomofo and Hangul
