@@ -86,7 +86,10 @@ smoothing for users without SVP, after a study of the engines.
   (`playlist::local_path` gives Windows its separators) or of mpv (Windows'
   libmpv is newer than Linux's 0.37: `${osd-ass-cc/0}` is valid UTF-8
   there) shows first in GitHub's Windows job, so read that job after a
-  push.
+  push. Clippy's findings in code built for Windows alone show earlier with
+  `cargo xwin clippy --workspace --all-targets --locked --target
+  x86_64-pc-windows-msvc -- -D warnings` (two minutes; a push of 2026-12-24
+  failed there on one).
 
 ## Skin engine notes
 

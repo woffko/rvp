@@ -566,8 +566,7 @@ fn prepare(job: &Job, cancel: &AtomicBool, sender: &Sender<Event>) -> Result<Ins
         Kind::AppImage { file } => {
             // Beside the AppImage: the change is then one rename.
             let new = file.with_file_name(format!(".{name}{NEW}"));
-            std::fs::copy(&target, &new)
-                .and_then(|_| executable_as(file, &new))
+            copy_runnable(&target, &new, file)
                 .map_err(|error| format!("{}: {error}", new.display()))?;
             Install::AppImage {
                 file: file.clone(),
@@ -579,19 +578,19 @@ fn prepare(job: &Job, cancel: &AtomicBool, sender: &Sender<Event>) -> Result<Ins
     })
 }
 
-/// Gives `new` the modes of `old`, and the owner the right to run it.
-fn executable_as(old: &Path, new: &Path) -> std::io::Result<()> {
+/// Copies `from` to `new`, with the modes of `old` and the owner's right to
+/// run it.
+fn copy_runnable(from: &Path, new: &Path, old: &Path) -> std::io::Result<()> {
+    std::fs::copy(from, new)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = std::fs::metadata(old)?.permissions().mode() & 0o777;
-        std::fs::set_permissions(new, std::fs::Permissions::from_mode(mode | 0o500))
+        std::fs::set_permissions(new, std::fs::Permissions::from_mode(mode | 0o500))?;
     }
     #[cfg(not(unix))]
-    {
-        let _ = (old, new);
-        Ok(())
-    }
+    let _ = old;
+    Ok(())
 }
 
 /// What the name of an `AppImage`'s copy beside it ends in: `.RVP-` and the
