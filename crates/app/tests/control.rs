@@ -443,8 +443,13 @@ fn albums(h: &mut Harness) {
         .collect();
     assert_eq!(titles.len(), 2, "{album}");
     assert_eq!(h.call("POST", "/api/albums/0/play/0", None).0, 200);
+    // The entry changes at once, the file once mpv has opened it.
     h.wait("the first entry again", |s| {
-        s["entry"] == 0 && s["state"] == "playing"
+        s["entry"] == 0
+            && s["state"] == "playing"
+            && s["file"]
+                .as_str()
+                .is_some_and(|file| file.ends_with("fixture-60s.mkv"))
     });
     assert_eq!(h.call("GET", "/api/albums/7", None).0, 404);
     assert_eq!(h.call("POST", "/api/albums/0/play/9", None).0, 404);

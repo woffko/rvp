@@ -1908,6 +1908,8 @@ Window {
         property int decoderLast: 0
         property real svpSeen: -1
         property real stepStarted: 0
+        // When `waitFor` first looked in this step; 0 before.
+        property real waitStarted: 0
         // When a step last asked for room before a file's end.
         property real roomAsked: 0
         property int failures: 0
@@ -1940,6 +1942,7 @@ Window {
         function next() {
             step += 1
             stepStarted = Date.now()
+            waitStarted = 0
         }
         // Seeks back near the start once the file is past 60 % of its
         // length: filter and SVP steps that met the file's end on a loaded
@@ -1950,14 +1953,19 @@ Window {
                 player.seek_fraction(0.05)
         }
         // Waits for `condition`; on timeout records a failure. Returns true
-        // when the step is over.
+        // when the step is over. The time counts from the first look: what
+        // the step before did (a settings page drawn without a graphics
+        // card) can hold the window longer than the whole wait, and mpv's
+        // answer is read only after it (2026-12-24, the Windows VM).
         function waitFor(name, condition, timeoutMs, detail) {
             if (condition()) {
                 check(name, true, detail ? detail() : "")
                 next()
                 return true
             }
-            if (Date.now() - stepStarted > timeoutMs) {
+            if (waitStarted === 0)
+                waitStarted = Date.now()
+            if (Date.now() - waitStarted > timeoutMs) {
                 check(name, false, "timed out" + (detail ? " " + detail() : ""))
                 next()
                 return true
@@ -3007,6 +3015,8 @@ Window {
         case 200: {
             Tools.log("m4_start=" + JSON.stringify({ path: s.path, time: s.time, pos: s.playlist_pos,
                                                      album: s.playing_album, pause: s.pause }))
+            // The file's end would pause it and look like a click's pause.
+            t.room()
             // The menus show PotPlayer's tree with the keys bound now.
             const context = JSON.parse(player.menu_json("context"))
             const play = root.menuItem(context, ["Playback", "Play/Pause Playback"])
