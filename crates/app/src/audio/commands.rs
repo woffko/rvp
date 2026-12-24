@@ -1016,6 +1016,88 @@ impl App {
         }
     }
 
+    /// Another file, or this one from its start, plays after a pause: after
+    /// a long one (`crate::audio::output::IDLE`) the output, which mpv keeps
+    /// from file to file, is opened again, on the default device of now.
+    /// Called before mpv's `pause` changes, or the old output sounds first.
+    pub fn reopen_idle_output(&mut self, engine: &Engine, now: Instant) {
+        if let Some(paused) = self.audio_output.goes_on(now) {
+            self.open_output_again(engine, paused, false);
+        }
+    }
+
+    /// The file plays on from where it is paused, as
+    /// [`App::reopen_idle_output`]; at its very end Play starts it again.
+    pub(crate) fn reopen_paused_output(&mut self, engine: &Engine, now: Instant) {
+        if self.model.flag(PropertyId::Pause) != Some(true) {
+            return;
+        }
+        if self.model.flag(PropertyId::EofReached) == Some(true) {
+            self.reopen_idle_output(engine, now);
+        } else if let Some(paused) = self.audio_output.goes_on(now) {
+            self.open_output_in_place(engine, paused);
+        }
+    }
+
+    /// mpv's own `pause` as observed: a pause ended by an on-screen
+    /// controller's script gets its new output as well.
+    fn watch_pause(&mut self, engine: &Engine, now: Instant) {
+        if let Some(paused) = self.model.flag(PropertyId::Pause)
+            && let Some(paused) = self.audio_output.pause_changed(paused, now)
+        {
+            self.open_output_in_place(engine, paused);
+        }
+    }
+
+    /// Not in the last moments of a file, where mpv may then never report
+    /// its end (`App::near_end`).
+    fn open_output_in_place(&self, engine: &Engine, paused: std::time::Duration) {
+        if !self.near_end() {
+            self.open_output_again(engine, paused, true);
+        }
+    }
+
+    /// `ao-reload` throws away the sound mpv had ready: 0.4 to 0.6 s of
+    /// silence, or a jump in a file without a picture (measured
+    /// 2026-12-23). A file that plays on `in_place` has its track turned
+    /// off, which closes the output, and on: mpv reads the sound again from
+    /// there, nothing is missing, and the video filters run on. Only a local
+    /// file, where reading again always works, and not under a visualization,
+    /// whose graph holds the track.
+    fn open_output_again(&self, engine: &Engine, paused: std::time::Duration, in_place: bool) {
+        // None is open after a stop, nor with audio turned off.
+        if self.model.text(PropertyId::CurrentAo).is_none() {
+            return;
+        }
+        crate::log::report(
+            crate::log::Level::Info,
+            &format!(
+                "audio: playback goes on after a pause of {} s; the output is opened again",
+                paused.as_secs()
+            ),
+        );
+        let local = self
+            .model
+            .loaded_path()
+            .is_some_and(|path| !path.contains("://"));
+        let track = self
+            .model
+            .int(PropertyId::CurrentAudio)
+            .filter(|_| in_place && local && self.visual.graph.is_empty());
+        let opened = match track {
+            Some(track) => engine
+                .set_text("aid", "no")
+                .and_then(|()| engine.set_text("aid", &track.to_string())),
+            None => engine.command("ao-reload", &[]),
+        };
+        if let Err(error) = opened {
+            crate::log::report(
+                crate::log::Level::Warning,
+                &format!("audio: cannot open the output again: {error}"),
+            );
+        }
+    }
+
     /// The sound device's loss and return (`crate::audio::output`). While a
     /// track waits for a device, the device list is read every
     /// `output::RETRY` and more (a rare read on the window's thread, besides
@@ -1029,7 +1111,7 @@ impl App {
         events: &[EngineEvent],
         now: Instant,
     ) -> Option<UiRequest> {
-        use crate::audio::output::{Audio, Devices, Output, has_device};
+        use crate::audio::output::{Audio, Devices, has_device};
         let turned_off = || engine.get_text("options/aid").as_deref() == Some("no");
         let mut found = Vec::new();
         // Of the file that plays now, not of the one before it.
@@ -1063,6 +1145,9 @@ impl App {
                         .any(|track| track.kind == rvp_engine::TrackKind::Audio)
             };
             found.extend(self.audio_output.audio(audio, gave_up, now));
+        }
+        if changes.contains(PropertyId::Pause) {
+            self.watch_pause(engine, now);
         }
         let decoded = || {
             engine.get_text("current-ao").is_none()
@@ -1099,41 +1184,10 @@ impl App {
             let path = self.model.loaded_path();
             found.extend(self.audio_output.devices(devices, path, now));
         }
-        let mut notice = None;
-        for output in found {
-            match output {
-                Output::Lost => {
-                    crate::log::report(
-                        crate::log::Level::Warning,
-                        "audio: the sound device went and no other opened; \
-                         the sound comes back with a device",
-                    );
-                    notice = Some(UiRequest::Osd("Audio: no sound device".to_owned()));
-                }
-                Output::Back { track, attempt } => {
-                    crate::log::report(
-                        crate::log::Level::Info,
-                        &format!(
-                            "audio: a sound device is listed; audio track {track} again \
-                             (try {attempt})"
-                        ),
-                    );
-                    drop(engine.set_text("aid", &track.to_string()));
-                }
-                Output::Stuck { track } => {
-                    crate::log::report(
-                        crate::log::Level::Info,
-                        &format!(
-                            "audio: no output opened as the file started; audio off and \
-                             track {track} again"
-                        ),
-                    );
-                    drop(engine.set_text("aid", "no"));
-                    drop(engine.set_text("aid", &track.to_string()));
-                }
-            }
-        }
-        notice
+        found
+            .into_iter()
+            .filter_map(|output| act_on_output(engine, output))
+            .last()
     }
 
     /// The second core follows the main core; `events` are what the main
@@ -1181,6 +1235,44 @@ pub(crate) fn change_wave(engine: &Engine, delta: f64) -> Option<UiRequest> {
 /// The user's music folder (Linux: `user-dirs.dirs`'s).
 fn dirs_music() -> PathBuf {
     crate::storage::user_folder("XDG_MUSIC_DIR", "Music")
+}
+
+/// Says what the watch found and brings the track back; a notice for the
+/// window when no device is left.
+fn act_on_output(engine: &Engine, output: crate::audio::output::Output) -> Option<UiRequest> {
+    use crate::audio::output::Output;
+    match output {
+        Output::Lost => {
+            crate::log::report(
+                crate::log::Level::Warning,
+                "audio: the sound device went and no other opened; \
+                 the sound comes back with a device",
+            );
+            return Some(UiRequest::Osd("Audio: no sound device".to_owned()));
+        }
+        Output::Back { track, attempt } => {
+            crate::log::report(
+                crate::log::Level::Info,
+                &format!(
+                    "audio: a sound device is listed; audio track {track} again \
+                     (try {attempt})"
+                ),
+            );
+            drop(engine.set_text("aid", &track.to_string()));
+        }
+        Output::Stuck { track } => {
+            crate::log::report(
+                crate::log::Level::Info,
+                &format!(
+                    "audio: no output opened as the file started; audio off and \
+                     track {track} again"
+                ),
+            );
+            drop(engine.set_text("aid", "no"));
+            drop(engine.set_text("aid", &track.to_string()));
+        }
+    }
+    None
 }
 
 #[cfg(test)]

@@ -1058,6 +1058,9 @@ impl App {
         self.play_on_load = !paused;
         self.tracking = Tracking::Loading;
         self.remember_recent(&path);
+        if !paused {
+            self.reopen_idle_output(engine, Instant::now());
+        }
         engine.set_pause(paused)?;
         // This entry's options (the command line's), whichever way it
         // plays. The visualization's graph names the old file's track, and
@@ -1305,6 +1308,7 @@ impl App {
                 if !self.model.media_loaded() {
                     return self.play_shown(engine);
                 }
+                self.reopen_paused_output(engine, Instant::now());
                 if self.model.flag(PropertyId::EofReached) == Some(true) {
                     // At the end (keep-open), Play starts the file again.
                     engine
@@ -1319,6 +1323,7 @@ impl App {
                 if !self.model.media_loaded() {
                     return self.play_shown(engine);
                 }
+                self.reopen_paused_output(engine, Instant::now());
                 if self.model.flag(PropertyId::EofReached) == Some(true) {
                     engine
                         .seek(Seek::Absolute(0.0))

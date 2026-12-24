@@ -259,6 +259,8 @@ impl qobject::Player {
         playing.still_until = None;
         playing.address = playing.disc.segment_address();
         playing.handled = false;
+        // keep-open may have held a still or a menu for long.
+        core.app.reopen_idle_output(core.engine, Instant::now());
         let loaded = core
             .engine
             .load_with_options(&playing.address, &segment_options(playing.kind))

@@ -34,6 +34,18 @@
 //! one start in twenty to one in six under load, measured 2026-12-22;
 //! never once a file plays). Selecting the same track again does nothing
 //! then; turning audio off and on starts both.
+//!
+//! An output may also go silent while playback is paused without mpv
+//! hearing of it. In the owner's log of 2026-12-23 the time ran after each
+//! long pause and mpv reported nothing, yet there was no sound until the
+//! file was stopped and played, which opens the output anew. Likely causes:
+//! mpv opened the monitor's HDMI device while it was still coming back in
+//! the pause, or the USB DAC switched itself off and stayed listed; the log
+//! cannot tell. So playback that goes on after a pause of [`IDLE`] or more
+//! opens its output again (`App::reopen_idle_output`), on the system's
+//! default device of that moment unless the user chose one, which brought
+//! the owner's sound back. mpv keeps an output from file to file, so the
+//! next file needs it as much. Not while a file starts (see above).
 
 use std::time::{Duration, Instant};
 
@@ -43,6 +55,10 @@ use std::time::{Duration, Instant};
 pub const RETRY: Duration = Duration::from_secs(2);
 /// The longest wait between reads.
 pub const RETRY_MOST: Duration = Duration::from_secs(32);
+/// A pause this long may have cost the output its device: playback that
+/// goes on opens it again. A shorter one keeps its output: opening one
+/// takes 0.02 to 0.1 s, and a receiver may take longer to lock on to it.
+pub const IDLE: Duration = Duration::from_secs(5);
 
 /// What the watch found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +106,8 @@ pub struct Watch {
     /// the file started.
     opening: Option<Instant>,
     lost: Option<Lost>,
+    /// Since when playback is paused; a new file does not end it.
+    paused: Option<Instant>,
 }
 
 /// mpv's audio state as observed.
@@ -119,7 +137,34 @@ pub struct Devices {
 impl Watch {
     /// A new file: its own tracks.
     pub fn start_file(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            paused: self.paused,
+            ..Self::default()
+        };
+    }
+
+    /// mpv paused or went on; the length of a pause that ended without
+    /// [`Self::goes_on`] and was long enough for the output to be opened
+    /// again (a controller's script set mpv's `pause` itself).
+    pub fn pause_changed(&mut self, paused: bool, now: Instant) -> Option<Duration> {
+        if paused {
+            self.paused.get_or_insert(now);
+            return None;
+        }
+        self.goes_on(now)
+    }
+
+    /// Playback goes on, in this file or with the next one: the length of
+    /// the pause when the output is to be opened again for it. A lost track
+    /// has no output to open: its next read of the device list comes within
+    /// [`RETRY`] then.
+    pub fn goes_on(&mut self, now: Instant) -> Option<Duration> {
+        let paused = now.saturating_duration_since(self.paused.take()?);
+        if let Some(lost) = &mut self.lost {
+            lost.reads = 0;
+            return None;
+        }
+        (self.started && paused >= IDLE).then_some(paused)
     }
 
     /// Playback started or went on after a seek; true the first time in a
@@ -554,5 +599,67 @@ mod tests {
         ));
         assert!(!has_device(""));
         assert!(!has_device("[]"));
+    }
+
+    #[test]
+    fn a_long_pause_opens_the_output_again() {
+        let start = Instant::now();
+        let long = |millis: u64| at(start, millis);
+        let plays = audio(Some(1), None, Some("wasapi"));
+        let mut watch = Watch::default();
+        watch.audio(plays, gave_up, start);
+        // Paused as the file starts: nothing until it has started.
+        assert_eq!(watch.pause_changed(true, start), None);
+        assert_eq!(watch.goes_on(long(9000)), None);
+        assert!(watch.first_restart());
+
+        assert_eq!(watch.pause_changed(true, long(10_000)), None);
+        // Reported again: the pause is as long as it is.
+        assert_eq!(watch.pause_changed(true, long(14_000)), None);
+        assert_eq!(watch.goes_on(long(15_000)), Some(IDLE));
+        // mpv's own report of it comes after.
+        assert_eq!(watch.pause_changed(false, long(15_010)), None);
+
+        // A short one, and one that ended by itself.
+        assert_eq!(watch.pause_changed(true, long(20_000)), None);
+        assert_eq!(watch.pause_changed(false, long(24_000)), None);
+        assert_eq!(watch.pause_changed(true, long(30_000)), None);
+        assert_eq!(
+            watch.pause_changed(false, long(40_000)),
+            Some(Duration::from_secs(10))
+        );
+    }
+
+    #[test]
+    fn a_pause_goes_on_into_the_next_file() {
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        watch.first_restart();
+        watch.pause_changed(true, start);
+        // The next file, paused too.
+        watch.start_file();
+        watch.first_restart();
+        assert_eq!(watch.goes_on(at(start, 6000)), Some(Duration::from_secs(6)));
+    }
+
+    #[test]
+    fn a_lost_track_is_tried_soon_after_a_pause() {
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        watch.audio(audio(Some(1), None, Some("wasapi")), gave_up, start);
+        watch.first_restart();
+        watch.pause_changed(true, start);
+        watch.audio(audio(None, None, None), gave_up, start);
+        let mut now = start;
+        for _ in 0..5 {
+            while !watch.due(now) {
+                now += Duration::from_secs(1);
+            }
+            assert_eq!(watch.devices(EMPTY, Some(FILE), now), None);
+        }
+        let played = now + RETRY;
+        assert!(!watch.due(played), "the reads are far apart by now");
+        assert_eq!(watch.goes_on(played), None);
+        assert!(watch.due(played));
     }
 }

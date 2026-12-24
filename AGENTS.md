@@ -277,7 +277,17 @@ smoothing for users without SVP, after a study of the engines.
   endpoint not ready yet, 2026-12-17). mpv reports nothing while paused,
   so the shell's one-second tick asks too. A device that changes in the
   moment a file starts can leave mpv waiting for an output for good, the
-  picture too (`aid` "no", then the track, starts both). Tests make an output fail with
+  picture too (`aid` "no", then the track, starts both). An output can also
+  go silent in a pause without mpv noticing (the owner's log of
+  2026-12-23: the time ran, nothing sounded; likely a monitor's device
+  opened while it was still coming back, or a DAC asleep), so playback
+  that goes on after `output::IDLE` (5 s) or more opens its output again,
+  on the default device of then, before `pause` changes
+  (`App::reopen_paused_output`; `reopen_idle_output` before another file,
+  since mpv keeps an output from file to file): new code that ends a pause
+  calls one of them, and `watch_pause` catches the scripts' own. In place
+  a local file's track goes off and on, which loses no sound; `ao-reload`
+  loses 0.4 to 0.6 s. Tests make an output fail with
   `ao=pcm` into a missing folder (`tests/audio_output.rs`, rvp-engine's
   `headless.rs`). `PropertyId`'s change set holds 64 properties.
 - The second audio device (`crates/app/src/audio/second.rs`) is a second

@@ -321,6 +321,7 @@ impl App {
         } else if *holds & bit != 0 {
             *holds &= !bit;
             if *holds == 0 {
+                self.reopen_paused_output(engine, std::time::Instant::now());
                 drop(engine.set_pause(false));
             }
         }

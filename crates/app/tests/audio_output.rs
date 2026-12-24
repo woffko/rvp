@@ -2,13 +2,15 @@
 //! headless libmpv: an output that cannot open (a file in a missing
 //! folder, as the last sound device gone on a desktop) makes mpv drop the
 //! audio track, RVP says so, and once an output opens again RVP selects
-//! the track again by itself. No window, no sound.
+//! the track again by itself. Playback that goes on after a long pause
+//! opens its output again: `ao=pcm` writes the file of the moment it
+//! opened. No window, no sound.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use rvp_app::audio::output::{RETRY, has_device};
-use rvp_app::{App, Settings, UiRequest};
+use rvp_app::audio::output::{IDLE, RETRY, has_device};
+use rvp_app::{Action, App, Settings, UiRequest};
 use rvp_engine::{Changes, Engine, EngineOptions, PropertyId};
 
 const LONG: &str = concat!(
@@ -302,5 +304,103 @@ fn a_file_whose_output_changes_as_it_starts_plays_on() {
         playing.wait("the file closed", SOON, silent);
         playing.open(LONG);
     }
+    playing.end();
+}
+
+impl Playing {
+    /// The file the outputs opened from now on write (`ao=pcm`): it is
+    /// there once one was.
+    fn next_output(&self, name: &str) -> PathBuf {
+        let file = self.dir.join(name);
+        self.engine
+            .set_text("ao-pcm-file", &file.display().to_string())
+            .expect("file");
+        file
+    }
+
+    fn pause(&mut self, length: Duration) {
+        self.app.dispatch(&self.engine, Action::PlayPause);
+        self.wait("the pause", SOON, |app| {
+            app.model.flag(PropertyId::Pause) == Some(true)
+        });
+        self.pump(length.as_millis().try_into().unwrap_or(0));
+    }
+
+    /// Playback of the file named `name` runs with sound.
+    fn plays(&mut self, what: &str, name: &str) {
+        let loaded = |app: &App| {
+            app.model
+                .loaded_path()
+                .is_some_and(|path| path.ends_with(name))
+        };
+        let from = self
+            .app
+            .model
+            .double(PropertyId::TimePos)
+            .filter(|_| loaded(&self.app))
+            .unwrap_or(0.0);
+        self.wait(what, SOON, |app| {
+            sounds(app)
+                && loaded(app)
+                && app.model.flag(PropertyId::Pause) == Some(false)
+                && app
+                    .model
+                    .double(PropertyId::TimePos)
+                    .is_some_and(|time| time > from + 0.3)
+        });
+        assert_eq!(self.losses(), 0, "{what}: {:?}", self.notices);
+    }
+}
+
+/// A file that plays through an output with a file of its own, and the
+/// pause that asks for a new one.
+fn idle(name: &str) -> (Playing, Duration) {
+    let mut playing = Playing::new(name, &[LONG], true);
+    let first = playing.next_output("first.wav");
+    playing.engine.set_text("ao", "pcm").expect("ao");
+    playing.plays("the file plays", "fixture-60s.mkv");
+    assert!(first.is_file(), "an output that opens writes its file");
+    (playing, IDLE + Duration::from_millis(300))
+}
+
+#[test]
+fn play_after_a_long_pause_opens_the_output_again() {
+    let (mut playing, long) = idle("play");
+    let short = playing.next_output("short.wav");
+    playing.pause(IDLE / 5);
+    playing.app.dispatch(&playing.engine, Action::PlayPause);
+    playing.plays("after a short pause", "fixture-60s.mkv");
+    assert!(!short.exists(), "a short pause keeps the output");
+
+    let again = playing.next_output("again.wav");
+    playing.pause(long);
+    assert!(!again.exists(), "nothing opens in the pause");
+    playing.app.dispatch(&playing.engine, Action::PlayPause);
+    playing.plays("after a long pause", "fixture-60s.mkv");
+    assert!(again.is_file(), "a long pause opens the output again");
+    playing.end();
+}
+
+#[test]
+fn a_long_pause_mpv_ends_itself_opens_the_output_again() {
+    let (mut playing, long) = idle("script");
+    let again = playing.next_output("again.wav");
+    playing.pause(long);
+    // As an on-screen controller's button does it.
+    playing.engine.set_text("pause", "no").expect("play");
+    playing.plays("after a long pause", "fixture-60s.mkv");
+    assert!(again.is_file(), "a long pause opens the output again");
+    playing.end();
+}
+
+#[test]
+fn another_file_after_a_long_pause_gets_a_new_output() {
+    let (mut playing, long) = idle("next");
+    // mpv keeps an output from file to file.
+    let again = playing.next_output("again.wav");
+    playing.pause(long);
+    playing.open(SHORT);
+    playing.plays("the next file", "fixture-3s.mkv");
+    assert!(again.is_file(), "a long pause opens the output again");
     playing.end();
 }
