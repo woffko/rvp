@@ -240,7 +240,7 @@ Item {
         case 7:
             // GNOME maximizes a first window that covers most of the
             // screen, and a maximized window keeps its size.
-            if (host.visibility !== Window.Windowed) {
+            if (host.shownState !== Window.Windowed) {
                 host.requestVisibility(Window.Windowed)
                 break
             }
@@ -406,9 +406,9 @@ Item {
             const screens = Qt.application.screens
             const apart = screens.length > 1 && screens.some(other => other.virtualX !== screens[0].virtualX
                                                                  || other.virtualY !== screens[0].virtualY)
-            t.waitFor("fullscreen_other_display", () => host.visibility === Window.FullScreen
+            t.waitFor("fullscreen_other_display", () => host.shownState === Window.FullScreen
                           && s.fullscreen && s.on_top && (!apart || host.screen.name !== before.screen), 5000,
-                      () => "visibility " + host.visibility + " on_top " + s.on_top + " screen " + before.screen
+                      () => "visibility " + host.shownState + " on_top " + s.on_top + " screen " + before.screen
                             + " -> " + host.screen.name)
             break
         }
@@ -417,9 +417,9 @@ Item {
                 player.run_action("fullscreen-other-display")
             break
         case 15:
-            if (t.waitFor("fullscreen_other_display_back", () => host.visibility === Window.Windowed
+            if (t.waitFor("fullscreen_other_display_back", () => host.shownState === Window.Windowed
                               && !s.fullscreen && !s.on_top, 5000,
-                          () => "visibility " + host.visibility + " on_top " + s.on_top)) {
+                          () => "visibility " + host.shownState + " on_top " + s.on_top)) {
                 setSetting("on-top", "never")
                 setSetting("image-format", "bmp")
                 player.run_action("save-frame")
@@ -562,7 +562,42 @@ Item {
             loader.close()
             break
         }
+        // A maximized window goes to fullscreen and back to maximized; on
+        // Windows RVP itself does both (Tools.cover_screen), and restored,
+        // the window has the place it had before it was maximized.
         case 24:
+            if (Qt.platform.os !== "windows") {
+                t.finish()
+                break
+            }
+            before = { x: host.x, y: host.y, width: host.width, height: host.height }
+            host.requestVisibility(Window.Maximized)
+            t.next()
+            break
+        case 25:
+            if (t.waitFor("window_maximized", () => host.shownState === Window.Maximized, 3000,
+                          () => "visibility " + host.shownState))
+                player.run_action("toggle-fullscreen")
+            break
+        case 26:
+            if (t.waitFor("fullscreen_from_maximized", () => host.isFullscreen && s.fullscreen && host.covering
+                              && host.height >= host.screen.height, 3000,
+                          () => "visibility " + host.shownState + " " + size()))
+                player.run_action("toggle-fullscreen")
+            break
+        case 27:
+            if (t.waitFor("fullscreen_back_to_maximized", () => host.shownState === Window.Maximized
+                              && !s.fullscreen && host.height <= host.screen.height, 3000,
+                          () => "visibility " + host.shownState + " " + size()))
+                host.requestVisibility(Window.Windowed)
+            break
+        case 28:
+            t.waitFor("maximized_back_to_the_window", () => host.shownState === Window.Windowed
+                          && host.x === before.x && host.y === before.y && host.width === before.width
+                          && host.height === before.height, 3000,
+                      () => size() + " at " + host.x + "," + host.y + " before " + JSON.stringify(before))
+            break
+        case 29:
             t.finish()
             break
         }

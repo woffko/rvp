@@ -328,6 +328,29 @@ int Tools::grab(const QString &directory, const QString &prefix) const
     return saved;
 }
 
+int Tools::screen_light(QWindow *window, const QRectF &area) const
+{
+    if (window == nullptr || window->screen() == nullptr)
+        return -1;
+    const QSize part = area.size().toSize() / 2;
+    if (part.isEmpty())
+        return -1;
+    const QPoint place = window->position() - window->screen()->geometry().topLeft() + area.topLeft().toPoint()
+        + QPoint(part.width() / 2, part.height() / 2);
+    const QImage image = window->screen()
+                             ->grabWindow(0, place.x(), place.y(), part.width(), part.height())
+                             .toImage()
+                             .scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                             .convertToFormat(QImage::Format_Grayscale8);
+    if (image.isNull())
+        return -1;
+    int sum = 0;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            sum += qGray(image.pixel(x, y));
+    return sum / (image.width() * image.height());
+}
+
 int Tools::render_offscreen() const
 {
     // Windows without an interactive desktop (an SSH session) are never
@@ -597,6 +620,84 @@ QString Tools::screen_json(QWindow *window) const
         {QStringLiteral("available_height"), available.height()},
     };
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+bool Tools::cover_screen(QWindow *window, bool cover) const
+{
+#ifdef Q_OS_WIN
+    // The main window's alone: where it was before it covered the screen.
+    static bool covering = false;
+    static WINDOWPLACEMENT before{};
+    static RECT placeBefore{};
+    if (window == nullptr || QGuiApplication::platformName() != QLatin1String("windows"))
+        return false;
+    const auto handle = reinterpret_cast<HWND>(window->winId());
+    constexpr UINT moveOnly = SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE;
+    const auto move = [handle](const RECT &place) {
+        return SetWindowPos(handle, nullptr, place.left, place.top, place.right - place.left,
+                            place.bottom - place.top, moveOnly)
+            != 0;
+    };
+    // The task bar goes under a window it takes for a fullscreen one; it is
+    // told rather than left to compare sizes.
+    const auto tellTaskbar = [handle](bool fullscreen) {
+        ITaskbarList2 *list = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&list))))
+            return;
+        if (SUCCEEDED(list->HrInit()))
+            list->MarkFullscreenWindow(handle, fullscreen);
+        list->Release();
+    };
+    if (!cover) {
+        if (!covering)
+            return false;
+        covering = false;
+        const bool maximized = before.showCmd == SW_SHOWMAXIMIZED;
+        if (maximized || IsZoomed(handle) || IsIconic(handle))
+            SetWindowPlacement(handle, &before);
+        // A window's normal place is not where a snapped one was.
+        if (!maximized)
+            move(placeBefore);
+        tellTaskbar(false);
+        return true;
+    }
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &info))
+        return false;
+    if (!covering) {
+        before.length = sizeof(before);
+        if (!GetWindowPlacement(handle, &before) || !GetWindowRect(handle, &placeBefore))
+            return false;
+    }
+    // The pixels too many lie below the screen, or to its right when only
+    // there no other screen shows them.
+    RECT place = info.rcMonitor;
+    const RECT below{place.left, place.bottom, place.right, place.bottom + 1};
+    const RECT beside{place.right, place.top, place.right + 1, place.bottom};
+    if (MonitorFromRect(&below, MONITOR_DEFAULTTONULL) != nullptr
+        && MonitorFromRect(&beside, MONITOR_DEFAULTTONULL) == nullptr)
+        ++place.right;
+    else
+        ++place.bottom;
+    // Straight from maximized (or minimized): restored first, the window
+    // would show at its normal size for a moment.
+    if (IsZoomed(handle) || IsIconic(handle)) {
+        WINDOWPLACEMENT normal = before;
+        normal.showCmd = SW_SHOWNORMAL;
+        normal.rcNormalPosition = place;
+        SetWindowPlacement(handle, &normal);
+    }
+    if (!move(place))
+        return false;
+    covering = true;
+    tellTaskbar(true);
+    return true;
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(cover);
+    return false;
+#endif
 }
 
 bool Tools::show_file(const QString &path) const

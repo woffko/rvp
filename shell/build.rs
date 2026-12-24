@@ -151,6 +151,7 @@ fn main() {
         .qml_file("qml/SceneBrowser.qml")
         .qml_file("qml/SelfTestM11.qml")
         .qml_file("qml/SelfTestGpu.qml")
+        .qml_file("qml/SelfTestFullscreen.qml")
         .qml_file("qml/SelfTestUpdate.qml")
         .qml_file("qml/SelfTestSmoothing.qml")
         .qml_file("qml/SelfTestM13.qml")

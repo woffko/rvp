@@ -149,7 +149,7 @@ smoothing for users without SVP, after a study of the engines.
 ## Shell notes
 
 - `rvp --selftest` (also `=playback`, `=resume`, `=upright`, `=svp`,
-  `=vpy`, `=speed`, `=gpu`, `=smoothing` and `=update`, see `shell/qml/Main.qml`) is the functional check for the VMs,
+  `=vpy`, `=speed`, `=gpu`, `=fullscreen`, `=smoothing` and `=update`, see `shell/qml/Main.qml`) is the functional check for the VMs,
   the kit and the host. It drives RVP through its own input handlers,
   never through the window system, and prints `check`, `metric` and
   `status` lines.
@@ -198,6 +198,24 @@ smoothing for users without SVP, after a study of the engines.
   nothing accepts on it: a running RVP that answered late keeps it. The
   self-test neither forwards nor listens unless `--instance=NAME` names a
   separate channel, so test runs never reach the owner's player.
+- Fullscreen on Windows is RVP's own (`Tools::cover_screen`, `Main.qml`'s
+  `covering`): the window over its screen and one row of pixels more,
+  because the drivers give a window drawn with OpenGL that is exactly the
+  screen's size the screen to itself, and every window over it took that
+  back (the screen blinked; the idea is from the fork rvp-Lite,
+  GPL-3.0). Qt reports such a window as Windowed: ask `shownState` or
+  `isFullscreen`, never `visibility`, and lay out by `viewWidth` and
+  `viewHeight`, the part on the screen (a video as high as the window
+  would be scaled by that pixel). Linux and the screen saver keep Qt's
+  fullscreen. What a driver does with it shows on a real display only:
+  `tools/windows-vm/fullscreen-host.ps1` (host, with permission) runs
+  `--selftest=fullscreen` with both renderers and, for the comparison,
+  with Qt's fullscreen (`--qt-fullscreen`). On the host's RTX 50-series
+  card (2026-12-24, driver 621.47, 1080p at 23.976) both dropped the same
+  frames and neither went black. In both, the settings window's first
+  opening held the window's thread for about 2 s (45 to 49 frames dropped
+  with OpenGL, none with Direct3D 11), and each context menu for 0.3 to
+  0.5 s.
 - Launchers (`packaging/linux/rvp.desktop`, the registry's verbs in
   `registration.rs`, the installer, the recent list) put `--` before the
   file placeholder; `registration::desktop_entry` replaces the entry's

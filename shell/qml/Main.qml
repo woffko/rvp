@@ -17,8 +17,8 @@ Window {
     minimumWidth: player.min_width > 0 ? player.min_width : 320
     minimumHeight: player.min_height > 0 ? player.min_height : 200
     // A VLC layout's largest size (M9).
-    maximumWidth: player.max_width > 0 ? player.max_width : 16777215
-    maximumHeight: player.max_height > 0 ? player.max_height : 16777215
+    maximumWidth: player.max_width > 0 && !covering ? player.max_width : 16777215
+    maximumHeight: player.max_height > 0 && !covering ? player.max_height : 16777215
     visible: false
     color: "black"
     flags: Qt.Window | Qt.FramelessWindowHint | (player.on_top ? Qt.WindowStaysOnTopHint : 0)
@@ -82,7 +82,24 @@ Window {
     property bool logGeometry: false
     property bool closing: false
     property bool pointerIdle: false
-    readonly property bool isFullscreen: visibility === Window.FullScreen
+    // Fullscreen on Windows is the window itself over its whole screen and
+    // one row (or column) of pixels more (Tools.cover_screen), not Qt's own
+    // fullscreen: a window drawn with OpenGL that is exactly the screen's
+    // size gets the screen to itself from the drivers, and each window over
+    // it (the settings, the control panel, a file dialog, the native video
+    // window of Direct3D 11 and Vulkan) can take that back: the screen
+    // blinks (seen with menus over it), or stays black and screen sharing
+    // sees nothing (reported by the fork rvp-Lite, not seen in RVP's own
+    // runs). Qt knows such a window as Windowed; shownState is the state
+    // RVP goes by, and viewWidth and viewHeight are the part of the window
+    // on the screen, which the skin and the video fill.
+    property bool covering: false
+    // Off (--selftest=fullscreen --qt-fullscreen): Qt's own there too.
+    property bool coversOnWindows: true
+    readonly property int shownState: covering && visibility === Window.Windowed ? Window.FullScreen : visibility
+    readonly property int viewWidth: covering && screen !== null ? Math.min(width, screen.width) : width
+    readonly property int viewHeight: covering && screen !== null ? Math.min(height, screen.height) : height
+    readonly property bool isFullscreen: shownState === Window.FullScreen
     // Whether this window's menus and tooltips are drawn in it rather than
     // in windows of their own. A window drawn with OpenGL that covers its
     // screen gets the screen to itself from Windows' drivers, and a popup
@@ -181,7 +198,7 @@ Window {
             settingsLoader.active = true
             settingsLoader.item.begin("screensaver")
         }
-        player.resized(width, height)
+        player.resized(viewWidth, viewHeight)
         player.set_screen(Tools.screen_json(root))
         logPointer = player.has_option("log-pointer")
         logGeometry = player.has_option("log-geometry")
@@ -200,8 +217,12 @@ Window {
         return false
     }
 
+    // What the skin is laid out for. The handlers of viewWidth and
+    // viewHeight, not of width and height: those run before the binding
+    // that follows them has its new value.
+    onViewWidthChanged: player.resized(viewWidth, viewHeight)
+    onViewHeightChanged: player.resized(viewWidth, viewHeight)
     onWidthChanged: {
-        player.resized(width, height)
         aspectTimer.restart()
         if (pendingWindowRequest !== null)
             windowRequestTimer.restart()
@@ -209,7 +230,6 @@ Window {
             Tools.log("window_size=" + width + "x" + height)
     }
     onHeightChanged: {
-        player.resized(width, height)
         aspectTimer.restart()
         if (pendingWindowRequest !== null)
             windowRequestTimer.restart()
@@ -223,7 +243,7 @@ Window {
         id: aspectTimer
         interval: 300
         onTriggered: {
-            if (root.visibility === Window.Windowed)
+            if (root.shownState === Window.Windowed)
                 player.fit_aspect()
         }
     }
@@ -312,26 +332,51 @@ Window {
         interval: 1500
         onTriggered: root.startNoFocus = false
     }
-    onVisibilityChanged: {
+    onShownStateChanged: {
+        // A fit to the video's shape still waiting waits on until the
+        // window's new size came: run while the window left fullscreen, it
+        // gave the window a size made from the screen's.
+        if (aspectTimer.running)
+            aspectTimer.restart()
         if (logGeometry)
-            Tools.log("window_visibility=" + root.visibility)
+            Tools.log("window_visibility=" + root.shownState)
         // General: pause while minimized (M14). A self-test reports it, and
         // the focus, through Player's handlers: the window system's own
         // (another window of RVP's taking the focus) would undo its steps.
         if (selftest.mode === "")
-            player.window_attention(0, root.visibility === Window.Minimized)
-        player.window_state(root.visibility === Window.Maximized, root.active)
+            player.window_attention(0, root.shownState === Window.Minimized)
+        player.window_state(root.shownState === Window.Maximized, root.active)
         if (Date.now() - root.stateRequested < 2000)
             stateCheck.restart()
-        else if (root.isFullscreen !== player.fullscreen && root.visibility !== Window.Minimized
-                 && root.visibility !== Window.Hidden)
+        else if (root.isFullscreen !== player.fullscreen && root.shownState !== Window.Minimized
+                 && root.shownState !== Window.Hidden)
             player.window_fullscreen(root.isFullscreen)
+        // Windows maximized the window that covers the screen: that ends
+        // fullscreen, and the window has the place it had before.
+        if (root.covering && root.visibility === Window.Maximized && Date.now() - root.stateRequested >= 2000)
+            root.leaveScreen()
+    }
+    // The screen changed under the window that covers it (another
+    // resolution or scale, Win+Shift+arrow): it covers the new one.
+    readonly property string screenPlace: screen === null ? "" : [screen.name, screen.virtualX, screen.virtualY,
+                                                                  screen.width, screen.height].join(" ")
+    onScreenPlaceChanged: {
+        if (covering)
+            coverTimer.restart()
+    }
+    Timer {
+        id: coverTimer
+        interval: 300
+        onTriggered: {
+            if (root.covering && root.isFullscreen)
+                Tools.cover_screen(root, true)
+        }
     }
     onActiveChanged: {
         // General: pause while the focus is elsewhere (M14).
         if (selftest.mode === "")
             player.window_attention(1, root.active)
-        player.window_state(root.visibility === Window.Maximized, root.active)
+        player.window_state(root.shownState === Window.Maximized, root.active)
         player.confine_cursor(root.isFullscreen && root.active)
     }
     onIsFullscreenChanged: {
@@ -366,7 +411,7 @@ Window {
         onTriggered: root.snapToEdges()
     }
     function snapToEdges() {
-        if (root.generalLook.snap !== true || root.visibility !== Window.Windowed
+        if (root.generalLook.snap !== true || root.shownState !== Window.Windowed
                 || Qt.platform.pluginName === "wayland")
             return
         const area = root.screenArea()
@@ -389,8 +434,8 @@ Window {
     Timer {
         interval: 40
         repeat: true
-        running: player.spectrum_shown && root.visibility !== Window.Minimized
-            && root.visibility !== Window.Hidden
+        running: player.spectrum_shown && root.shownState !== Window.Minimized
+            && root.shownState !== Window.Hidden
         onTriggered: player.tick_spectrum()
     }
 
@@ -399,7 +444,7 @@ Window {
         id: geometryTimer
         interval: 500
         onTriggered: {
-            if (root.visibility === Window.Windowed || root.visibility === Window.Maximized)
+            if (root.shownState === Window.Windowed || root.shownState === Window.Maximized)
                 player.window_geometry(root.x, root.y, root.width, root.height,
                                        Qt.platform.pluginName !== "wayland")
         }
@@ -548,14 +593,14 @@ Window {
             break
         case requestRaise:
             // Minimized, or hidden in the tray.
-            if (root.visibility === Window.Minimized || !root.visible)
+            if (root.shownState === Window.Minimized || !root.visible)
                 root.showNormal()
             root.raise()
             root.requestActivate()
             break
         case requestFullscreen:
             if (argument) {
-                root.wasMaximized = root.visibility === Window.Maximized
+                root.wasMaximized = root.shownState === Window.Maximized
                 // Fullscreen Mode's "Display: primary" (M12).
                 if (player.fullscreen_primary)
                     root.placeOnScreen(Qt.application.screens[0])
@@ -568,7 +613,7 @@ Window {
             root.showMinimized()
             break
         case requestMaximizeRestore:
-            root.requestVisibility(root.visibility === Window.Maximized ? Window.Windowed : Window.Maximized)
+            root.requestVisibility(root.shownState === Window.Maximized ? Window.Windowed : Window.Maximized)
             break
         case requestExit:
             root.close()
@@ -633,9 +678,9 @@ Window {
             root.fullscreenElsewhere()
             return
         }
-        if (root.visibility === Window.FullScreen)
+        if (root.shownState === Window.FullScreen)
             return
-        if (root.visibility !== Window.Windowed) {
+        if (root.shownState !== Window.Windowed) {
             root.requestVisibility(Window.Windowed)
             if (root.laterWindowRequest(r))
                 return
@@ -763,7 +808,7 @@ Window {
         onTriggered: {
             const r = root.pendingWindowRequest
             root.pendingWindowRequest = null
-            if (r === null || root.visibility !== Window.Windowed)
+            if (r === null || root.shownState !== Window.Windowed)
                 return
             if (r.kind === "control-numbers")
                 root.placeWindow(r.width, r.height, r.x, r.y)
@@ -774,9 +819,9 @@ Window {
 
     // The Window Size Control dialog's numbers.
     function placeWindow(width, height, x, y) {
-        if (root.visibility === Window.FullScreen)
+        if (root.shownState === Window.FullScreen)
             return
-        if (root.visibility !== Window.Windowed) {
+        if (root.shownState !== Window.Windowed) {
             root.requestVisibility(Window.Windowed)
             if (root.laterWindowRequest({ kind: "control-numbers", width: width, height: height, x: x, y: y }))
                 return
@@ -796,7 +841,7 @@ Window {
             root.screen = screen
             return
         }
-        if (root.visibility !== Window.Windowed)
+        if (root.shownState !== Window.Windowed)
             root.showNormal()
         root.setWindowGeometry(screen.virtualX + Math.max(0, Math.round((screen.width - root.width) / 2)),
                                screen.virtualY + Math.max(0, Math.round((screen.height - root.height) / 2)),
@@ -806,7 +851,7 @@ Window {
     // "Fullscreen (on Another Display)": fullscreen on the next screen, or
     // back to the window from fullscreen.
     function fullscreenElsewhere() {
-        if (root.visibility === Window.FullScreen) {
+        if (root.shownState === Window.FullScreen) {
             player.window_fullscreen(false)
             root.requestVisibility(root.wasMaximized ? Window.Maximized : Window.Windowed)
             return
@@ -817,7 +862,7 @@ Window {
             if (screens[i].name === root.screen.name)
                 index = i
         }
-        root.wasMaximized = root.visibility === Window.Maximized
+        root.wasMaximized = root.shownState === Window.Maximized
         root.placeOnScreen(screens[(index + 1) % screens.length])
         player.window_fullscreen(true)
         root.requestVisibility(Window.FullScreen)
@@ -836,20 +881,39 @@ Window {
         stateCheck.restart()
     }
     function applyVisibility() {
-        if (root.visibility === root.desiredVisibility)
+        if (root.shownState === root.desiredVisibility)
             return
-        if (root.desiredVisibility === Window.FullScreen)
-            root.showFullScreen()
-        else if (root.desiredVisibility === Window.Maximized)
+        if (root.desiredVisibility === Window.FullScreen) {
+            root.covering = root.coversOnWindows
+            if (!root.covering || !Tools.cover_screen(root, true)) {
+                root.covering = false
+                root.showFullScreen()
+            }
+            return
+        }
+        // Back to where the window was, maximized too; what follows is for
+        // a state other than that.
+        root.leaveScreen()
+        if (root.shownState === root.desiredVisibility)
+            return
+        if (root.desiredVisibility === Window.Maximized)
             root.showMaximized()
         else
             root.showNormal()
+    }
+    function leaveScreen() {
+        if (!root.covering)
+            return
+        // The window first: a maximized one is maximized again before it
+        // stops being fullscreen, with no normal window in between.
+        Tools.cover_screen(root, false)
+        root.covering = false
     }
     Timer {
         id: stateCheck
         interval: 300
         onTriggered: {
-            if (Date.now() - root.stateRequested < 2000 && root.visibility !== root.desiredVisibility) {
+            if (Date.now() - root.stateRequested < 2000 && root.shownState !== root.desiredVisibility) {
                 root.applyVisibility()
                 restart()
             }
@@ -875,8 +939,8 @@ Window {
         if (logGeometry)
             Tools.log("window_fit=" + targetWidth + "x" + targetHeight + " window " + root.width + "x" + root.height
                       + " video " + player.video_rect.width + "x" + player.video_rect.height
-                      + " visibility " + root.visibility)
-        if (root.visibility !== Window.Windowed)
+                      + " visibility " + root.shownState)
+        if (root.shownState !== Window.Windowed)
             return
         const screen = root.screen
         const maxWidth = screen ? screen.desktopAvailableWidth : targetWidth
@@ -929,8 +993,8 @@ Window {
         id: staticClip
         x: root.oneBar ? player.shown_bar.x : 0
         y: root.oneBar ? player.shown_bar.y : 0
-        width: root.oneBar ? player.shown_bar.width : root.width
-        height: root.oneBar ? player.shown_bar.height : root.height
+        width: root.oneBar ? player.shown_bar.width : root.viewWidth
+        height: root.oneBar ? player.shown_bar.height : root.viewHeight
         clip: root.oneBar
         z: player.overlay ? 2 : 0
 
@@ -940,8 +1004,8 @@ Window {
             region_index: -1
             x: -staticClip.x
             y: -staticClip.y
-            width: root.width
-            height: root.height
+            width: root.viewWidth
+            height: root.viewHeight
             opacity: shown ? (player.overlay && player.osc_opacity > 0 ? player.osc_opacity : 1) : 0
             visible: opacity > 0
             Behavior on opacity {
@@ -1034,7 +1098,7 @@ Window {
         y: player.video_rect.y,
         width: player.video_rect.width,
         height: player.video_rect.height,
-        visible: player.has_video && root.visibility !== Window.Minimized && root.visibility !== Window.Hidden,
+        visible: player.has_video && root.shownState !== Window.Minimized && root.shownState !== Window.Hidden,
         holes: [videoHole(seekPicture), videoHole(seekTip), videoHole(powerBox), videoHole(infoBox),
                 videoHole(miscInfoBox), videoHole(messageBox), videoHole(sceneLoader.item),
                 videoHole(slideshowLoader.item)]
@@ -1807,6 +1871,12 @@ Window {
     //                         "vulkan", also Linux's X11 window): mpv's
     //                         native video window, its place, holes and
     //                         fullscreen
+    //   --selftest=fullscreen RVP's windows over fullscreen
+    //                         (SelfTestFullscreen.qml): the frames dropped
+    //                         and the window thread's pauses while they
+    //                         open, and what the screen shows;
+    //                         --qt-fullscreen with Qt's own fullscreen, to
+    //                         compare on Windows
     //   --selftest=gpu        the GPU power budget (SelfTestGpu.qml, D17):
     //                         readings it gives make RVP take the lighter
     //                         scalers and the shaders off, give them back
@@ -2023,6 +2093,8 @@ Window {
             return m12Tick(selftest.mode)
         if (selftest.mode === "gpu")
             return gpuTick()
+        if (selftest.mode === "fullscreen")
+            return fullscreenTick()
         if (selftest.mode === "update")
             return updateTick()
         if (selftest.mode === "smoothing")
@@ -2197,6 +2269,21 @@ Window {
         updateTestLoader.item.tick()
     }
 
+    // --selftest=fullscreen: RVP's windows over fullscreen
+    // (SelfTestFullscreen.qml).
+    Loader {
+        id: fullscreenLoader
+        active: false
+        Component.onCompleted: setSource("SelfTestFullscreen.qml", { player: player, t: selftest, host: root })
+    }
+    function fullscreenTick() {
+        if (!fullscreenLoader.item) {
+            fullscreenLoader.active = true
+            return
+        }
+        fullscreenLoader.item.tick()
+    }
+
     // --selftest=gpu: the GPU power budget (SelfTestGpu.qml).
     Loader {
         id: gpuLoader
@@ -2243,6 +2330,10 @@ Window {
             m12Loader.item.tick()
     }
     function settingsWindow() { return settingsLoader.item }
+    function closeMenu() {
+        if (menuLoader.item && menuLoader.item.current)
+            menuLoader.item.current.close()
+    }
     // M11's dialogs and scene browser, for the self-test.
     function playbackDialogs() { return playbackLoader.item }
     function videoDialogs() { return videoDialogLoader.item }
@@ -2315,7 +2406,7 @@ Window {
             break
         case 4:
             if (t.waitFor("upright_fullscreen", () => root.isFullscreen && s.fullscreen, 3000,
-                          () => "visibility " + root.visibility))
+                          () => "visibility " + root.shownState))
                 // Over the picture the bars stay hidden.
                 player.mouse_move(root.width / 2, root.height / 2)
             break
@@ -2673,7 +2764,7 @@ Window {
                 Tools.log("diagnostics_start=" + player.diagnostics())
                 t.next()
             } else if (Date.now() - t.stepStarted > 5000) {
-                t.check("enter_fullscreen", false, "visibility " + root.visibility)
+                t.check("enter_fullscreen", false, "visibility " + root.shownState)
                 t.next()
             }
             break
@@ -2804,21 +2895,35 @@ Window {
             t.waitFor("key_pgup_previous_file", () => s.playlist_pos === 0 && s.loaded, 5000)
             break
         case 18:
+            t.before = [root.x, root.y, root.width, root.height].join(",")
             player.key(Qt.Key_Return, 0)
             t.next()
             break
         case 19:
             t.waitFor("enter_fullscreen", () => root.isFullscreen && s.fullscreen, 3000,
-                      () => "visibility " + root.visibility)
+                      () => "visibility " + root.shownState)
             break
         case 20: {
             // The bars over the video once the window has the screen (the
             // window system reports the size after the state).
-            const full = player.overlay && player.video_rect.height >= root.height - 1
+            const full = player.overlay && player.video_rect.height >= root.viewHeight - 1
                 && root.height > 400
             if (!full && Date.now() - t.stepStarted < 3000)
                 break
             Tools.grab(t.outDir, "fullscreen")
+            if (Qt.platform.os === "windows") {
+                // The window itself over the screen and a row or column of
+                // pixels more; what it shows ends with the screen.
+                const more = root.width > root.screen.width || root.height > root.screen.height
+                t.check("fullscreen_is_the_window_itself", root.covering && more && full
+                            && root.x === root.screen.virtualX && root.y === root.screen.virtualY
+                            && root.width - root.screen.width <= 1 && root.height - root.screen.height <= 1
+                            && staticSkin.width === root.screen.width && staticSkin.height === root.screen.height
+                            && player.video_rect.x + player.video_rect.width <= root.screen.width
+                            && player.video_rect.y + player.video_rect.height <= root.screen.height,
+                        "window " + root.x + "," + root.y + " " + root.width + "x" + root.height + " screen "
+                            + root.screen.width + "x" + root.screen.height + " video " + player.video_rect)
+            }
             if (root.isFullscreen) {
                 // The menus and tooltips are drawn in the window now, unless
                 // the video is a native window (popupsInside); a menu asked
@@ -2856,7 +2961,7 @@ Window {
                 player.mouse_move(root.width / 2, root.height - 3)
                 let bar = player.shown_bar
                 t.check("fullscreen_bar_on_a_backdrop", player.chrome_shown && bar.height > 0
-                            && player.video_rect.height >= root.height - 1 && staticSkin.shown
+                            && player.video_rect.height >= root.viewHeight - 1 && staticSkin.shown
                             && root.oneBar && barBackdrop.y === bar.y && barBackdrop.height === bar.height,
                         "bar " + bar + " video " + player.video_rect + " skin shown " + staticSkin.shown
                             + " one bar " + root.oneBar)
@@ -2870,7 +2975,7 @@ Window {
                 player.set_setting("skins.fullscreen-resize", "false")
                 player.mouse_move(root.width / 2, root.height / 2)
                 t.check("fullscreen_video_takes_the_screen_again", !player.chrome_shown
-                            && player.video_rect.height >= root.height - 1, "video " + player.video_rect)
+                            && player.video_rect.height >= root.viewHeight - 1, "video " + player.video_rect)
                 player.mouse_leave()
             } else {
                 t.check("fullscreen_video_leaves_the_bar_room", true,
@@ -2881,8 +2986,11 @@ Window {
             break
         }
         case 21:
-            t.waitFor("double_click_leaves_fullscreen", () => !root.isFullscreen && !s.fullscreen, 3000,
-                      () => "visibility " + root.visibility)
+            t.waitFor("double_click_leaves_fullscreen", () => !root.isFullscreen && !s.fullscreen
+                          && (Qt.platform.os !== "windows"
+                              || t.before === [root.x, root.y, root.width, root.height].join(",")), 3000,
+                      () => "visibility " + root.shownState + ", window "
+                          + [root.x, root.y, root.width, root.height].join(",") + " before " + t.before)
             break
         case 22:
             root.requestVisibility(Window.Windowed)
@@ -2890,11 +2998,11 @@ Window {
             break
         case 23:
             // The compositor restores the old size first; resize after it.
-            if (root.visibility === Window.Windowed && Date.now() - t.stepStarted > 500) {
+            if (root.shownState === Window.Windowed && Date.now() - t.stepStarted > 500) {
                 root.setGeometry(root.x, root.y, 900, 500)
                 t.next()
             } else if (Date.now() - t.stepStarted > 3000) {
-                t.check("restored_window", false, "visibility " + root.visibility)
+                t.check("restored_window", false, "visibility " + root.shownState)
                 t.next()
             }
             break
@@ -3847,7 +3955,7 @@ Window {
                       20000, () => "entries " + t.before.shown_entries + " -> " + s.shown_entries)
             break
         case 128:
-            if (root.visibility !== Window.Windowed || !s.video_aspect) {
+            if (root.shownState !== Window.Windowed || !s.video_aspect) {
                 Tools.log("check window_keeps_aspect=SKIPPED")
                 t.step = 130
                 break

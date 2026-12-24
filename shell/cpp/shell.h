@@ -17,6 +17,7 @@
 #include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QRectF>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtCore/QUrl>
@@ -76,6 +77,10 @@ public:
     Q_INVOKABLE QString compare_frame(QQuickItem *item, double aspect, const QString &reference) const;
     // Grabs the visible Quick windows to `directory/prefix-N.png`.
     Q_INVOKABLE int grab(const QString &directory, const QString &prefix) const;
+    // How bright the middle of `area` of `window` is on the screen, 0 to
+    // 255, as the system hands it to screen sharing; -1 when it hands out
+    // none (Wayland). For the self-test: nothing of it is kept.
+    Q_INVOKABLE int screen_light(QWindow *window, const QRectF &area) const;
     // Renders windows that are visible but not exposed (Windows session 0).
     Q_INVOKABLE int render_offscreen() const;
     Q_INVOKABLE QString environment_json() const;
@@ -109,6 +114,11 @@ public:
     // The screen `window` is on: its size in device pixels and in
     // millimetres (QScreen's physical size, which QML does not show).
     Q_INVOKABLE QString screen_json(QWindow *window) const;
+    // Fullscreen without Qt's (Windows; false elsewhere): the window over
+    // the whole of its screen and one row of pixels more, or back (`cover`
+    // false) to the place, maximized too, it had before. Main.qml's
+    // `covering` says why.
+    Q_INVOKABLE bool cover_screen(QWindow *window, bool cover) const;
     // A window's shape (M9: classic skins' region.txt): polygons as
     // "x,y x,y ...;..." in its pixels, scaled by `scale` (the skin's
     // zoom), united; empty: rectangular.

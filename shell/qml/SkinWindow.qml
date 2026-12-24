@@ -53,8 +53,8 @@ Window {
     transientParent: owner
     color: "black"
     title: "RVP"
-    visible: info.shown === true && owner.visible && owner.visibility !== Window.FullScreen
-             && owner.visibility !== Window.Minimized
+    visible: info.shown === true && owner.visible && owner.shownState !== Window.FullScreen
+             && owner.shownState !== Window.Minimized
 
     onVisibleChanged: {
         if (visible) {

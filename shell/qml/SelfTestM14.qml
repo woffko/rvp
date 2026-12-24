@@ -95,13 +95,13 @@ Item {
             // screen, and a maximized window keeps its size when the audio
             // skin comes (as on Windows): restored, and settled (a Wayland
             // compositor answers with the size it restores).
-            if (host.visibility === Window.Maximized) {
+            if (host.shownState === Window.Maximized) {
                 host.requestVisibility(Window.Windowed)
                 restored = Date.now()
             }
             if (t.waitFor("m14_window_opaque_again", () => Math.abs(host.opacity - 1) < 0.01
-                              && host.visibility === Window.Windowed && Date.now() - restored > 1500,
-                          5000, () => shown(s) + " visibility " + host.visibility)) {
+                              && host.shownState === Window.Windowed && Date.now() - restored > 1500,
+                          5000, () => shown(s) + " visibility " + host.shownState)) {
                 // Each skin mode keeps its window; a mode that forces its
                 // smallest size (BlackSpace's audio skin) gets it. The fit
                 // to a newly opened video would size the window again.

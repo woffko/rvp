@@ -25,7 +25,7 @@ Item {
     Connections {
         target: tray.owner
         function onVisibilityChanged() {
-            if (tray.toTray && icon.available && tray.owner.visibility === Window.Minimized)
+            if (tray.toTray && icon.available && tray.owner.shownState === Window.Minimized)
                 tray.owner.hide()
         }
     }
@@ -42,7 +42,7 @@ Item {
             // active window goes down, any other comes back.
             const shown = Qt.platform.pluginName === "wayland"
                 ? tray.owner.visible && tray.owner.active
-                : tray.owner.visible && tray.owner.visibility !== Window.Minimized
+                : tray.owner.visible && tray.owner.shownState !== Window.Minimized
             if (shown)
                 tray.owner.showMinimized()
             else
