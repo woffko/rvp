@@ -44,6 +44,13 @@ Item {
                 Layout.preferredWidth: 360
                 wrapMode: Text.Wrap
             }
+            Button {
+                text: qsTr("Check for updates")
+                onClicked: {
+                    aboutDialog.close()
+                    holder.player.update_command("check")
+                }
+            }
             Label {
                 text: qsTr("Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.")
                 Layout.preferredWidth: 360

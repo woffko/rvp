@@ -21,5 +21,10 @@
             <extracomment>A component of the Windows installer: RVP's remote copied into Unified Remote.</extracomment>
             <translation>Unified Remote용 리모컨</translation>
         </message>
+        <message>
+            <source>RVP is still running. Close its windows, then try again.</source>
+            <extracomment>The Windows installer, when RVP updates itself and one of its windows is still open; the buttons are Retry and Cancel.</extracomment>
+            <translation>RVP가 아직 실행 중입니다. RVP 창을 닫은 다음 다시 시도하십시오.</translation>
+        </message>
     </context>
 </TS>

@@ -177,6 +177,12 @@ RVP is in alpha. The newest pre-release, 0.1.0-alpha.4, is on the
 - **Linux** (64-bit): a .deb package (Ubuntu 22.04 and newer) and an
   AppImage; the repository also has an Arch Linux (AUR) recipe.
 
+When it starts, RVP asks GitHub whether a newer version is out and
+offers to install it; it sends nothing about you or your files. Turn that
+off in Settings, on the General page, or ask yourself with Misc > Check
+for updates. (Versions up to 0.1.0-alpha.4 cannot do this yet: update
+them by hand once.)
+
 Expect rough edges: report what breaks with the version from the About
 window.
 

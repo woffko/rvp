@@ -395,6 +395,16 @@ pub mod qobject {
         #[qinvokable]
         fn tensorrt_remove(self: Pin<&mut Self>) -> QString;
 
+        /// RVP's own update as JSON (`rvp_app::update`,
+        /// `App::update_status`), for the update window.
+        #[qinvokable]
+        fn update_status(self: &Self) -> QString;
+
+        /// The update window's buttons: `check`, `download`, `cancel`,
+        /// `skip` and `install` (RVP closes for it).
+        #[qinvokable]
+        fn update_command(self: Pin<&mut Self>, command: &QString);
+
         /// How the menus look (M14, Skins > Context Menu Style): JSON with
         /// `native`, `dark`, `opacity`, `scale` and the skin's `colors`.
         #[qinvokable]

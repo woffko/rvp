@@ -3368,5 +3368,15 @@
             <extracomment>Skip's item when the length is minutes and seconds (%1 and %2) (Playback &gt; Skip).</extracomment>
             <translation>엔딩 %1분 %2초 건너뛰기</translation>
         </message>
+        <message>
+            <source>Go to website...</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>웹사이트로 이동...</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>업데이트 확인</translation>
+        </message>
     </context>
 </TS>

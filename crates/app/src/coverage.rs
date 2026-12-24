@@ -142,8 +142,6 @@ const ITEM_REASONS: &[(u32, &str)] = &[
     ),
     (10515, OSC_METHODS),
     (10516, OSC_METHODS),
-    (10386, "RVP is private and has no website or update service"),
-    (10392, "RVP is private and has no website or update service"),
 ];
 
 fn reason(reasons: &[(&str, &'static str)], path: &str, id: u32) -> &'static str {
@@ -790,9 +788,6 @@ pub fn skin_reason(command: &str) -> &'static str {
     }
     if command == "CMD_COVER_IMAGE" {
         return "mpv shows an audio file's cover picture as its video, in the video skin's video area, not in the audio skin's cover slot";
-    }
-    if matches!(command, "ID_OPEN_HOME_PAGE" | "ID_CHECK_FOR_UPDATE") {
-        return "RVP is private and has no website or update service";
     }
     if command == "ID_OPEN_WDM" {
         return "TV tuners (WDM/BDA channels): FFmpeg cannot tune them (a non-goal, PLAN.md section 1); capture cards open as devices";

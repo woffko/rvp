@@ -5577,6 +5577,22 @@ pub const ACTIONS: &[ActionInfo] = &[
         &[],
     ),
     info(
+        Action::Misc(MiscCommand::Website),
+        "website",
+        "Go to website...",
+        None,
+        &[10386],
+        &["ID_OPEN_HOME_PAGE"],
+    ),
+    info(
+        Action::Misc(MiscCommand::CheckUpdates),
+        "check-updates",
+        "Check for updates",
+        None,
+        &[10392],
+        &["ID_CHECK_FOR_UPDATE"],
+    ),
+    info(
         Action::Skins(SkinCommand::ThemeNone),
         "theme-none",
         "Do not use",

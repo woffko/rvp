@@ -19,7 +19,10 @@
 //!   window's thread and mpv's core went on turning after a close, the
 //!   process stayed without a window, two processors busy, until it was
 //!   ended by hand. The log names the step it was in ([`ending`]).
+//! * An update the user chose to install ([`install_at_the_end`]) is the
+//!   process's last act (`rvp_app::update`); the watch waits for it.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 use std::time::Duration;
 
@@ -38,6 +41,21 @@ pub(crate) const ENDING_STEPS: [&str; 6] = [
     "the application goes",
     "the libraries end",
 ];
+
+/// The update to install in [`leave`].
+static UPDATE: Mutex<Option<rvp_app::update::Install>> = Mutex::new(None);
+/// [`leave`] installs the update: a process ended now would leave files of
+/// two versions.
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+/// The longest the watch waits for the update.
+const INSTALL_WAIT: Duration = Duration::from_secs(120);
+
+/// Has [`leave`] install `update`.
+pub(crate) fn install_at_the_end(update: rvp_app::update::Install) {
+    if let Ok(mut slot) = UPDATE.lock() {
+        *slot = Some(update);
+    }
+}
 
 /// The step of the end the process is in (an index of [`ENDING_STEPS`]).
 static ENDING: AtomicU8 = AtomicU8::new(0);
@@ -68,6 +86,10 @@ pub(crate) fn watch_the_end() {
         .name("rvp-end".to_owned())
         .spawn(|| {
             std::thread::sleep(END_WAIT);
+            let installing = std::time::Instant::now();
+            while INSTALLING.load(Ordering::SeqCst) && installing.elapsed() < INSTALL_WAIT {
+                std::thread::sleep(Duration::from_millis(100));
+            }
             let step = ENDING_STEPS
                 .get(usize::from(ENDING.load(Ordering::SeqCst)))
                 .copied()
@@ -185,6 +207,8 @@ pub(crate) fn leave(code: i32) -> ! {
     // A clean exit: the skin marker goes (`rvp_app::skin_marker`).
     crate::player::marker_exit();
     ending(ENDING_STEPS.len() - 1, Some(code));
+    // Kept to the end: the new RVP waits for this process's.
+    let _restarted = install_update();
     // Everything RVP keeps was saved before (`Player::shutdown`, the
     // writer's flush).
     #[cfg(windows)]
@@ -194,6 +218,20 @@ pub(crate) fn leave(code: i32) -> ! {
     #[cfg(not(windows))]
     let _ = loaded;
     std::process::exit(code)
+}
+
+/// Installs the update the user chose, if any; the RVP it started.
+fn install_update() -> Option<std::process::Child> {
+    let update = UPDATE.lock().ok()?.take()?;
+    let state = rvp_app::Dirs::from_env().ok()?.state;
+    let own: Vec<String> = crate::ffi::bridge::rvp_own_variables()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    INSTALLING.store(true, Ordering::SeqCst);
+    let restarted = update.run(&state, &own);
+    INSTALLING.store(false, Ordering::SeqCst);
+    restarted
 }
 
 /// The smoothing plugins whose libraries are loaded now, as bits of

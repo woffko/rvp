@@ -3368,5 +3368,15 @@
             <extracomment>Skip's item when the length is minutes and seconds (%1 and %2) (Playback &gt; Skip).</extracomment>
             <translation>Abspann %1 min %2 s überspringen</translation>
         </message>
+        <message>
+            <source>Go to website...</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>Website öffnen...</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>Nach Updates suchen</translation>
+        </message>
     </context>
 </TS>

@@ -3368,5 +3368,15 @@
             <extracomment>Skip's item when the length is minutes and seconds (%1 and %2) (Playback &gt; Skip).</extracomment>
             <translation>エンディングを %1 分 %2 秒スキップ</translation>
         </message>
+        <message>
+            <source>Go to website...</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>Web サイトを開く...</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>更新を確認</translation>
+        </message>
     </context>
 </TS>

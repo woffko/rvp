@@ -192,6 +192,7 @@ void rvp_video_window_close();
 void rvp_confine_cursor(bool on);
 void rvp_crash_test();
 void rvp_set_env(rust::Str name, rust::Str value);
+rust::String rvp_own_variables();
 void rvp_taskbar_install();
 void rvp_taskbar_start(bool enabled);
 void rvp_global_media_keys(bool on);

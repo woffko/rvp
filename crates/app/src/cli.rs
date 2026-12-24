@@ -25,9 +25,16 @@ use std::ffi::OsString;
 
 /// The options for tests only, which act on the machine or skip a
 /// question: `--power-dry-run=FILE` (the power actions' dry run into
-/// FILE), `--crash-test` and `--install-tensorrt` (RIFE (TensorRT)'s
-/// download without the consent to NVIDIA's terms).
-pub const TEST_HOOKS: &[&str] = &["power-dry-run", "crash-test", "install-tensorrt"];
+/// FILE), `--crash-test`, `--install-tensorrt` (RIFE (TensorRT)'s
+/// download without the consent to NVIDIA's terms) and
+/// `--update-feed=URL` (RVP's updates from a folder instead of GitHub,
+/// `crate::update`).
+pub const TEST_HOOKS: &[&str] = &[
+    "power-dry-run",
+    "crash-test",
+    "install-tensorrt",
+    "update-feed",
+];
 
 /// The parsed command line.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

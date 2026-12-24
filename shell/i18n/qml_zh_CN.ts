@@ -8,6 +8,10 @@
             <translation>关于 RVP</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>检查更新</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>通过 libmpv 播放并绘制 PotPlayer 皮肤；PotPlayer 和 SVP 的文件从其安装位置读取。</translation>
         </message>
@@ -4658,6 +4662,14 @@ in %2 seconds</source>
             <translation>开机时自动运行</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>启动时检查新版本（向 GitHub 查询）</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>立即下载新版本（由您决定何时安装）</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>根据尺寸自动旋转图片</translation>
         </message>
@@ -5308,6 +5320,109 @@ in %2 seconds</source>
         <message>
             <source>Exit</source>
             <translation>退出</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>RVP 更新</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>正在查找新版本…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>已是最新版本：RVP %1。</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>RVP %1 已发布。当前版本为 %2。</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>正在下载 RVP %1：%2 / %3 MB</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>正在校验下载的文件…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>正在解压 RVP %1…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 已下载，可以安装。</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>正在安装 RVP %1…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>当前版本为 RVP %1。</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>此 RVP 副本不是从 RVP 的发布版安装的：请按原来的安装方式更新，或从新版本的页面获取。</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP 将安装新版本并重新启动。系统会要求输入密码。</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP 将关闭、安装新版本并重新启动。设置和播放列表会保留。</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>操作失败：%1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>更新内容：</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>启动时检查新版本（向 GitHub 查询）</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>隐藏</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>稍后</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>跳过此版本</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>打开页面</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>重新检查</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>下载并安装（%1 MB）</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>安装并重新启动</translation>
         </message>
     </context>
     <context>

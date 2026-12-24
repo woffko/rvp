@@ -8,6 +8,10 @@
             <translation>О программе RVP</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>Проверить обновления</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>Воспроизводит через libmpv и рисует скины PotPlayer; файлы PotPlayer и SVP читаются там, где они установлены.</translation>
         </message>
@@ -4658,6 +4662,14 @@ in %2 seconds</source>
             <translation>Запускать вместе с системой</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Искать новую версию при запуске (запрос к GitHub)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>Сразу загружать новую версию (установка — по вашей команде)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>Поворачивать изображения по их размерам</translation>
         </message>
@@ -5308,6 +5320,109 @@ in %2 seconds</source>
         <message>
             <source>Exit</source>
             <translation>Выход</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>Обновление RVP</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>Поиск новой версии…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>У вас последняя версия, RVP %1.</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>Доступна версия RVP %1. У вас %2.</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>Загрузка RVP %1: %2 из %3 МБ</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>Проверка загруженного файла…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>Распаковка RVP %1…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 загружен и готов к установке.</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>Установка RVP %1…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>У вас RVP %1.</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>Эта копия RVP установлена не из выпусков RVP: обновите её так же, как устанавливали, или возьмите новую версию на её странице.</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP установит новую версию и запустится снова. Система запросит ваш пароль.</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP закроется, установит новую версию и запустится снова. Настройки и списки воспроизведения сохранятся.</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>Не получилось: %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>Что нового:</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Искать новую версию при запуске (запрос к GitHub)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Скрыть</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>Позже</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Закрыть</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>Пропустить эту версию</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>Открыть страницу</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>Проверить снова</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>Загрузить и установить (%1 МБ)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>Установить и перезапустить</translation>
         </message>
     </context>
     <context>

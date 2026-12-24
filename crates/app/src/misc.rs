@@ -99,6 +99,10 @@ pub enum MiscCommand {
     /// Misc > Interface Language: 0 Auto select, 1 English, then the
     /// translations the window has ([`App::interface_language`]).
     Language(u8),
+    /// Misc > Check for updates (`crate::update`).
+    CheckUpdates,
+    /// Misc > Go to website...: RVP's page on GitHub.
+    Website,
 }
 
 impl App {
@@ -106,6 +110,12 @@ impl App {
     pub(crate) fn misc_command(&mut self, command: MiscCommand) -> Option<UiRequest> {
         if command == MiscCommand::Touch {
             return Some(self.toggle_touch());
+        }
+        if command == MiscCommand::CheckUpdates {
+            return Some(self.check_updates());
+        }
+        if command == MiscCommand::Website {
+            return Some(UiRequest::OpenAddress(crate::update::WEBSITE.to_owned()));
         }
         if let MiscCommand::Language(index) = command {
             let code = self.interface_language(index)?;
@@ -144,7 +154,10 @@ impl App {
                 self.bindings = bindings;
                 format!("Default hotkeys: {}", if off { "off" } else { "on" })
             }
-            MiscCommand::Touch | MiscCommand::Language(_) => return None,
+            MiscCommand::Touch
+            | MiscCommand::Language(_)
+            | MiscCommand::CheckUpdates
+            | MiscCommand::Website => return None,
             MiscCommand::DragTitleOnly => {
                 let input = &mut self.settings.input;
                 input.drag_title_only = !input.drag_title_only;
@@ -164,7 +177,7 @@ impl App {
     pub(crate) fn misc_checked(&self, command: MiscCommand) -> Option<bool> {
         let settings = &self.settings.copy_time;
         match command {
-            MiscCommand::CopyTime(_) => None,
+            MiscCommand::CopyTime(_) | MiscCommand::CheckUpdates | MiscCommand::Website => None,
             MiscCommand::TimeFormat(index) => {
                 Some(TIME_FORMATS.get(usize::from(index)) == Some(&settings.format.as_str()))
             }

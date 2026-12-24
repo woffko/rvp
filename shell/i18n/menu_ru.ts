@@ -3368,5 +3368,13 @@
         <extracomment>Skip's item when the length is minutes and seconds (%1 and %2) (Playback &gt; Skip).</extracomment>
         <translation>Пропускать концовку %1 мин %2 с</translation>
     </message>
+    <message>
+        <source>Go to website...</source>
+        <translation>Перейти на сайт...</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Проверить обновления</translation>
+    </message>
 </context>
 </TS>

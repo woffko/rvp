@@ -8,6 +8,10 @@
             <translation>RVP hakkında</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>Güncellemeleri denetle</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>libmpv üzerinden oynatır ve PotPlayer kaplamalarını çizer; PotPlayer ve SVP dosyaları kurulu oldukları yerden okunur.</translation>
         </message>
@@ -4658,6 +4662,14 @@ in %2 seconds</source>
             <translation>Sistem başlangıcında otomatik çalıştır</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Başlangıçta yeni sürüm olup olmadığını denetle (GitHub'a sorar)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>Yeni sürümü hemen indir (siz isteyince kurulur)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>Resimleri boyutlarına göre otomatik döndür</translation>
         </message>
@@ -5308,6 +5320,109 @@ in %2 seconds</source>
         <message>
             <source>Exit</source>
             <translation>Çıkış</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>RVP güncellemesi</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>Yeni sürüm aranıyor…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>En yeni sürümü kullanıyorsunuz: RVP %1.</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>RVP %1 yayımlandı. Sizdeki sürüm: %2.</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>RVP %1 indiriliyor: %2/%3 MB</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>İndirilen dosya denetleniyor…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>RVP %1 paketi açılıyor…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 indirildi ve kurulmaya hazır.</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>RVP %1 kuruluyor…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>Sizdeki sürüm: RVP %1.</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>Bu RVP kopyası RVP'nin yayımlanan sürümlerinden kurulmadı: nasıl kurduysanız öyle güncelleyin veya yeni sürümü kendi sayfasından alın.</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP yeni sürümü kurar ve yeniden başlar. Sistem parolanızı sorar.</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP kapanır, yeni sürümü kurar ve yeniden başlar. Ayarlarınız ve oynatma listeleriniz korunur.</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>İşlem başarısız oldu: %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>Yenilikler:</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Başlangıçta yeni sürüm olup olmadığını denetle (GitHub'a sorar)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Gizle</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>Daha sonra</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Kapat</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>İptal</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>Bu sürümü atla</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>Sayfayı aç</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>Yeniden denetle</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>İndir ve kur (%1 MB)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>Kur ve yeniden başlat</translation>
         </message>
     </context>
     <context>

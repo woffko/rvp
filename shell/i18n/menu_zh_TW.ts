@@ -3368,5 +3368,15 @@
             <extracomment>Skip's item when the length is minutes and seconds (%1 and %2) (Playback &gt; Skip).</extracomment>
             <translation>略過片尾 %1 分鐘 %2 秒</translation>
         </message>
+        <message>
+            <source>Go to website...</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>前往網站...</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <extracomment>Misc's item.</extracomment>
+            <translation>檢查更新</translation>
+        </message>
     </context>
 </TS>

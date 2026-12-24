@@ -21,6 +21,12 @@
 ; RVP's key) or makes now, and file work there never goes through a
 ; junction or a link.
 ;
+; `/UPDATE` (with `/D=FOLDER` last: RVP's own update,
+; crates/app/src/update.rs) installs over the copy in FOLDER: it waits for
+; RVP to end, asks nothing, shows only the progress, keeps what the first
+; installation chose (its language, Unified Remote's component, a removed
+; Start menu entry) and starts RVP again.
+;
 ; tools/packaging/package.py writes the includes (types.nsh: the registry
 ; entries per type; files.nsh: the installed files; remote.nsh: the
 ; remote's files) and runs
@@ -58,8 +64,10 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 ; is installed.
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipComponents
 !insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInUpdate
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FinishUpdate
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -72,9 +80,12 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 !include "${INCLUDES}\remote.nsh"
 
 LangString REMOTE_SECTION ${LANG_ENGLISH} "Remote for Unified Remote"
+LangString STILL_RUNNING ${LANG_ENGLISH} "RVP is still running. Close its windows, then try again."
 
 ; Unified Remote's custom remotes folder.
 Var RemoteDir
+; 1 with /UPDATE.
+Var Update
 
 ; Tells Explorer the registered types changed.
 !macro NotifyShell
@@ -114,6 +125,9 @@ Section "RVP" SecMain
     SetOutPath "$INSTDIR"
     File /r "${SOURCE}\*.*"
     WriteUninstaller "$INSTDIR\uninstall.exe"
+    ; An update leaves a removed Start menu entry removed.
+    StrCmp $Update 1 0 +2
+        IfFileExists "$SMPROGRAMS\RVP.lnk" 0 +2
     CreateShortcut "$SMPROGRAMS\RVP.lnk" "$INSTDIR\rvp.exe"
 
     WriteRegStr HKCU "${APP_KEY}" "InstallDir" "$INSTDIR"
@@ -189,9 +203,58 @@ Function .onInit
         SectionSetFlags ${SecRemote} 0
         SectionSetText ${SecRemote} ""
     remote_found:
+    ClearErrors
+    ${GetOptions} $1 "/UPDATE" $2
+    IfErrors no_update
+        StrCpy $Update 1
+        SetAutoClose true
+        ; What the first installation chose.
+        ReadRegStr $0 HKCU "${APP_KEY}" "InstallerLanguage"
+        StrCmp $0 "" +2
+            StrCpy $LANGUAGE $0
+        ReadRegStr $0 HKCU "${APP_KEY}" "UnifiedRemote"
+        StrCmp $0 "" 0 +2
+            SectionSetFlags ${SecRemote} 0
+        Call WaitForRvp
+    no_update:
+FunctionEnd
+
+; Waits until no rvp.exe of the folder runs: Windows lets nobody write to a
+; running program's file. After 30 s it asks.
+Function WaitForRvp
+    again:
+    StrCpy $3 0
+    next:
+        IfFileExists "$INSTDIR\rvp.exe" 0 ended
+        ClearErrors
+        FileOpen $4 "$INSTDIR\rvp.exe" a
+        IfErrors 0 closed
+        Sleep 250
+        IntOp $3 $3 + 1
+        IntCmp $3 120 0 next
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(STILL_RUNNING)" /SD IDCANCEL IDRETRY again
+    Abort
+    closed:
+    FileClose $4
+    ended:
+FunctionEnd
+
+Function SkipInUpdate
+    StrCmp $Update 1 0 +2
+        Abort
+FunctionEnd
+
+; The finish page's place in an update: RVP starts again.
+Function FinishUpdate
+    StrCmp $Update 1 0 finish_page
+        Exec '"$INSTDIR\rvp.exe"'
+        Abort
+    finish_page:
 FunctionEnd
 
 Function SkipComponents
+    StrCmp $Update 1 0 +2
+        Abort
     SectionGetText ${SecRemote} $0
     StrCmp $0 "" 0 +2
         Abort

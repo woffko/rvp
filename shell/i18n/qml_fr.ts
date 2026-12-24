@@ -8,6 +8,10 @@
             <translation>À propos de RVP</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>Rechercher les mises à jour</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>Lit les médias avec libmpv et dessine les habillages de PotPlayer ; RVP utilise les fichiers de PotPlayer et de SVP là où ils sont installés.</translation>
         </message>
@@ -4658,6 +4662,14 @@ dans %2 secondes</translation>
             <translation>Lancer automatiquement au démarrage du système</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Rechercher une nouvelle version au démarrage (interroge GitHub)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>Télécharger tout de suite une nouvelle version (installée quand vous le demandez)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>Faire pivoter automatiquement les images selon leurs dimensions</translation>
         </message>
@@ -5308,6 +5320,109 @@ dans %2 secondes</translation>
         <message>
             <source>Exit</source>
             <translation>Quitter</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>Mise à jour de RVP</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>Recherche d'une nouvelle version…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>Vous avez la version la plus récente, RVP %1.</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>RVP %1 est disponible. Vous avez la version %2.</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>Téléchargement de RVP %1 : %2 sur %3 Mo</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>Vérification du téléchargement…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>Décompression de RVP %1…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 est téléchargé et prêt à être installé.</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>Installation de RVP %1…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>Vous avez RVP %1.</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>Cette copie de RVP n'a pas été installée à partir des versions publiées de RVP : mettez-la à jour comme vous l'avez installée, ou prenez la nouvelle version sur sa page.</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP installe la nouvelle version et redémarre. Le système demande votre mot de passe.</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP se ferme, installe la nouvelle version et redémarre. Vos paramètres et vos listes de lecture sont conservés.</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>Échec : %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>Nouveautés :</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Rechercher une nouvelle version au démarrage (interroge GitHub)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Masquer</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>Plus tard</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Fermer</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Annuler</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>Ignorer cette version</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>Ouvrir la page</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>Rechercher à nouveau</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>Télécharger et installer (%1 Mo)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>Installer et redémarrer RVP</translation>
         </message>
     </context>
     <context>

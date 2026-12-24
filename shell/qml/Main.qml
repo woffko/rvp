@@ -58,6 +58,7 @@ Window {
     readonly property int requestColorTheme: 39
     readonly property int requestSystemInfo: 40
     readonly property int requestDropMenu: 41
+    readonly property int requestUpdate: 44
     readonly property int requestExtraMove: 42
     readonly property int requestExtraResize: 43
     readonly property int requestRecordAs: 27
@@ -333,7 +334,18 @@ Window {
         player.window_state(root.visibility === Window.Maximized, root.active)
         player.confine_cursor(root.isFullscreen && root.active)
     }
-    onIsFullscreenChanged: player.confine_cursor(root.isFullscreen && root.active)
+    onIsFullscreenChanged: {
+        player.confine_cursor(root.isFullscreen && root.active)
+        if (!root.isFullscreen && root.updateWaits)
+            root.showUpdate(false)
+    }
+    // The update window waits for the end of fullscreen.
+    property bool updateWaits: false
+    function showUpdate(asked) {
+        root.updateWaits = false
+        updateLoader.active = true
+        updateLoader.item.begin(asked)
+    }
     onXChanged: {
         geometryTimer.restart()
         snapTimer.restart()
@@ -505,6 +517,14 @@ Window {
         case requestSystemInfo:
             systemInfoLoader.active = true
             systemInfoLoader.item.begin()
+            break
+        case requestUpdate:
+            // An offer RVP makes on its own waits for the end of
+            // fullscreen: nothing goes over a film.
+            if (argument === 0 && root.isFullscreen)
+                root.updateWaits = true
+            else
+                root.showUpdate(argument === 1)
             break
         case requestDropMenu:
             dropMenuLoader.active = true
@@ -1308,6 +1328,12 @@ Window {
         active: false
         Component.onCompleted: setSource("SystemInfo.qml", { player: player, owner: root })
     }
+    // RVP's own update: a window of its own.
+    Loader {
+        id: updateLoader
+        active: false
+        Component.onCompleted: setSource("Update.qml", { player: player, owner: root })
+    }
     Loader {
         id: albumLoader
         anchors.fill: parent
@@ -1787,6 +1813,9 @@ Window {
     //                         and give everything back when the budget is
     //                         turned off, then lighten M18's smoothing,
     //                         blend and stop it; the file: fixture-60s.mkv
+    //   --selftest=update     RVP's own update (SelfTestUpdate.qml) from the
+    //                         folder --update-feed names; it ends with the
+    //                         installation and RVP's next start.
     //   --selftest=smoothing  M18's motion smoothing (SelfTestSmoothing.qml):
     //                         Ctrl+Shift+I on and off, MVTools raising the
     //                         rate (Blend without a runtime that has it),
@@ -1986,6 +2015,8 @@ Window {
             return m12Tick(selftest.mode)
         if (selftest.mode === "gpu")
             return gpuTick()
+        if (selftest.mode === "update")
+            return updateTick()
         if (selftest.mode === "smoothing")
             return smoothingTick()
         if (selftest.mode === "m13")
@@ -2140,6 +2171,22 @@ Window {
             return
         }
         smoothingLoader.item.tick()
+    }
+
+    // --selftest=update: RVP's own update (SelfTestUpdate.qml).
+    Loader {
+        id: updateTestLoader
+        active: false
+        Component.onCompleted: setSource("SelfTestUpdate.qml", {
+            player: player, t: selftest, host: root, loader: updateLoader
+        })
+    }
+    function updateTick() {
+        if (!updateTestLoader.item) {
+            updateTestLoader.active = true
+            return
+        }
+        updateTestLoader.item.tick()
     }
 
     // --selftest=gpu: the GPU power budget (SelfTestGpu.qml).

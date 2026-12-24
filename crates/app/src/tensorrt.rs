@@ -43,7 +43,10 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+
+use crate::app::{App, UiRequest};
+use crate::fetch::{complete, download, file_sha256, hide_console};
+use crate::smoothing::Engine;
 
 /// One file to keep from an archive: its path there, with `{sm}` for the
 /// card's architecture (`sm86`), and its name in the install folder,
@@ -395,20 +398,6 @@ fn output_within(
     Some((status.success(), stdout))
 }
 
-/// No console window over the video for a program RVP starts (Windows'
-/// `CREATE_NO_WINDOW`).
-fn hide_console(command: &mut std::process::Command) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        command.creation_flags(0x0800_0000);
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = command;
-    }
-}
-
 /// What an installation needs.
 #[derive(Debug, Clone)]
 pub struct Job {
@@ -621,191 +610,6 @@ fn install(job: &Job, cancel: &AtomicBool, sender: &Sender<Event>) -> Result<Ins
     // 2 GB that are not needed any more.
     drop(std::fs::remove_dir_all(&downloads));
     Ok(installed)
-}
-
-/// Whether `path` is a complete download of `size` bytes.
-fn complete(path: &Path, size: u64) -> bool {
-    std::fs::metadata(path).is_ok_and(|meta| meta.len() == size)
-}
-
-/// How much of curl's error output a failure keeps (its last bytes).
-const ERROR_TAIL: usize = 4096;
-
-/// The protocol `curl` may use for `url`, also after a redirect: the
-/// address's own, HTTPS for NVIDIA's servers (a mirror may be a folder,
-/// `file://`, or a local server).
-fn protocol(url: &str) -> &'static str {
-    let starts = |scheme: &str| {
-        url.get(..scheme.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
-    };
-    if starts("file://") {
-        "=file"
-    } else if starts("http://") {
-        "=http"
-    } else {
-        "=https"
-    }
-}
-
-/// The system's `curl` for `url` into `part`, going on from what is there,
-/// for at most `left` more bytes. `-q` first: no `.curlrc` of the user's;
-/// `--` before the address.
-fn curl(url: &str, part: &Path, left: u64) -> std::process::Command {
-    let program = if cfg!(windows) {
-        std::env::var_os("SystemRoot").map_or_else(
-            || PathBuf::from("curl"),
-            |root| PathBuf::from(root).join("System32").join("curl.exe"),
-        )
-    } else {
-        PathBuf::from("curl")
-    };
-    let mut command = std::process::Command::new(program);
-    command
-        .args([
-            "-q",
-            "--fail",
-            "--location",
-            "--silent",
-            "--show-error",
-            "--retry",
-            "3",
-        ])
-        .args(["--proto", protocol(url), "--proto-redir", protocol(url)])
-        // A connection that stalls ends: 30 s to connect, and under 1 KiB
-        // a second for a minute.
-        .args(["--connect-timeout", "30", "--speed-limit", "1024"])
-        .args(["--speed-time", "60", "--max-filesize", &left.to_string()])
-        .args(["--continue-at", "-", "--output"])
-        .arg(part)
-        .arg("--")
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped());
-    hide_console(&mut command);
-    command
-}
-
-/// Downloads `url` to `target` through `curl`, going on from a `.part`
-/// left by an earlier try; `progress` gets the bytes there every quarter
-/// of a second. curl reads no configuration of the user's, gives up on a
-/// connection that stalls, and takes no more than `size` bytes in all.
-fn download(
-    url: &str,
-    target: &Path,
-    size: u64,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(u64),
-) -> Result<(), String> {
-    let part = target.with_extension("part");
-    let had = std::fs::metadata(&part).map_or(0, |meta| meta.len());
-    if had > size {
-        drop(std::fs::remove_file(&part));
-    } else if had == size {
-        // The whole file came before: its SHA-256 is checked next.
-        return std::fs::rename(&part, target).map_err(|error| error.to_string());
-    }
-    let left = size - std::fs::metadata(&part).map_or(0, |meta| meta.len());
-    let mut command = curl(url, &part, left);
-    let mut child = command.spawn().map_err(|error| {
-        // Linux's packages only recommend curl (the Linux audit's L23).
-        if error.kind() == std::io::ErrorKind::NotFound {
-            "curl is not installed: the download needs it (the curl package)".to_owned()
-        } else {
-            format!("curl cannot start: {error}")
-        }
-    })?;
-    // Read while curl runs, so that it never waits on a full pipe; its
-    // last words say why it failed.
-    let errors = child.stderr.take().map(|stderr| {
-        std::thread::spawn(move || {
-            let mut tail = Vec::new();
-            for byte in std::io::BufReader::new(stderr).bytes() {
-                let Ok(byte) = byte else { break };
-                tail.push(byte);
-                if tail.len() > 2 * ERROR_TAIL {
-                    tail.drain(..ERROR_TAIL);
-                }
-            }
-            String::from_utf8_lossy(&tail).into_owned()
-        })
-    });
-    let why = || {
-        errors
-            .map(|thread| thread.join().unwrap_or_default())
-            .unwrap_or_default()
-    };
-    let status = loop {
-        let got = std::fs::metadata(&part).map_or(0, |meta| meta.len());
-        if cancel.load(Ordering::Relaxed) || got > size {
-            drop(child.kill());
-            drop(child.wait());
-            drop(why());
-            if got > size {
-                drop(std::fs::remove_file(&part));
-                return Err(format!("{url}: more than {size} bytes"));
-            }
-            return Err("cancelled".to_owned());
-        }
-        progress(got);
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => std::thread::sleep(Duration::from_millis(250)),
-            Err(error) => {
-                drop(child.kill());
-                drop(child.wait());
-                return Err(error.to_string());
-            }
-        }
-    };
-    let why = why();
-    if !status.success() {
-        return Err(format!("{url}: {}", why.trim()));
-    }
-    if !complete(&part, size) {
-        let got = std::fs::metadata(&part).map_or(0, |meta| meta.len());
-        drop(std::fs::remove_file(&part));
-        return Err(format!("{url}: {got} bytes, not {size}"));
-    }
-    std::fs::rename(&part, target).map_err(|error| error.to_string())
-}
-
-/// The SHA-256 of `path` as lowercase hex.
-fn file_sha256(
-    path: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(u64),
-) -> Result<String, String> {
-    let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0_u8; 1 << 20];
-    let mut done = 0_u64;
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err("cancelled".to_owned());
-        }
-        let read = file.read(&mut buffer).map_err(|error| error.to_string())?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-        done += read as u64;
-        if done % (64 << 20) < (1 << 20) {
-            progress(done);
-        }
-    }
-    Ok(hex(&hasher.finalize()))
-}
-
-/// `bytes` as lowercase hex.
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(text, "{byte:02x}");
-    }
-    text
 }
 
 /// Unpacks `archive`'s members from `path` into `folder`; returns their
@@ -1247,13 +1051,13 @@ impl App {
     }
 }
 
-use crate::app::{App, UiRequest};
-use crate::smoothing::Engine;
 use rvp_engine::Engine as Mpv;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fetch::hex;
+    use sha2::{Digest as _, Sha256};
     use std::io::Write as _;
 
     fn scratch(name: &str) -> PathBuf {
@@ -1494,34 +1298,6 @@ mod tests {
         assert!(victim.is_file(), "a file outside the folder stays");
         assert_eq!(recorded(&job.folder), Some(done));
         drop(std::fs::remove_dir_all(&root));
-    }
-
-    #[test]
-    fn curl_reads_no_configuration_and_keeps_to_the_address_and_the_size() {
-        let url = "https://developer.download.nvidia.com/compute/x.zip";
-        let command = curl(url, Path::new("x.part"), 1234);
-        let args: Vec<String> = command
-            .get_args()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(args[0], "-q");
-        let value = |flag: &str| {
-            args.iter()
-                .position(|arg| arg == flag)
-                .map(|at| args[at + 1].as_str())
-        };
-        assert_eq!(value("--proto"), Some("=https"));
-        assert_eq!(value("--proto-redir"), Some("=https"));
-        assert_eq!(value("--max-filesize"), Some("1234"));
-        assert_eq!(value("--connect-timeout"), Some("30"));
-        assert_eq!(value("--speed-limit"), Some("1024"));
-        assert_eq!(value("--speed-time"), Some("60"));
-        assert_eq!(&args[args.len() - 2..], ["--", url]);
-        // A mirror keeps to its own protocol.
-        assert_eq!(protocol("file:///C:/mirror/x.zip"), "=file");
-        assert_eq!(protocol("FILE:///mirror/x.zip"), "=file");
-        assert_eq!(protocol("http://mirror.example/x.zip"), "=http");
-        assert_eq!(protocol("ftp://mirror.example/x.zip"), "=https");
     }
 
     #[test]

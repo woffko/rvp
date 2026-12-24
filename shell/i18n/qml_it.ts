@@ -8,6 +8,10 @@
             <translation>Informazioni su RVP</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>Controlla aggiornamenti</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>Riproduce tramite libmpv e disegna le skin di PotPlayer; i file di PotPlayer e di SVP vengono letti dove sono installati.</translation>
         </message>
@@ -4658,6 +4662,14 @@ tra %2 secondi</translation>
             <translation>Avvia automaticamente all'avvio del sistema</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Cerca una nuova versione all'avvio (interroga GitHub)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>Scarica subito una nuova versione (si installa quando lo decidi tu)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>Ruota le immagini in base alle loro dimensioni</translation>
         </message>
@@ -5308,6 +5320,109 @@ tra %2 secondi</translation>
         <message>
             <source>Exit</source>
             <translation>Esci</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>Aggiornamento di RVP</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>Ricerca di una nuova versione…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>Hai la versione più recente, RVP %1.</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>RVP %1 è disponibile. Hai la versione %2.</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>Download di RVP %1: %2 di %3 MB</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>Verifica del download…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>Estrazione di RVP %1…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 è stato scaricato ed è pronto per l'installazione.</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>Installazione di RVP %1…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>Hai RVP %1.</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>Questa copia di RVP non è stata installata dalle sue release: aggiornala nel modo in cui l'hai installata, oppure prendi la nuova versione dalla sua pagina.</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP installa la nuova versione e si riavvia. Il sistema chiede la tua password.</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP si chiude, installa la nuova versione e si riavvia. Le impostazioni e le playlist restano.</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>Operazione non riuscita: %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>Novità:</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Cerca una nuova versione all'avvio (interroga GitHub)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Nascondi</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>Più tardi</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Chiudi</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Annulla</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>Salta questa versione</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>Apri la pagina</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>Controlla di nuovo</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>Scarica e installa (%1 MB)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>Installa e riavvia RVP</translation>
         </message>
     </context>
     <context>

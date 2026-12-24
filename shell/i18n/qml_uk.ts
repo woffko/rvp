@@ -8,6 +8,10 @@
             <translation>Про RVP</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>Перевірити оновлення</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>Відтворює через libmpv і малює скіни PotPlayer; файли PotPlayer і SVP читаються там, де їх встановлено.</translation>
         </message>
@@ -2011,7 +2015,7 @@ in %2 seconds</source>
         </message>
         <message>
             <source>Keep audio sync changes over whole runtime</source>
-            <translation>Зберігати зміни синхронізації звуку до закриття RVP</translation>
+            <translation>Зберігати зміни синхронізації до закриття RVP</translation>
         </message>
         <message>
             <source>Always keep audio sync changes</source>
@@ -4658,6 +4662,14 @@ in %2 seconds</source>
             <translation>Запускати разом із системою</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Шукати нову версію під час запуску (запит до GitHub)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>Одразу завантажувати нову версію (встановлення — за вашою командою)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>Автоматично повертати зображення за їхніми розмірами</translation>
         </message>
@@ -5308,6 +5320,109 @@ in %2 seconds</source>
         <message>
             <source>Exit</source>
             <translation>Вийти</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>Оновлення RVP</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>Пошук нової версії…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>У вас найновіша версія, RVP %1.</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>Доступна версія RVP %1. У вас %2.</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>Завантаження RVP %1: %2 із %3 МБ</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>Перевірка завантаженого файлу…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>Розпакування RVP %1…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 завантажено, можна встановлювати.</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>Встановлення RVP %1…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>У вас RVP %1.</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>Цю копію RVP встановлено не з випусків RVP: оновіть її так само, як встановлювали, або візьміть нову версію на її сторінці.</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP встановить нову версію й запуститься знову. Система запитає ваш пароль.</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP закриється, встановить нову версію й запуститься знову. Ваші налаштування та списки відтворення збережуться.</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>Не вдалося: %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>Що нового:</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>Шукати нову версію під час запуску (запит до GitHub)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Сховати</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>Пізніше</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Закрити</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Скасувати</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>Пропустити цю версію</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>Відкрити сторінку</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>Перевірити знову</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>Завантажити та встановити (%1 МБ)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>Встановити й перезапустити</translation>
         </message>
     </context>
     <context>

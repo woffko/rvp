@@ -106,6 +106,12 @@ pub struct GeneralSettings {
     pub default_size_on_close: bool,
     /// RVP starts with the user's session.
     pub run_at_startup: bool,
+    /// RVP asks GitHub at its start for a newer version of itself
+    /// (`crate::update`).
+    pub check_updates: bool,
+    /// A newer version is downloaded at once; its installation still waits
+    /// for the user.
+    pub download_updates: bool,
     /// Pictures taller than wide turn to landscape.
     pub rotate_portrait_images: bool,
     pub start: StartSettings,
@@ -133,6 +139,8 @@ impl Default for GeneralSettings {
             media_controls: true,
             default_size_on_close: false,
             run_at_startup: false,
+            check_updates: true,
+            download_updates: false,
             rotate_portrait_images: false,
             start: StartSettings::default(),
             dialog: DialogSettings::default(),

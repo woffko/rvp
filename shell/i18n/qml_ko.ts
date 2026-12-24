@@ -8,6 +8,10 @@
             <translation>RVP 정보</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>업데이트 확인</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>libmpv로 재생하고 PotPlayer 스킨을 그립니다. PotPlayer와 SVP의 파일은 설치된 위치에서 읽습니다.</translation>
         </message>
@@ -4658,6 +4662,14 @@ in %2 seconds</source>
             <translation>시스템 시작 시 자동 실행</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>시작할 때 새 버전 확인(GitHub에서 조회)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>새 버전을 바로 다운로드(설치는 사용자가 지시할 때 진행)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>이미지 크기에 따라 자동 회전</translation>
         </message>
@@ -5308,6 +5320,109 @@ in %2 seconds</source>
         <message>
             <source>Exit</source>
             <translation>끝내기</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>RVP 업데이트</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>새 버전 확인 중…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>최신 버전(RVP %1)을 사용하고 있습니다.</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>RVP %1 버전이 나왔습니다. 현재 버전은 %2입니다.</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>RVP %1 다운로드 중: %3MB 중 %2MB</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>다운로드한 파일 확인 중…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>RVP %1 압축 해제 중…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 버전을 다운로드했습니다. 설치할 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>RVP %1 설치 중…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>현재 버전은 RVP %1입니다.</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>이 RVP는 RVP가 공개한 릴리스에서 설치한 것이 아닙니다. 설치했던 방법으로 업데이트하거나 릴리스 페이지에서 새 버전을 받으십시오.</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP가 새 버전을 설치하고 다시 시작합니다. 시스템에서 암호를 묻습니다.</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP가 종료되고 새 버전을 설치한 뒤 다시 시작합니다. 설정과 재생 목록은 그대로 유지됩니다.</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>실패했습니다: %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>새로운 내용:</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>시작할 때 새 버전 확인(GitHub에서 조회)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>숨기기</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>나중에</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>닫기</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>취소</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>이 버전 건너뛰기</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>페이지 열기</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>다시 확인</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>다운로드 및 설치(%1MB)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>설치하고 다시 시작</translation>
         </message>
     </context>
     <context>

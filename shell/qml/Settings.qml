@@ -3055,6 +3055,8 @@ ApplicationWindow {
                         Check { path: "general.media-controls"; text: qsTr("Use the system's media transport controls") }
                         Check { path: "general.default-size-on-close"; text: qsTr("Default window size on closing file") }
                         Check { path: "general.run-at-startup"; text: qsTr("Automatically run at system startup") }
+                        Check { path: "general.check-updates"; text: qsTr("Check for a new version at start (asks GitHub)") }
+                        Check { path: "general.download-updates"; text: qsTr("Download a new version at once (it is installed when you say so)") }
                         Check { path: "general.rotate-portrait-images"; text: qsTr("Auto rotate pictures based on their dimensions") }
                     }
 

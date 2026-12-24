@@ -78,6 +78,9 @@ pub mod bridge {
         /// Sets an environment variable (`qputenv`); only while no other
         /// thread runs.
         fn rvp_set_env(name: &str, value: &str);
+        /// The names `rvp_set_env` set, separated by line breaks: programs
+        /// RVP starts do not get them.
+        fn rvp_own_variables() -> String;
         /// Windows' taskbar (M14's General page, `cpp/taskbar.cpp`): its
         /// thumbnail buttons and the screen lock notices (once the main
         /// window exists; `enabled`: "Enable enhanced taskbar features"),

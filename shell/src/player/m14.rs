@@ -1357,6 +1357,39 @@ impl qobject::Player {
         QString::from(&result.err().unwrap_or_default())
     }
 
+    pub(crate) fn update_status(&self) -> QString {
+        self.core().map_or_else(QString::default, |core| {
+            QString::from(&core.app.update_status().to_string())
+        })
+    }
+
+    pub(crate) fn update_command(mut self: Pin<&mut Self>, command: &QString) {
+        let Some(core) = self.as_mut().core_mut() else {
+            return;
+        };
+        let app = &mut core.app;
+        let request = match command.to_string().as_str() {
+            "check" => Some(app.check_updates()),
+            "download" => {
+                app.prepare_update(true);
+                None
+            }
+            "cancel" => {
+                app.cancel_update();
+                None
+            }
+            "skip" => {
+                app.skip_update();
+                None
+            }
+            "install" => app.install_update(),
+            _ => None,
+        };
+        if let Some(request) = request {
+            self.handle_request(request);
+        }
+    }
+
     /// The main window's and the control panel's opacity (Skins >
     /// Opacity).
     pub(super) fn sync_opacity(mut self: Pin<&mut Self>) {

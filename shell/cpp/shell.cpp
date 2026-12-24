@@ -869,6 +869,11 @@ void rvp_set_env(rust::Str name, rust::Str value)
     ownVariables().append(QString::fromStdString(key));
 }
 
+rust::String rvp_own_variables()
+{
+    return rust::String(ownVariables().join(QLatin1Char('\n')).toStdString());
+}
+
 bool Tools::open_url(const QString &url) const
 {
 #ifdef Q_OS_LINUX

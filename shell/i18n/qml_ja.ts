@@ -8,6 +8,10 @@
             <translation>RVP のバージョン情報</translation>
         </message>
         <message>
+            <source>Check for updates</source>
+            <translation>更新を確認</translation>
+        </message>
+        <message>
             <source>Plays through libmpv and draws PotPlayer's skins; PotPlayer's and SVP's files are read where they are installed.</source>
             <translation>libmpv で再生し、PotPlayer のスキンを描画します。PotPlayer と SVP のファイルは、インストールされている場所から読み込みます。</translation>
         </message>
@@ -4658,6 +4662,14 @@ in %2 seconds</source>
             <translation>システムの起動時に自動実行</translation>
         </message>
         <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>起動時に新しいバージョンを確認 (GitHub に問い合わせ)</translation>
+        </message>
+        <message>
+            <source>Download a new version at once (it is installed when you say so)</source>
+            <translation>新しいバージョンをすぐにダウンロード (インストールは指示したときに実行)</translation>
+        </message>
+        <message>
             <source>Auto rotate pictures based on their dimensions</source>
             <translation>サイズに応じて画像を自動回転</translation>
         </message>
@@ -5308,6 +5320,109 @@ in %2 seconds</source>
         <message>
             <source>Exit</source>
             <translation>終了</translation>
+        </message>
+    </context>
+    <context>
+        <name>Update</name>
+        <message>
+            <source>RVP Update</source>
+            <translation>RVP の更新</translation>
+        </message>
+        <message>
+            <source>Looking for a new version…</source>
+            <translation>新しいバージョンを確認中…</translation>
+        </message>
+        <message>
+            <source>You have the newest version, RVP %1.</source>
+            <translation>最新バージョンの RVP %1 を使用しています。</translation>
+        </message>
+        <message>
+            <source>RVP %1 is available. You have %2.</source>
+            <translation>RVP %1 が公開されています。現在のバージョンは %2 です。</translation>
+        </message>
+        <message>
+            <source>Downloading RVP %1: %2 of %3 MB</source>
+            <translation>RVP %1 をダウンロード中: %2 / %3 MB</translation>
+        </message>
+        <message>
+            <source>Checking the download…</source>
+            <translation>ダウンロードしたファイルを確認中…</translation>
+        </message>
+        <message>
+            <source>Unpacking RVP %1…</source>
+            <translation>RVP %1 を展開中…</translation>
+        </message>
+        <message>
+            <source>RVP %1 is downloaded and ready to install.</source>
+            <translation>RVP %1 をダウンロードしました。インストールできます。</translation>
+        </message>
+        <message>
+            <source>Installing RVP %1…</source>
+            <translation>RVP %1 をインストール中…</translation>
+        </message>
+        <message>
+            <source>You have RVP %1.</source>
+            <translation>現在のバージョンは RVP %1 です。</translation>
+        </message>
+        <message>
+            <source>This copy of RVP was not installed from its releases: update it the way you installed it, or take the new version from its page.</source>
+            <translation>この RVP は、RVP が公開しているリリースからインストールされたものではありません。インストールしたときと同じ方法で更新するか、リリースのページから新しいバージョンを入手してください。</translation>
+        </message>
+        <message>
+            <source>RVP installs the new version and starts again. The system asks for your password.</source>
+            <translation>RVP は新しいバージョンをインストールして再起動します。システムがパスワードを求めます。</translation>
+        </message>
+        <message>
+            <source>RVP closes, installs the new version and starts again. Your settings and playlists stay.</source>
+            <translation>RVP は終了し、新しいバージョンをインストールして再起動します。設定とプレイリストはそのまま残ります。</translation>
+        </message>
+        <message>
+            <source>That did not work: %1</source>
+            <translation>失敗しました: %1</translation>
+        </message>
+        <message>
+            <source>What is new:</source>
+            <translation>新機能と変更点:</translation>
+        </message>
+        <message>
+            <source>Check for a new version at start (asks GitHub)</source>
+            <translation>起動時に新しいバージョンを確認 (GitHub に問い合わせ)</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>非表示</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>後で</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>閉じる</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>このバージョンをスキップ</translation>
+        </message>
+        <message>
+            <source>Open the page</source>
+            <translation>ページを開く</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>再確認</translation>
+        </message>
+        <message>
+            <source>Download and install (%1 MB)</source>
+            <translation>ダウンロードしてインストール (%1 MB)</translation>
+        </message>
+        <message>
+            <source>Install and restart</source>
+            <translation>インストールして再起動</translation>
         </message>
     </context>
     <context>

@@ -128,6 +128,22 @@ pub fn scan(state: &Path) -> Found {
     found
 }
 
+/// Whether an RVP other than the process `pid` runs on the state folder:
+/// its marker is held. Nothing is changed.
+#[must_use]
+pub fn others(state: &Path, pid: u32) -> bool {
+    let own = format!("{PREFIX}{pid}{SUFFIX}");
+    fs::read_dir(state)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name() != own.as_str())
+        .map(|entry| entry.path())
+        .filter(|path| is_marker(path))
+        .filter_map(|path| fs::File::open(path).ok())
+        .any(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)))
+}
+
 /// This process's marker, held (locked) from the start to a clean exit.
 /// Dropped without [`Marker::remove`], it stays on disk as a process that
 /// ended leaves it.

@@ -146,7 +146,7 @@ smoothing for users without SVP, after a study of the engines.
 ## Shell notes
 
 - `rvp --selftest` (also `=playback`, `=resume`, `=upright`, `=svp`,
-  `=vpy`, `=speed`, `=gpu` and `=smoothing`, see `shell/qml/Main.qml`) is the functional check for the VMs,
+  `=vpy`, `=speed`, `=gpu`, `=smoothing` and `=update`, see `shell/qml/Main.qml`) is the functional check for the VMs,
   the kit and the host. It drives RVP through its own input handlers,
   never through the window system, and prints `check`, `metric` and
   `status` lines.
@@ -199,11 +199,12 @@ smoothing for users without SVP, after a study of the engines.
   `registration.rs`, the installer, the recent list) put `--` before the
   file placeholder; `registration::desktop_entry` replaces the entry's
   `Exec=rvp -- %F` by that text, so both change together.
-- The test hooks `--power-dry-run=FILE`, `--crash-test` and
-  `--install-tensorrt` (`rvp_app::cli::TEST_HOOKS`) take effect only with
-  `RVP_TEST_HOOKS=1` in the environment; without it each is named on the
-  standard error and ignored (`--power-dry-run` stays a dry run, into the
-  state folder). Scripts that use them set the variable.
+- The test hooks `--power-dry-run=FILE`, `--crash-test`,
+  `--install-tensorrt` and `--update-feed=URL`
+  (`rvp_app::cli::TEST_HOOKS`) take effect only with `RVP_TEST_HOOKS=1` in
+  the environment; without it each is named on the standard error and
+  ignored (`--power-dry-run` stays a dry run, into the state folder).
+  Scripts that use them set the variable.
 - Several RVPs may still run on one folder ("Multiple instances", `rvp
   /new`), and one never writes another's state back: `state.json`,
   `marks.json`, `playlists.json` and `settings.json` go through
@@ -661,6 +662,36 @@ smoothing for users without SVP, after a study of the engines.
 - `tools/packaging/check-deb.sh` checks the Linux packages on another
   Ubuntu release inside a container (CI: `ubuntu:26.10`): install,
   libraries, the self-tests under Xvfb (M11's too).
+
+## Updates (D23)
+
+- `crates/app/src/update.rs` (its module comment has the rules) asks
+  GitHub's API for the repository's releases 3 s after a start
+  (`general.check-updates`), through the system's `curl`
+  (`crates/app/src/fetch.rs`, TensorRT's downloads too), and installs the
+  newest. A change of a release's files breaks it for every installed
+  copy: a release's tag is `v<workspace version>` and its files are
+  `RVP-<version>-windows-x64-setup.exe`,
+  `RVP-<version>-windows-x64-portable.zip`, `RVP-<version>-x86_64.AppImage`
+  and `rvp_<version>_amd64.deb` (`Kind::package`); GitHub gives their
+  SHA-256; a release without the file a copy needs is not offered to it.
+  The window shows the release notes from their "## Changed" heading on.
+- `Kind::detect` tells how this copy is updated: the installer again
+  (`/UPDATE` in `rvp.nsi`), the portable folder's files swapped (unpacked
+  into `rvp-update/new`, the old ones moved to `rvp-update/old` and put
+  back when one fails), the AppImage's file replaced, or `pkexec apt-get
+  install`. All but the last run as the process's last act
+  (`process::install_at_the_end`): a new way out of the process must go
+  through `process::leave`. The new RVP is started with `--after-update`
+  and waits for the old one's end on its standard input before it does
+  anything else.
+- Self-tests never ask GitHub. `--update-feed=URL` (a test hook,
+  `RVP_TEST_HOOKS=1`) takes the releases from a folder: `releases.json`
+  as GitHub writes it, and each package in `<tag>/`. `rvp
+  --selftest=update --update-feed=URL --update-version=V FILE` really
+  installs: run it only on a copy made for it. The Windows VM's check is
+  `tools/windows-vm/update-all.ps1` (the installed and the portable copy
+  updated to a second build with a higher version).
 
 ## Subtitles (M13)
 

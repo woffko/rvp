@@ -126,6 +126,8 @@ pub mod request {
     pub const EXTRA_MOVE: i32 = 42;
     /// Let one resize itself: its index * 100 + `Qt::Edges` bits.
     pub const EXTRA_RESIZE: i32 = 43;
+    /// The update window (`Update.qml`); argument 1: the user asked for it.
+    pub const UPDATE: i32 = 44;
 }
 
 /// The skin the main window shows (the painters read it on the render
@@ -1006,6 +1008,17 @@ fn prepare_app(cli: &Cli, app: &mut App) {
     if cli.flag("calibrate") {
         app.calibrate_at_start();
     }
+    // RVP's updates: asked for at the start but by self-tests, the screen
+    // saver and a start that only lasts for its command line's check.
+    let feed = cli.value("update-feed");
+    app.set_updates(
+        rvp_app::update::Kind::detect(),
+        feed.map_or_else(
+            rvp_app::update::Source::github,
+            rvp_app::update::Source::folder,
+        ),
+        feed.is_some() || !(cli.flag("selftest") || cli.flag("screensaver")),
+    );
     // M9: `--controller=KIND` for this run (the self-test).
     if let Some(kind) = cli.value("controller") {
         app.settings.controller.choose(kind);
@@ -2633,6 +2646,22 @@ impl qobject::Player {
             | UiRequest::RecordDialog(_)
             | UiRequest::RecordFolderDialog
             | UiRequest::Record(_)) => self.audio_request(request),
+            other => self.update_request(other),
+        }
+    }
+
+    /// The website's and the updates' requests (`rvp_app::update`).
+    fn update_request(mut self: Pin<&mut Self>, request: UiRequest) {
+        match request {
+            UiRequest::OpenAddress(address) => {
+                self.as_mut().set_external_url(QString::from(&address));
+                self.ui_request(request::OPEN_EXTERNAL, 0);
+            }
+            UiRequest::Update { asked } => self.ui_request(request::UPDATE, i32::from(asked)),
+            UiRequest::InstallUpdate(update) => {
+                crate::process::install_at_the_end(update);
+                self.ui_request(request::EXIT, 0);
+            }
             other => self.m11_request(other),
         }
     }
@@ -3537,6 +3566,7 @@ impl qobject::Player {
         let watched = core.app.smoothing_watch(core.engine, Instant::now());
         let calibrated = core.app.calibration_tick(core.engine, Instant::now());
         let installed = core.app.tensorrt_tick(core.engine);
+        let update = core.app.update_tick(Instant::now());
         let reloaded = core.app.watch_subtitle_files(core.engine);
         let svp = core.app.svp_tick(core.engine, Instant::now());
         let speech = core.app.speech_tick(core.engine, Instant::now());
@@ -3550,7 +3580,7 @@ impl qobject::Player {
             let text = format!("cannot save the playback state: {error}");
             self.as_mut().show_message(&text);
         }
-        for request in [watched, calibrated, installed, reloaded, svp, sound]
+        for request in [watched, calibrated, installed, update, reloaded, svp, sound]
             .into_iter()
             .flatten()
             .chain(speech)

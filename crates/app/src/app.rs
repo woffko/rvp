@@ -68,6 +68,15 @@ pub enum UiRequest {
     ImageFolderDialog,
     /// Show a folder in the system's file manager.
     OpenExternal(PathBuf),
+    /// Open an address of RVP's own in the browser.
+    OpenAddress(String),
+    /// The update window (`crate::update`); `asked`: the user asked for
+    /// it, so it takes the keyboard and shows over a fullscreen video too.
+    Update {
+        asked: bool,
+    },
+    /// Close, then install the update as the process's last act.
+    InstallUpdate(crate::update::Install),
     /// Capture the playing frame into a file or onto the clipboard (off
     /// the GUI thread, M12's `crate::capture`).
     Capture(crate::capture::CaptureJob),
@@ -321,7 +330,7 @@ pub struct App {
     /// `start` restored the saved volume and mute. Until then mpv's reports
     /// (its defaults) must not replace them: the window starts the app only
     /// once its video output is ready, and mpv reports its volume before.
-    started: bool,
+    pub(crate) started: bool,
     /// RVP's audio filters changed near the end of a file ([`NEAR_END`])
     /// and wait for the next file or for playback to leave the end
     /// (`App::defer_chain_change`).
@@ -419,6 +428,8 @@ pub struct App {
     pub(crate) calibration: crate::calibration::State,
     /// RIFE (TensorRT)'s installation (`crate::tensorrt`).
     pub(crate) tensorrt: crate::tensorrt::State,
+    /// RVP's own updates (`crate::update`).
+    pub(crate) updates: crate::update::State,
     /// The log's mpv client and counters (the Log page).
     pub(crate) log: crate::log::LogState,
     /// libmpv's defaults of the subtitle options RVP leaves unset, and the
@@ -578,6 +589,7 @@ impl App {
             smoothing: crate::smoothing::Smoothing::default(),
             calibration: crate::calibration::State::default(),
             tensorrt: crate::tensorrt::State::default(),
+            updates: crate::update::State::default(),
             log: crate::log::LogState::default(),
             subtitle_defaults: crate::subtitles::MpvDefaults::default(),
             applied_subtitle_options: std::collections::BTreeMap::new(),

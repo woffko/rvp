@@ -1019,8 +1019,8 @@ const ITEMS: &[(u32, u32, Status)] = &[
     (354, 3005, Setting("open.when-opened")),
     (354, 3008, Setting("general.tray")),
     (354, 3011, Setting("general.instances")),
-    (354, 3010, Missing(NO_UPDATES)),
-    (354, 3128, Missing(NO_UPDATES)),
+    (354, 3010, Setting("general.check-updates")),
+    (354, 3128, Setting("general.download-updates")),
     (
         354,
         3129,
@@ -1391,9 +1391,6 @@ const ITEMS: &[(u32, u32, Status)] = &[
 
 /// PotPlayer's icon library: RVP draws its own art (M7).
 const OWN_ICON: &str = "RVP's files show RVP's own icon: PotPlayer's icon library is PotPlayer's art, which RVP never takes (M7's originality rules)";
-
-/// PotPlayer's update checks.
-const NO_UPDATES: &str = "RVP is private and has no website or update service";
 
 /// PotPlayer's windows for its screen capture and Daum's broadcast and chat
 /// services, which RVP does not have.

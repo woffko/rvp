@@ -31,6 +31,8 @@ class Message:
 def _unescape(text: str) -> str:
     # lupdate writes control characters as <byte value="xNN" />.
     text = re.sub(r'<byte value="x([0-9a-fA-F]+)" ?/>', lambda m: chr(int(m.group(1), 16)), text)
+    # And some characters, the no-break space among them, as &#xNN;.
+    text = re.sub(r"&#x([0-9a-fA-F]+);", lambda m: chr(int(m.group(1), 16)), text)
     return (
         text.replace("&lt;", "<")
         .replace("&gt;", ">")

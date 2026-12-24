@@ -12,7 +12,8 @@
 //! waits for mpv to go idle (`Player::shutdown`); the scene graph then frees
 //! the render context on the render thread; last, the core is asked to quit
 //! and the process exits. The engine itself is never destroyed: the render
-//! context borrows it for the life of the process.
+//! context borrows it for the life of the process. An update the user chose
+//! to install goes in as the process's last act (`process::leave`).
 
 // No console window on Windows; the self-test's output still reaches a
 // pipe or file that the caller redirects to.
@@ -58,6 +59,11 @@ fn main() {
     // `rvp.scr`: Windows' screen saver starts RVP and waits (M14).
     if let Some(code) = screensaver::launch() {
         std::process::exit(code);
+    }
+    // An update started this RVP: the one before it ends first (its
+    // channel, its markers, its files).
+    if Cli::from_env().flag(rvp_app::update::AFTER_UPDATE) {
+        rvp_app::update::wait_for_the_old();
     }
     screensaver::separate_state();
     process::restrict_library_search();
