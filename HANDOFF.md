@@ -62,18 +62,27 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
-- The fourth alpha, v0.1.0-alpha.4 (a5fa882, 2026-12-19), is the newest
-  pre-release on the repository's Releases page: the Windows installer
-  and portable ZIP built in WSL with the libmpv of the release
-  `libmpv-20261029` (which CI's Windows jobs build and test with too),
-  the Linux AppImage and .deb from CI at that commit, and
-  SHA256SUMS.txt. Before it went out: `cargo xtask ci`, GitHub's CI, the
-  Windows VM's `m3`, `m18` and `m8` (the installer's `m8-all.ps1` on the
-  release's own file; one Crystality check of its BlackSpace part timed
-  out while the VM was loaded, and `m7` again passed whole) and the kit's
-  `m2build` and then `m18` on the Ubuntu VM. The third and second alphas,
-  v0.1.0-alpha.3 (3671ee3, 2026-11-28) and v0.1.0-alpha.2 (45ae990,
-  2026-11-21), were made the same way.
+- The fifth alpha, v0.1.0-alpha.5 (7b41280, 2026-12-24), is the newest
+  pre-release on the repository's Releases page and the first that
+  updates itself (D23): the Windows installer and portable ZIP built in
+  WSL with the libmpv of the release `libmpv-20261029` (which CI's
+  Windows jobs build and test with too), the Linux AppImage and .deb from
+  CI at that commit, and SHA256SUMS.txt. Before it went out: `cargo xtask
+  ci`, GitHub's CI, the Windows VM's `m3`, `m18`, `m8` and `m14` and the
+  kit's `m2build` and then `m18` on the Ubuntu VM (three self-tests of
+  `m8` had one failed check each, the test's own: the film's end taken for
+  a click's pause, and a wait that was over before its first look; `m7`
+  again passed whole, and the self-test is corrected since). The release's
+  own installer, portable ZIP and .deb each updated themselves to a test
+  build 0.1.0-alpha.6 (`tools/windows-vm/update-all.ps1`; the .deb with
+  `sudo` in `pkexec`'s place), and once it was out an installed older
+  build found it on GitHub and downloaded it. The desktop's password
+  question for the .deb is not tried yet. The second to fourth alphas, v0.1.0-alpha.2 (45ae990,
+  2026-11-21), v0.1.0-alpha.3 (3671ee3, 2026-11-28) and v0.1.0-alpha.4
+  (a5fa882, 2026-12-19), were made the same way.
+- A release from now on is what installed copies fetch: its tag and file
+  names must be the ones `crates/app/src/update.rs` asks for (AGENTS.md,
+  "Updates (D23)"), and its notes need the "## Changed" heading.
 - The first alpha, v0.1.0-alpha.1 (792c29f), keeps its Linux AppImage
   and .deb. Its Windows installer and portable ZIP were withdrawn on
   2026-11-21: they were packaged with an older libmpv build than the one
