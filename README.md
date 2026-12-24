@@ -32,7 +32,7 @@ runs only on Windows. RVP aims to feel familiar to anyone who uses it:
   were measured and reproduced: RVP's normalizer follows recordings of
   PotPlayer's within 0.1 dB.
 
-How far it got: 548 of the 672 commands in PotPlayer's menus, 633 of the
+How far it got: 550 of the 672 commands in PotPlayer's menus, 635 of the
 1,040 options in its Preferences and 26 of its 29 command-line switches.
 Every item that is missing is listed with the reason in
 [docs/coverage](docs/coverage). They are mostly
@@ -75,6 +75,9 @@ mpv cannot draw; searching for subtitles online is put off for later.
   Crystality and noise reduction.
 - Speaker setups and downmixing, audio delay, a second audio device, and
   recording what RVP plays.
+- Sound that comes back by itself: after a USB DAC was switched off, a
+  monitor went to sleep, or a film was paused for long, RVP opens the
+  sound again on the device that is there.
 
 **Subtitles**
 
@@ -108,8 +111,11 @@ mpv cannot draw; searching for subtitles online is put off for later.
 
 - Media keys and the system's media controls, the playback progress on
   the taskbar button, a tray icon, and file associations.
+- Windows that follow the system's light or dark theme.
 - Keeps the screen awake while a video plays and can pause when the
   screen locks.
+- Updates itself: RVP finds a new version, downloads it, installs it and
+  starts again (see [Updates](#updates)).
 - Can read its notices aloud and takes an Xbox controller.
 
 ## A little more than PotPlayer
@@ -169,22 +175,43 @@ The full plan and the report of each step are in [docs](docs).
 
 ## Getting RVP
 
-RVP is in alpha. The newest pre-release, 0.1.0-alpha.4, is on the
-[Releases](https://github.com/woffko/rvp/releases) page:
+RVP is in alpha. The newest pre-release, 0.1.0-alpha.5, is on the
+[Releases](https://github.com/woffko/rvp/releases) page, with what
+changed in it:
 
-- **Windows** (10 and 11, 64-bit): an installer (for the current user
-  only, no administrator rights) and a portable ZIP.
-- **Linux** (64-bit): a .deb package (Ubuntu 22.04 and newer) and an
-  AppImage; the repository also has an Arch Linux (AUR) recipe.
+| System | File | How |
+|--------|------|-----|
+| Windows 10 and 11, 64-bit | `...-windows-x64-setup.exe` | An installer for the current user, without administrator rights. |
+| Windows 10 and 11, 64-bit | `...-windows-x64-portable.zip` | Unpack it anywhere; the settings stay in that folder. |
+| Ubuntu 22.04 and newer, Debian | `rvp_..._amd64.deb` | `sudo apt install ./FILE.deb` |
+| Linux, 64-bit | `...-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
 
-When it starts, RVP asks GitHub whether a newer version is out and
-offers to install it; it sends nothing about you or your files. Turn that
-off in Settings, on the General page, or ask yourself with Misc > Check
-for updates. (Versions up to 0.1.0-alpha.4 cannot do this yet: update
-them by hand once.)
+For Arch Linux the repository has an AUR recipe
+([packaging/aur](packaging/aur)).
 
-Expect rough edges: report what breaks with the version from the About
-window.
+The files are not signed: Windows' SmartScreen may say it protected your
+PC. Choose "More info", then "Run anyway". `SHA256SUMS.txt` on the release
+has each file's SHA-256.
+
+Expect rough edges: [report](https://github.com/woffko/rvp/issues) what
+breaks with the version from the About window.
+
+### Updates
+
+From 0.1.0-alpha.5 on, RVP updates itself. When it starts, it asks GitHub
+whether a newer version is out, and shows what changed in it. Download and
+install fetches it, checks it, closes RVP, installs it and starts RVP
+again; your settings and playlists stay, and a film that plays is not
+interrupted. This works for the installer, the portable folder, the
+AppImage and the .deb, which asks for your password.
+
+- Ask at any time with Misc > Check for updates in the right-click menu,
+  or with the button in the About window.
+- Turn the question at the start off in the settings, on the General
+  page. The question goes to GitHub alone and says nothing about you or
+  your files.
+- 0.1.0-alpha.4 and older cannot do this yet: install the new version over
+  them by hand once.
 
 For building from source and the developers' notes, see
 [AGENTS.md](AGENTS.md) and [docs/PLAN.md](docs/PLAN.md).
