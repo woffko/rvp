@@ -102,6 +102,8 @@
     <sprite name="btn-audio" kind="button" style="round" width="36" height="36" icon="audio" icon-size="18"/>
     <sprite name="btn-subtitles" kind="button" style="round" width="36" height="36" icon="subtitles" icon-size="18"/>
     <sprite name="btn-playlist" kind="button" style="round" width="36" height="36" icon="playlist" icon-size="18"/>
+    <sprite name="t-shuffle" kind="button" style="toggle" width="52" height="16" text="SHUFFLE" size="7"/>
+    <sprite name="t-repeat" kind="button" style="toggle" width="52" height="16" text="REPEAT" size="7"/>
     <sprite name="t-info" kind="button" style="toggle" width="52" height="16" text="INFO" size="7"/>
     <sprite name="t-eq" kind="button" style="toggle" width="52" height="16" text="EQ" size="7"/>
     <sprite name="t-video" kind="button" style="toggle" width="52" height="16" text="VIDEO" size="7"/>

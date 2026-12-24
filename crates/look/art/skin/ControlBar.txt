@@ -37,6 +37,8 @@
 				<Button Tooltip='Previous file< >30 seconds back' CmdID='ID_PROCESS_PREV' AltCmdID='ID_PLAYBACK_30SEC_BACK' Left='-64' Top='32' Width='36' Height='36' HoriCenter='1' ImageLeft='{btn-prev.x}' ImageTop='{btn-prev.y}' />
 				<Button Tooltip='Next file< >30 seconds forward' CmdID='ID_PROCESS_NEXT' AltCmdID='ID_PLAYBACK_30SEC_FORW' Left='64' Top='32' Width='36' Height='36' HoriCenter='1' ImageLeft='{btn-next.x}' ImageTop='{btn-next.y}' />
 
+				<Button Tooltip='Shuffle on/off' CmdID='ID_PLAYBACK_SHUFFLE' DownFlag='1' Left='-306' Top='33' Width='52' Height='16' ImageLeft='{t-shuffle.x}' ImageTop='{t-shuffle.y}' VisParentMinWidth='800' />
+				<Button Tooltip='Repeat: off, playlist, file' CmdID='ID_PLAYBACK_REPEAT' DownFlag='1' Left='-306' Top='53' Width='52' Height='16' ImageLeft='{t-repeat.x}' ImageTop='{t-repeat.y}' VisParentMinWidth='800' />
 				<Button Tooltip='Playback info on/off< >Playback info window' CmdID='ID_PLAYINFO_OSD' AltCmdID='ID_PLAYINFO_WINDOW' DownFlag='1' Left='-250' Top='33' Width='52' Height='16' ImageLeft='{t-info.x}' ImageTop='{t-info.y}' VisParentMinWidth='720' />
 				<Button Tooltip='Equalizer on/off< >Equalizer presets' CmdID='ID_AUDIO_EQULIZER' AltCmdID='CMD_POPUP_USER_MENU' AltUserMenuName='EQMenu' DownFlag='1' Left='-194' Top='33' Width='52' Height='16' ImageLeft='{t-eq.x}' ImageTop='{t-eq.y}' VisParentMinWidth='720' />
 				<Button Tooltip='Show the video controls' CmdID='CMD_SELECT_PAGE' PageIndex='4' DownFlag='1' Left='-250' Top='53' Width='52' Height='16' ImageLeft='{t-video.x}' ImageTop='{t-video.y}' VisParentMinWidth='720' />

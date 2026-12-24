@@ -837,6 +837,15 @@ fn rendering_and_decoder_choices_reach_mpv() {
     assert_eq!(h.text("hdr-compute-peak"), "no");
     h.app.dispatch(&h.engine, Action::Render(RenderToggle::Icc));
     assert_eq!(h.text("icc-profile-auto"), "yes");
+    // Super resolution goes on only with the Direct3D 11 renderer, which
+    // its key never chooses; off always works.
+    h.app
+        .dispatch(&h.engine, Action::Render(RenderToggle::SuperResolution));
+    assert_eq!(h.app.settings.render.super_resolution, "off");
+    h.app.settings.render.super_resolution = "nvidia".to_owned();
+    h.app
+        .dispatch(&h.engine, Action::Render(RenderToggle::SuperResolution));
+    assert_eq!(h.app.settings.render.super_resolution, "off");
     // Back to the default downscaler: mpv's own.
     let mut settings = h.app.settings.clone();
     settings.render.dscale.clear();

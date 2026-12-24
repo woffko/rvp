@@ -827,7 +827,7 @@ impl App {
                 let items = self.convert(node, live)?.children;
                 (node.text.clone(), items)
             }
-            PopupSource::Tracks(kind) => ("Tracks".to_owned(), self.tracks(live, kind)),
+            PopupSource::Tracks(kind) => ("Tracks".to_owned(), self.track_popup(live, kind)),
             PopupSource::Chapters => ("Chapter/Bookmark".to_owned(), self.chapter_menu(live)),
             PopupSource::Albums => ("Albums".to_owned(), self.albums()),
             PopupSource::EqualizerPresets => {
@@ -912,7 +912,17 @@ impl App {
             "101_0_10_0" => self.tracks(live, TrackKind::Subtitle),
             "101_0_3" => self.favorites_menu(),
             "101_0_13" => self.pipeline(live),
-            "101_0_11" => self.smoothing_menu(),
+            "101_0_11" => {
+                let mut items = self.smoothing_menu();
+                // Direct3D 11's, which Linux does not have.
+                if cfg!(windows) {
+                    items.push(self.window_item(
+                        Action::Render(crate::render::RenderToggle::SuperResolution),
+                        None,
+                    ));
+                }
+                items
+            }
             // RVP's languages after Auto select (M14): English, then the
             // window's translations by their own names (M19).
             "101_0_15_2" => {
@@ -1380,6 +1390,21 @@ impl App {
             command: Some(Command::List(action)),
             ..MenuItem::default()
         }
+    }
+
+    /// The menu of a skin's audio or subtitle button: the file's tracks,
+    /// then a file to load, so that the button also answers when the file
+    /// has no such track.
+    fn track_popup(&self, live: &Live, kind: TrackKind) -> Vec<MenuItem> {
+        let mut items = self.tracks(live, kind);
+        let load = match kind {
+            TrackKind::Audio => Action::LoadExternalAudio,
+            TrackKind::Subtitle => Action::OpenSubtitle,
+            TrackKind::Video => return items,
+        };
+        items.push(MenuItem::separator());
+        items.push(self.window_item(load, None));
+        items
     }
 
     fn tracks(&self, live: &Live, kind: TrackKind) -> Vec<MenuItem> {

@@ -450,6 +450,44 @@ fn skin_menus_name_commands_and_builtin_submenus() {
         .expect("bookmarks");
     assert_eq!(title, "Chapter/Bookmark");
     assert_eq!(items[0].label, "Add Bookmark");
+    // The track buttons answer without such a track too: a file to load.
+    for (command, load) in [
+        ("ID_AUDIO_SELECT_MENU", "Load External Audio..."),
+        ("CMD_POPUPMENU_CAPTION_LANG", "Load Subtitle..."),
+    ] {
+        let (_, items) = app.popup(command, &Live::default()).expect(command);
+        assert_eq!(labels(&items), [load]);
+        let kind = if load.contains("Audio") {
+            TrackKind::Audio
+        } else {
+            TrackKind::Subtitle
+        };
+        let live = Live {
+            tracks: vec![track(1, kind, "eng", true)],
+            ..Live::default()
+        };
+        let (_, items) = app.popup(command, &live).expect(command);
+        assert_tidy(&items);
+        assert_eq!(items[0].label, "eng (aac)");
+        assert_eq!(items.last().map(|item| item.label.as_str()), Some(load));
+    }
+}
+
+#[test]
+fn a_skins_repeat_button_is_lit_while_something_repeats() {
+    use rvp_app::Repeat;
+    let (mut app, _dir) = new_app("repeat", Settings::default());
+    let mut state = rvp_skin::UiState::default();
+    let command = "ID_PLAYBACK_REPEAT";
+    for (repeat, lit) in [
+        (Repeat::Album, true),
+        (Repeat::Item, true),
+        (Repeat::Off, false),
+    ] {
+        app.settings.repeat = repeat;
+        app.toggle_flags(&mut state, [command]);
+        assert_eq!(state.flags.contains(command), lit, "{repeat:?}");
+    }
 }
 
 #[test]

@@ -393,6 +393,8 @@ pub enum RenderToggle {
     ToneMapping,
     /// Enable SMPTE ST 2086 HDR Correction: the mastering metadata.
     Metadata,
+    /// RVP's own: GPU Super Resolution, NVIDIA's (Direct3D 11).
+    SuperResolution,
 }
 
 impl App {
@@ -434,7 +436,7 @@ impl App {
         }
     }
 
-    /// The Pixel Shaders menu's colour items.
+    /// The Pixel Shaders menu's colour items, and GPU Super Resolution.
     pub(crate) fn render_toggle(&mut self, engine: &Engine, toggle: RenderToggle) -> UiRequest {
         let render = &mut self.settings.render;
         let (name, on) = match toggle {
@@ -450,10 +452,39 @@ impl App {
                 render.hdr_metadata = !render.hdr_metadata;
                 ("HDR mastering metadata (ST 2086)", render.hdr_metadata)
             }
+            RenderToggle::SuperResolution => return self.toggle_super_resolution(engine),
         };
         self.save_settings();
         self.apply_render(engine);
         UiRequest::Osd(format!("{name}: {}", if on { "on" } else { "off" }))
+    }
+
+    /// NVIDIA's super resolution on or off (Intel's, a choice of the Video
+    /// page, gives way to it). It goes on only while the Direct3D 11
+    /// renderer runs: the renderer is the user's choice, taken at start,
+    /// and no key changes it. The notice says when it is on but waits.
+    fn toggle_super_resolution(&mut self, engine: &Engine) -> UiRequest {
+        const NAME: &str = "RTX Video Super Resolution";
+        let on = !self.render_checked(RenderToggle::SuperResolution);
+        let running = self.native_video && self.settings.render.renderer == Renderer::Direct3d11;
+        if on && !running {
+            return UiRequest::Osd(format!(
+                "{NAME} needs the Direct3D 11 renderer (Preferences > Video, taken at start)"
+            ));
+        }
+        let mut changed = self.settings.clone();
+        if on { "nvidia" } else { "off" }.clone_into(&mut changed.render.super_resolution);
+        let applied = self.apply_settings(engine, changed);
+        if let Some(note) = applied.notes.into_iter().next() {
+            return UiRequest::Message(note);
+        }
+        UiRequest::Osd(if !on {
+            format!("{NAME}: off")
+        } else if self.processor_wanted() {
+            format!("{NAME}: on")
+        } else {
+            format!("{NAME}: on, but not while filters, SVP or software decoding are in use")
+        })
     }
 
     /// The check mark of a colour item.
@@ -463,6 +494,7 @@ impl App {
             RenderToggle::Icc => render.icc,
             RenderToggle::ToneMapping => render.tone_mapping_on,
             RenderToggle::Metadata => render.hdr_metadata,
+            RenderToggle::SuperResolution => render.super_resolution == "nvidia",
         }
     }
 }

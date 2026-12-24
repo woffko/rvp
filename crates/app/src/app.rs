@@ -1145,6 +1145,9 @@ impl App {
             }
             Action::ToggleKeyframeSeeks => Some(self.settings.keyframe_seeks),
             Action::TogglePreventScreenSaver => Some(self.settings.prevent_screen_saver),
+            // A skin's repeat button (`DownFlag`) is lit for the playlist
+            // and for the item alike.
+            Action::RepeatCycle => Some(self.settings.repeat != Repeat::Off),
             Action::SetRepeat(repeat) => Some(self.settings.repeat == repeat),
             Action::SetOnTop(mode) => Some(self.settings.on_top == mode),
             Action::SetAfterPlayback(after) => Some(self.session.after == after),

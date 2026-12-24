@@ -1976,6 +1976,10 @@
             <translation>RIFE (TensorRT, NVIDIA)</translation>
         </message>
         <message>
+            <source>RTX Video Super Resolution</source>
+            <translation>RTX Video Super Resolution</translation>
+        </message>
+        <message>
             <source>Random Color Theme</source>
             <translation>Tema de cores aleatório</translation>
         </message>
