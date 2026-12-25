@@ -22,7 +22,7 @@ use std::time::Instant;
 use libmpv2::render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType};
 use rvp_engine::{Engine, libmpv2};
 
-use crate::ffi::bridge::{rvp_gl_get_proc_address, rvp_video_request_update};
+use crate::ffi::bridge::{rvp_gl_get_proc_address, rvp_gl_names, rvp_video_request_update};
 
 /// The player engine; never dropped (see the module comment and
 /// `main::finish` for the shutdown order).
@@ -48,6 +48,8 @@ static DRAWN: AtomicU32 = AtomicU32::new(0);
 static LAST_DRAWN: AtomicU64 = AtomicU64::new(0);
 static LONGEST_GAP: AtomicU64 = AtomicU64::new(0);
 static EPOCH: OnceLock<Instant> = OnceLock::new();
+
+static GL_NAMES: OnceLock<String> = OnceLock::new();
 
 thread_local! {
     /// Lives on the render thread only.
@@ -75,6 +77,7 @@ fn create(engine: &'static Engine) -> Option<RenderContext<'static>> {
     match created {
         Ok(mut context) => {
             context.set_update_callback(rvp_video_request_update);
+            drop(GL_NAMES.set(rvp_gl_names()));
             Some(context)
         }
         Err(error) => {
@@ -85,6 +88,12 @@ fn create(engine: &'static Engine) -> Option<RenderContext<'static>> {
             None
         }
     }
+}
+
+/// The card and driver that draw the video with OpenGL, once they do (the
+/// log's Debug level).
+pub fn gl_names() -> Option<&'static str> {
+    GL_NAMES.get().map(String::as_str)
 }
 
 /// mpv draws into its own window from the start (before the engine

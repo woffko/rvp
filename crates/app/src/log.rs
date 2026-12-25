@@ -11,7 +11,9 @@
 //! - Info: what happens (files, changed settings, the smoothing's plans,
 //!   seconds of playback that dropped frames, mpv's messages).
 //! - Debug: every second of playback (the rates, dropped and late frames,
-//!   the frames drawn, the processors' load) and mpv's verbose messages.
+//!   the frames drawn, the processors' load), the actions, the pointer
+//!   (what RVP does with it and what the system says of it), the displays
+//!   and mpv's verbose messages.
 //!
 //! Lines are made where things happen, with the local time then, and a
 //! thread of the log's own writes them: no caller waits for the disk. It
@@ -28,7 +30,9 @@
 //! ([`crate::media::without_credentials`]). An address keeps its query: a
 //! stream often fails for what its query says (an expired signature, a
 //! parameter), and the log is for finding that out; whoever passes a log
-//! on should know it names what played.
+//! on should know it names what played. The diagnostic log
+//! ([`crate::diagnostic`]) is the one to pass on: it keeps the text of
+//! [`write_plain`]'s lines alone.
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -190,7 +194,7 @@ impl Sink {
         if self.lost > 0 {
             let note = format!(
                 "{} {} {} lines were dropped: the log's file did not take them in time\n",
-                local_time(),
+                stamp(),
                 Level::Warning.tag(),
                 self.lost
             );
@@ -227,13 +231,53 @@ pub fn enabled(level: Level) -> bool {
     LEVEL.load(Ordering::Relaxed) >= level as u8
 }
 
-/// Logs `text` at `level`, when the log takes that level.
+/// Logs `text` at `level`, when the log takes that level. The diagnostic
+/// log ([`crate::diagnostic`]) keeps only the place in the code: a line may
+/// name a file, an address or a device.
+#[track_caller]
 pub fn write(level: Level, text: &str) {
     if !enabled(level) {
         return;
     }
-    let text = crate::media::without_credentials(text.trim_end());
-    let line = format!("{} {} {text}\n", local_time(), level.tag());
+    if crate::diagnostic::on() {
+        let at = std::panic::Location::caller();
+        put(
+            level,
+            &format!(
+                "(text left out, {})",
+                crate::diagnostic::code_place(at.file(), at.line())
+            ),
+        );
+    } else {
+        put(level, &crate::media::without_credentials(text.trim_end()));
+    }
+}
+
+/// Logs a line made only of numbers and of RVP's own words, which the
+/// diagnostic log keeps too: never a file, a title, an address, a folder, a
+/// device's or a user's name, nor a system's error text (it may hold one).
+#[track_caller]
+pub fn write_plain(level: Level, text: &str) {
+    if !enabled(level) {
+        return;
+    }
+    if !crate::diagnostic::on() {
+        write(level, text);
+    } else if let Some(text) = crate::diagnostic::plain(text.trim_end()) {
+        put(level, &text);
+    } else {
+        write(level, text);
+    }
+}
+
+/// The line's beginning: the local time, or in the diagnostic log the
+/// seconds since RVP started.
+fn stamp() -> String {
+    crate::diagnostic::stamp().unwrap_or_else(local_time)
+}
+
+fn put(level: Level, text: &str) {
+    let line = format!("{} {} {text}\n", stamp(), level.tag());
     LINES.fetch_add(1, Ordering::Relaxed);
     {
         let mut recent = RECENT_LINES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -250,6 +294,7 @@ pub fn write(level: Level, text: &str) {
 
 /// One of RVP's own messages: to the standard error, as always, and to
 /// the log (neither with an address's credentials).
+#[track_caller]
 pub fn report(level: Level, text: &str) {
     eprintln!("rvp: {}", crate::media::without_credentials(text));
     write(level, text);
@@ -464,10 +509,22 @@ fn read_mpv(client: &Mpv, stop: &AtomicBool) {
                     continue;
                 }
                 MPV_LINES.fetch_add(1, Ordering::Relaxed);
-                write(Level::of_mpv(level), &format!("mpv [{prefix}] {text}"));
+                write_mpv(Level::of_mpv(level), prefix, text);
             }
             _ => {}
         }
+    }
+}
+
+/// A message of mpv's: in the diagnostic log the text only of its video
+/// parts, and of the others that they had an error or a warning.
+fn write_mpv(level: Level, prefix: &str, text: &str) {
+    if !crate::diagnostic::on() {
+        write(level, &format!("mpv [{prefix}] {text}"));
+    } else if crate::diagnostic::mpv_module(prefix) {
+        write_plain(level, &format!("mpv [{prefix}] {text}"));
+    } else if level <= Level::Warning {
+        write_plain(level, "mpv: a message about something else (text left out)");
     }
 }
 
@@ -521,9 +578,13 @@ pub(crate) struct LogState {
 }
 
 impl App {
-    /// The log's file: in the Log page's folder, else in the state folder.
+    /// The log's file: in the Log page's folder, else in the state folder
+    /// (the diagnostic log has its own place).
     #[must_use]
     pub fn log_file(&self) -> PathBuf {
+        if let Some(file) = crate::diagnostic::file() {
+            return file.to_path_buf();
+        }
         self.settings
             .log
             .folder
@@ -536,7 +597,11 @@ impl App {
     /// the file, and asks mpv for its messages of that level. Returns why
     /// the file cannot be opened (the log is off then).
     pub(crate) fn apply_log(&mut self, engine: &Engine) -> Option<String> {
-        let level = Level::parse(&self.settings.log.level);
+        let level = if crate::diagnostic::on() {
+            Some(Level::Debug)
+        } else {
+            Level::parse(&self.settings.log.level)
+        };
         match configure(level, &self.log_file()) {
             Ok(true) => self.log_opened(),
             Ok(false) => {}
@@ -562,23 +627,32 @@ impl App {
     /// The first lines of a log: RVP, the machine and what plays video.
     fn log_opened(&self) {
         let offset = UTC_OFFSET.load(Ordering::Relaxed);
-        write(
-            Level::Critical,
-            &format!(
-                "RVP {} on {} {}, {} processors; times are UTC{}{:02}:{:02}; level {}",
-                crate::crash::version_text(),
-                std::env::consts::OS,
-                std::env::consts::ARCH,
-                std::thread::available_parallelism().map_or(0, std::num::NonZero::get),
+        let times = if crate::diagnostic::on() {
+            "diagnostic log: it names no files, addresses, users or computers; \
+             times are seconds since RVP started"
+                .to_owned()
+        } else {
+            format!(
+                "times are UTC{}{:02}:{:02}; level {}",
                 if offset < 0 { '-' } else { '+' },
                 offset.unsigned_abs() / 3600,
                 offset.unsigned_abs() / 60 % 60,
                 self.settings.log.level
+            )
+        };
+        write_plain(
+            Level::Critical,
+            &format!(
+                "RVP {} on {} {}, {} processors; {times}",
+                crate::crash::version_text(),
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                std::thread::available_parallelism().map_or(0, std::num::NonZero::get),
             ),
         );
         let settings = &self.settings;
         let smoothing = &settings.smoothing;
-        write(
+        write_plain(
             Level::Info,
             &format!(
                 "video: renderer {:?} ({}), hwdec {}, video-sync {}, {}; smoothing {}: {} {} at {}, motion compensation up to {}p, steps down after {}; here: {}",
@@ -620,8 +694,20 @@ impl App {
         };
         let mut changed = Vec::new();
         changed_paths(&old, &new, "", &mut changed);
+        let known = if crate::diagnostic::on() {
+            serde_json::to_value(crate::Settings::default()).unwrap_or_default()
+        } else {
+            serde_json::Value::Null
+        };
         for (path, before, after) in changed {
-            write(Level::Info, &format!("setting {path}: {before} -> {after}"));
+            if crate::diagnostic::on() {
+                write_plain(
+                    Level::Info,
+                    &crate::diagnostic::setting(&known, &path, &before, &after),
+                );
+            } else {
+                write(Level::Info, &format!("setting {path}: {before} -> {after}"));
+            }
         }
     }
 
@@ -637,7 +723,11 @@ impl App {
                 EngineEvent::FileLoaded { path } => {
                     self.log.counts = None;
                     self.log.video_told = false;
-                    write(Level::Info, &format!("file: {path}"));
+                    if crate::diagnostic::on() {
+                        write_plain(Level::Info, "file: one was loaded");
+                    } else {
+                        write(Level::Info, &format!("file: {path}"));
+                    }
                 }
                 EngineEvent::EndFile {
                     reason: EndReason::Error,
@@ -646,11 +736,13 @@ impl App {
                     Level::Critical,
                     &format!("cannot play {}", path.as_deref().unwrap_or("the file")),
                 ),
-                EngineEvent::EndFile { reason, path } => write(
+                EngineEvent::EndFile { reason, path } => write_plain(
                     Level::Info,
                     &format!(
                         "end of {} ({reason:?}): {} frames dropped, {} by the decoder",
-                        path.as_deref().unwrap_or("the file"),
+                        path.as_deref()
+                            .filter(|_| !crate::diagnostic::on())
+                            .unwrap_or("the file"),
                         self.model.int(PropertyId::FrameDropCount).unwrap_or(0),
                         self.model
                             .int(PropertyId::DecoderFrameDropCount)
@@ -680,7 +772,7 @@ impl App {
             )
         {
             self.log.video_told = true;
-            write(
+            write_plain(
                 Level::Info,
                 &format!(
                     "video: {width}x{height}, {fps:.3} fps, decoded by {}",
@@ -753,7 +845,7 @@ impl App {
                 "; window thread: tick {work} ms, longest pause {pause} ms"
             );
         }
-        write(level, &line);
+        write_plain(level, &line);
     }
 }
 

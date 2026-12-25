@@ -784,7 +784,7 @@ impl App {
             && matches!(self.tensorrt.card, Card::Asking(_))
             && let Card::Asking(receiver) = std::mem::take(&mut self.tensorrt.card)
         {
-            crate::log::write(
+            crate::log::write_plain(
                 crate::log::Level::Info,
                 "tensorrt: the NVIDIA card sleeps: RIFE (TensorRT) is measured once it is awake",
             );
@@ -871,7 +871,7 @@ impl App {
         self.tensorrt.progress = None;
         match Installer::start(job) {
             Ok(installer) => {
-                crate::log::write(
+                crate::log::write_plain(
                     crate::log::Level::Info,
                     &format!(
                         "tensorrt: downloading NVIDIA's TensorRT {VERSION} and CUDA's runtime"
@@ -915,7 +915,7 @@ impl App {
         }
         self.tensorrt.installed = None;
         self.tensorrt.card = Card::Unasked;
-        crate::log::write(crate::log::Level::Info, "tensorrt: removed");
+        crate::log::write_plain(crate::log::Level::Info, "tensorrt: removed");
         self.apply_smoothing(engine);
         Ok(())
     }
@@ -957,7 +957,7 @@ impl App {
                     self.tensorrt.progress = Some((stage, done, total));
                 }
                 Event::Finished(Ok(done)) => {
-                    crate::log::write(
+                    crate::log::write_plain(
                         crate::log::Level::Info,
                         &format!(
                             "tensorrt: TensorRT {} installed for {} ({} files)",
@@ -990,7 +990,10 @@ impl App {
                     )));
                 }
                 Event::Cancelled => {
-                    crate::log::write(crate::log::Level::Info, "tensorrt: download cancelled");
+                    crate::log::write_plain(
+                        crate::log::Level::Info,
+                        "tensorrt: download cancelled",
+                    );
                     self.tensorrt.installer = None;
                     self.tensorrt.progress = None;
                 }

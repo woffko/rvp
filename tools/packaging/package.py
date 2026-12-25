@@ -528,13 +528,29 @@ def remote_folder(look: Path, bundle: Path) -> None:
         shutil.copy2(look / REMOTE / name, target / name)
 
 
-def windows_zip(bundle: Path, target: Path, epoch: int) -> None:
-    """The portable ZIP: the folder as `RVP/` with rvp.portable."""
+# rvp.debug beside the program: the diagnostic log (crates/app/src/diagnostic.rs).
+DIAGNOSTIC_NOTE = b"""This file turns RVP's diagnostic log on: rvp-debug.log, beside the program.\r
+\r
+The log is made to be sent to RVP's developers. It names no files, folders,\r
+addresses, users or computers; it has the version of Windows, the graphics\r
+cards and their drivers, the displays' sizes, the pointer's state and what\r
+RVP does. F12 marks a place in it.\r
+\r
+Without this file RVP writes no such log.\r
+"""
+
+
+def windows_zip(bundle: Path, target: Path, epoch: int, diagnostic: bool = False) -> None:
+    """The portable ZIP: the folder as `RVP/` with rvp.portable, or, for a
+    bug only its reporter sees, `RVP-diagnostic/` with rvp.debug too."""
     stamp = time_tuple(epoch)
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         files = sorted(p for p in bundle.rglob("*") if p.is_file())
-        entries = [(f"RVP/{p.relative_to(bundle).as_posix()}", p.read_bytes()) for p in files]
-        entries.append(("RVP/rvp.portable", b""))
+        folder = "RVP-diagnostic" if diagnostic else "RVP"
+        entries = [(f"{folder}/{p.relative_to(bundle).as_posix()}", p.read_bytes()) for p in files]
+        entries.append((f"{folder}/rvp.portable", b""))
+        if diagnostic:
+            entries.append((f"{folder}/rvp.debug", DIAGNOSTIC_NOTE))
         for name, data in sorted(entries):
             info = zipfile.ZipInfo(name, date_time=stamp)
             info.compress_type = zipfile.ZIP_DEFLATED
@@ -702,6 +718,8 @@ def windows(args) -> None:
     windows_bundle(args, bundle)
     touch_all(bundle, epoch)
     windows_zip(bundle, out / f"{name}-portable.zip", epoch)
+    if args.diagnostic:
+        windows_zip(bundle, out / f"{name}-diagnostic.zip", epoch, diagnostic=True)
     if args.makensis:
         includes = out / "nsis"
         windows_includes(bundle, includes)
@@ -1047,6 +1065,8 @@ def main() -> int:
     win.add_argument("--look", required=True)
     win.add_argument("--licences", help="libmpv's components' licence files (tools/libmpv/licences.sh)")
     win.add_argument("--out", required=True)
+    win.add_argument("--diagnostic", action="store_true",
+                     help="also a portable ZIP that writes the diagnostic log (rvp.debug)")
     win.add_argument("--makensis")
     win.add_argument("--nsisdir")
     win.add_argument("--objdump", default=shutil.which("llvm-objdump") or "llvm-objdump-18")

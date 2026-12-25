@@ -141,6 +141,9 @@ public:
     // Backward" share the "Menu" context's one translation; a label without
     // one stays.
     Q_INVOKABLE QString tr_menu(const QString &label) const;
+    // Where the mouse pointer is in `window`, by the system
+    // (cpp/pointer.cpp): the diagnostic log's mark shows the place.
+    Q_INVOKABLE QPointF pointer_in(QWindow *window) const;
     // Whether the current user's registry has a value (Windows; false
     // elsewhere): the self-test's look at the Run key (M14).
     Q_INVOKABLE bool registry_has_value(const QString &key, const QString &name) const;
@@ -230,6 +233,9 @@ void rvp_video_request_update();
 rust::String rvp_gpu_power_read(bool nvidia);
 void rvp_gpu_power_close();
 rust::String rvp_hardware();
+rust::String rvp_pointer_state();
+rust::String rvp_display_facts();
+rust::String rvp_gl_names();
 bool rvp_atlas_contains(rust::Str name);
 void rvp_atlas_remove_prefix(rust::Str prefix);
 void rvp_atlas_insert(rust::Str name, rust::Slice<const std::uint8_t> rgba, std::int32_t width,

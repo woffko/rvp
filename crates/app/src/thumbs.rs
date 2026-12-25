@@ -329,7 +329,7 @@ impl App {
         if let Some(core) = &self.thumbs.core {
             core.cancel(Group::Seek);
         }
-        crate::log::write(
+        crate::log::write_plain(
             crate::log::Level::Debug,
             &format!(
                 "seek: {} ms to the player's picture ({})",
@@ -560,7 +560,7 @@ impl App {
     ) -> Option<ThumbEvent> {
         let ask = self.thumbs.seek.filter(|ask| ask.ticket == ticket)?;
         let Some(place) = self.seek_picture_place(&picture) else {
-            crate::log::write(
+            crate::log::write_plain(
                 crate::log::Level::Debug,
                 &format!(
                     "seek: the target's picture ({}x{}) does not fit the video's place {:?}",
@@ -571,7 +571,7 @@ impl App {
             );
             return None;
         };
-        crate::log::write(
+        crate::log::write_plain(
             crate::log::Level::Debug,
             &format!(
                 "seek: the target's picture after {} ms",

@@ -918,7 +918,7 @@ impl Pointer {
                     self.drag = Drag::Idle;
                     if moves {
                         if click {
-                            crate::log::write(
+                            crate::log::write_plain(
                                 crate::log::Level::Debug,
                                 "pointer: a press on the video travelled: it moves the window, \
                                  no click",

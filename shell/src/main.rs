@@ -66,6 +66,7 @@ fn main() {
         rvp_app::update::wait_for_the_old();
     }
     screensaver::separate_state();
+    start_diagnostic_log();
     process::restrict_library_search();
     metrics::start();
     let cli = Cli::from_env();
@@ -132,6 +133,17 @@ fn main() {
     process::leave(code);
 }
 
+/// The diagnostic log (`rvp.debug` beside the program), before anything is
+/// logged.
+fn start_diagnostic_log() {
+    let program = std::env::current_exe().ok();
+    let state = rvp_app::Dirs::from_env().ok().map(|dirs| dirs.state);
+    rvp_app::diagnostic::start(
+        program.as_deref().and_then(std::path::Path::parent),
+        state.as_deref(),
+    );
+}
+
 /// Crash logs in RVP's state folder (M8): panics, then fatal signals or
 /// unhandled exceptions. `--crash-test=panic` or `=native` crashes on
 /// purpose once they are in place, `=exit` as the process ends (after the
@@ -159,8 +171,13 @@ fn install_crash_logs(cli: &Cli) {
 
 /// Hands the command line to a running instance and exits, or becomes the
 /// instance others hand theirs to. With the General page's "Multiple
-/// instances" each start runs on its own (M14).
+/// instances" each start runs on its own (M14), and so does a copy that
+/// writes the diagnostic log: the RVP it would hand its files to writes
+/// none.
 fn single_instance(cli: &Cli, settings: &rvp_app::Settings) {
+    if rvp_app::diagnostic::on() {
+        return;
+    }
     let channel = match instance::channel(cli) {
         Ok(Some(channel)) => channel,
         Ok(None) => return,

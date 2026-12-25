@@ -443,7 +443,7 @@ impl App {
         }
         self.gpu.logged_at = Some(now);
         for sample in samples {
-            crate::log::write(
+            crate::log::write_plain(
                 crate::log::Level::Debug,
                 &format!("gpu: {}", sample.log_text()),
             );

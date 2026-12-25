@@ -42,6 +42,7 @@ mod m14;
 mod m15;
 mod m16;
 mod m9;
+mod pointer_log;
 
 /// `ui_request` kinds.
 pub mod request {
@@ -657,6 +658,11 @@ pub struct PlayerRust {
     pub(crate) seek_picture_height: i32,
     pub(crate) seek_picture_place: QRectF,
     pub(crate) beat_running: bool,
+    pub(crate) pointer_log: bool,
+    pub(crate) diagnostic: bool,
+    /// The pointer's lines in the log, and the marks made in it.
+    pointer_watch: rvp_app::diagnostic::PointerWatch,
+    marks: i32,
     pub(crate) hide_pointer: bool,
     pub(crate) center_window: bool,
     pub(crate) native_video: bool,
@@ -1352,6 +1358,7 @@ impl qobject::Player {
         });
         self.as_mut().rebuild_extras();
         self.as_mut().sync_look();
+        self.as_mut().start_diagnostic(&mut messages);
         if let Some(message) = messages.first() {
             self.as_mut().show_message(message);
         }
@@ -2539,6 +2546,10 @@ impl qobject::Player {
         if matches!(action, Action::Previous | Action::Next) {
             core.request_fit();
         }
+        rvp_app::log::write_plain(
+            rvp_app::log::Level::Debug,
+            &format!("action: {}", action.name()),
+        );
         let Some(request) = core.app.dispatch(core.engine, action) else {
             return;
         };
@@ -2944,7 +2955,7 @@ impl qobject::Player {
                     .filter(|track| track.kind == kind)
                     .count()
             };
-            rvp_app::log::write(
+            rvp_app::log::write_plain(
                 rvp_app::log::Level::Debug,
                 &format!(
                     "menu {kind}: {} items; {} audio and {} subtitle tracks read{}",
@@ -3614,10 +3625,12 @@ impl qobject::Player {
             return;
         };
         let playing = core.app.model.playing();
-        let beat = playing && rvp_app::log::enabled(rvp_app::log::Level::Debug);
+        let debug = rvp_app::log::enabled(rvp_app::log::Level::Debug);
+        let beat = playing && debug;
         if beat != beating {
             self.as_mut().set_beat_running(beat);
         }
+        self.as_mut().follow_pointer(debug);
         let Some(core) = self.core_mut() else {
             return;
         };

@@ -1197,7 +1197,7 @@ impl FilterWatch {
 
 /// The log's line for a window of dropped frames the watch judged.
 fn log_judged(judged: Judged, before: &str) {
-    crate::log::write(
+    crate::log::write_plain(
         if judged.too_many {
             crate::log::Level::Warning
         } else {
@@ -1695,7 +1695,7 @@ impl App {
         }
         let filter_before = matches!(self.smoothing.applied, Some(Plan::Filter { .. }));
         let filter_now = matches!(plan, Plan::Filter { .. });
-        crate::log::write(
+        crate::log::write_plain(
             crate::log::Level::Info,
             &format!(
                 "smoothing: {} -> {}",
@@ -1725,7 +1725,7 @@ impl App {
         match self.smoothing.lag.tick(tick) {
             Lag::Wait => {}
             Lag::PickUp => {
-                crate::log::write(
+                crate::log::write_plain(
                     crate::log::Level::Info,
                     &format!(
                         "smoothing: {before} kept up, but the output dropped a frame in each \
@@ -1734,7 +1734,7 @@ impl App {
                 );
                 self.resync_audio(engine);
             }
-            Lag::GiveUp => crate::log::write(
+            Lag::GiveUp => crate::log::write_plain(
                 crate::log::Level::Info,
                 &format!(
                     "smoothing: {before}: the dropped frames came back after the seek; \
@@ -1908,7 +1908,7 @@ impl App {
             Engine::MvTools => self.smoothing.runtime.mvtools = false,
             Engine::Blend => return None,
         }
-        crate::log::write(
+        crate::log::write_plain(
             crate::log::Level::Warning,
             &format!(
                 "smoothing: {} did not raise the rate ({:.3} fps in, {:.3} out): left out for the session",
@@ -1942,7 +1942,7 @@ impl App {
         if smoothing.dropped == 0 || then < BUSY_STEP || now > BUSY_GONE {
             return;
         }
-        crate::log::write(
+        crate::log::write_plain(
             crate::log::Level::Info,
             &format!(
                 "smoothing: other programs' load is gone ({:.0} % of the processors, {:.0} % at the step): the steps down come back at the seek",

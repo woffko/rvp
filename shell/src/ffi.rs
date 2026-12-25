@@ -138,6 +138,16 @@ pub mod bridge {
         /// its vendor and device IDs and its driver's version (the
         /// smoothing calibration's key); empty elsewhere.
         fn rvp_hardware() -> String;
+        /// What the system says of the mouse pointer, for the log's Debug
+        /// level (`cpp/pointer.cpp`): `x,y<TAB>state`, the place in the
+        /// main window's pixels; empty outside Windows.
+        fn rvp_pointer_state() -> String;
+        /// The system, the displays, the graphics cards and the pointer's
+        /// settings, a line each, naming nothing of the user's.
+        fn rvp_display_facts() -> String;
+        /// The current OpenGL context's vendor, renderer and version (the
+        /// render thread's).
+        fn rvp_gl_names() -> String;
 
         /// True when an atlas image of this name is cached on the C++ side.
         fn rvp_atlas_contains(name: &str) -> bool;

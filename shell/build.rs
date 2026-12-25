@@ -183,6 +183,7 @@ fn main() {
         .cpp_file("cpp/instance.cpp")
         .cpp_file("cpp/video_window.cpp")
         .cpp_file("cpp/gpu_power.cpp")
+        .cpp_file("cpp/pointer.cpp")
         .cpp_file("cpp/taskbar.cpp")
         .cpp_file("cpp/registry.cpp")
         .cpp_file("cpp/tts.cpp")

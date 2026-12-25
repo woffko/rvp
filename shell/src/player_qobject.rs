@@ -85,6 +85,12 @@ pub mod qobject {
         /// The window thread's beat timer runs (the log's seconds at
         /// Debug while a file plays; `video::beat`).
         #[qproperty(bool, beat_running)]
+        /// The log takes Debug: the window reports what it does with the
+        /// mouse pointer (`rvp_app::diagnostic`).
+        #[qproperty(bool, pointer_log)]
+        /// This copy writes the diagnostic log (`rvp.debug` beside the
+        /// program): F12 marks a place in it.
+        #[qproperty(bool, diagnostic)]
         #[qproperty(bool, hide_pointer)]
         #[qproperty(bool, center_window)]
         /// mpv draws into the Direct3D 11 renderer's native window (D4,
@@ -357,6 +363,22 @@ pub mod qobject {
         /// open).
         #[qinvokable]
         fn log_debug(self: &Self, text: &QString);
+
+        /// Writes `text`, made of RVP's own words and numbers, to the log
+        /// at Debug; the diagnostic log keeps it.
+        #[qinvokable]
+        fn log_state(self: &Self, text: &QString);
+
+        /// The pointer's line for the log: `window` is what RVP's window
+        /// does with it. Ten times a second while the log takes Debug;
+        /// written when something changed.
+        #[qinvokable]
+        fn pointer_beat(self: Pin<&mut Self>, window: &QString);
+
+        /// Marks a place in the diagnostic log with everything known of
+        /// the pointer and the displays; returns the mark's number.
+        #[qinvokable]
+        fn pointer_mark(self: Pin<&mut Self>, window: &QString) -> i32;
 
         /// Motion smoothing's calibration as JSON (the calibration window
         /// and the Motion Smoothing page): `state`, `date`, `rows`,

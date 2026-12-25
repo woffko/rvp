@@ -94,6 +94,74 @@ Window {
         pointerIdle = false
         idleTimer.restart()
     }
+    onPointerHiddenChanged: noteState("pointer: RVP " + (pointerHidden ? "hides it" : "shows it"))
+    // The log's Debug level (rvp_app::diagnostic): what this window does
+    // with the pointer, beside what the system says of it. Only numbers and
+    // words from here: the diagnostic log is made to be sent.
+    function noteState(text) {
+        if (player.pointer_log)
+            player.log_state(text)
+    }
+    function pointerState() {
+        const yes = (value) => value ? "yes" : "no"
+        const states = ({ [Window.Windowed]: "normal", [Window.Maximized]: "maximized", [Window.Minimized]: "minimized",
+                          [Window.FullScreen]: "fullscreen", [Window.Hidden]: "hidden" })
+        const rect = player.video_rect
+        const others = [[menuOpen, "menu"], [settingsLoader.item !== null && settingsLoader.item.visible, "settings"],
+                        [panelLoader.item !== null && panelLoader.item.visible, "control panel"],
+                        [tipLoader.item !== null && tipLoader.item.tip.visible, "tooltip"]]
+            .filter(other => other[0]).map(other => other[1])
+        return (pointerHidden ? "hides it" : "shows it") + " (at rest " + yes(pointerIdle) + ", may hide over the video "
+            + yes(player.hide_pointer) + ", shape " + pointer.cursorShape + "), pointer "
+            + (!pointer.containsMouse ? "outside" : pointer.overVideo ? "over the video" : "over the skin")
+            + "; window " + (states[shownState] || "in another state") + (covering ? " over the screen" : "") + " "
+            + width + "x" + height + (active ? "" : ", not active") + "; video "
+            + (player.has_video ? Math.round(rect.width) + "x" + Math.round(rect.height) : "none")
+            + (Tools.native_video ? " in a window of its own" : "") + (player.overlay ? ", bars over it" : "")
+            + "; open: " + (others.join(", ") || "nothing")
+    }
+    Timer {
+        interval: 100
+        repeat: true
+        running: player.pointer_log && !root.closing
+        onTriggered: player.pointer_beat(root.pointerState())
+    }
+    // F12 in the diagnostic log's version ("the pointer is missing now"): a
+    // mark with everything known, and a ring for four seconds where the
+    // system has the pointer. A ring without a pointer in it says that the
+    // pointer got lost on the way to the display.
+    function markPointer() {
+        const place = Tools.pointer_in(root)
+        markRing.x = Math.round(place.x - markRing.width / 2)
+        markRing.y = Math.round(place.y - markRing.height / 2)
+        markRing.visible = true
+        markTimer.restart()
+        return player.pointer_mark(pointerState())
+    }
+    Rectangle {
+        id: markRing
+        visible: false
+        z: 150
+        width: 96
+        height: 96
+        radius: width / 2
+        color: "transparent"
+        border.color: "#000000"
+        border.width: 10
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: width / 2
+            color: "transparent"
+            border.color: "#ffd000"
+            border.width: 6
+        }
+        Timer {
+            id: markTimer
+            interval: 4000
+            onTriggered: markRing.visible = false
+        }
+    }
     // Fullscreen on Windows is the window itself over its whole screen and
     // one row (or column) of pixels more (Tools.cover_screen), not Qt's own
     // fullscreen: a window drawn with OpenGL that is exactly the screen's
@@ -1117,7 +1185,7 @@ Window {
         visible: player.has_video && root.shownState !== Window.Minimized && root.shownState !== Window.Hidden,
         holes: [videoHole(seekPicture), videoHole(seekTip), videoHole(powerBox), videoHole(infoBox),
                 videoHole(miscInfoBox), videoHole(messageBox), videoHole(sceneLoader.item),
-                videoHole(slideshowLoader.item)]
+                videoHole(slideshowLoader.item), videoHole(markRing)]
             .filter(hole => hole !== null)
             .concat(player.overlay && staticSkin.visible
                     ? JSON.parse(player.chrome_bars || "[]").filter(bar => root.inShownBar(bar[0], bar[1], bar[2], bar[3]))
@@ -1220,6 +1288,11 @@ Window {
                 Qt.quit()
                 return
             }
+            if (player.diagnostic && event.key === Qt.Key_F12) {
+                root.markPointer()
+                event.accepted = true
+                return
+            }
             // An on-screen controller's open menu takes the keys (M9).
             if (player.controller_key(event.key, event.modifiers, event.text)) {
                 event.accepted = true
@@ -1247,6 +1320,8 @@ Window {
             // Before the press opens a menu: its window would come up with
             // the pointer still hidden.
             root.wakePointer()
+            root.noteState("pointer: button " + mouse.button + " pressed at " + Math.round(mouse.x) + ","
+                           + Math.round(mouse.y))
             root.pointerPress(mouse.x, mouse.y, mouse.button, mouse.modifiers)
         }
         onReleased: (mouse) => root.pointerRelease(mouse.x, mouse.y, mouse.button)
@@ -2933,6 +3008,13 @@ Window {
             // Also where the window kept its size (Xvfb).
             t.check("fullscreen_layout_follows", laid, "video " + player.video_rect + " in "
                         + root.viewWidth + "x" + root.viewHeight + ", over it " + player.overlay)
+            if (player.diagnostic) {
+                // The diagnostic log's mark (rvp.debug beside the program).
+                player.osd = ""
+                const mark = root.markPointer()
+                t.check("diagnostic_mark", mark === 1 && markRing.visible && player.osd !== "",
+                        "mark " + mark + ", ring at " + markRing.x + "," + markRing.y + ", says " + player.osd)
+            }
             Tools.grab(t.outDir, "fullscreen")
             if (Qt.platform.os === "windows") {
                 // The window itself over the screen and a row or column of

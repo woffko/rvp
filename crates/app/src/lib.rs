@@ -25,6 +25,7 @@ pub mod controller;
 pub mod coverage;
 pub mod crash;
 pub mod decoders;
+pub mod diagnostic;
 pub mod disc;
 pub mod dpl;
 pub mod equalizer;

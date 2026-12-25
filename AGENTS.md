@@ -591,7 +591,23 @@ smoothing for users without SVP, after a study of the engines.
   counters, the frames the OpenGL renderer drew (`video::take_drawn`), the
   processors' load (`shell/src/cpu.rs`, `rvp_platform::load`) and the
   window thread's tick and longest pause (a 20 ms QML timer while a file
-  plays, `video::beat`).
+  plays, `video::beat`), and lines for the actions, the displays and the
+  mouse pointer: what the window does with it (`Main.qml`'s
+  `pointerState`) beside what Windows says of it (`shell/cpp/pointer.cpp`),
+  when something changed (`diagnostic::PointerWatch`).
+- The diagnostic log (`crates/app/src/diagnostic.rs`, issue #1): a file
+  `rvp.debug` beside the program makes that copy write `rvp-debug.log`
+  there at Debug, for a reporter to send; F12 marks a place in it and
+  draws a ring where the system has the pointer. It runs beside the
+  installed RVP (no channel). It names nothing of the
+  user's by construction: only `log::write_plain`'s lines keep their text
+  (numbers and RVP's own words, never a file, a title, an address, a
+  device's or a user's name, nor a system's error text), of `log::write`
+  and `log::report` it keeps the place in the code, of mpv the video
+  parts. A new line worth having there uses `write_plain`; check
+  `tests/diagnostic.rs`. `package.py windows --diagnostic` makes its ZIP,
+  published by itself under a tag the updater ignores (no `v`), never as
+  a file of a `v<version>` release.
 
 ## Packages and the desktop (M8)
 

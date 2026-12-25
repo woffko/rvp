@@ -937,7 +937,7 @@ impl App {
         self.calibration.asked = false;
         match Runner::start(job) {
             Ok(runner) => {
-                crate::log::write(
+                crate::log::write_plain(
                     crate::log::Level::Info,
                     "calibration: measuring the smoothing engines while nothing plays",
                 );
@@ -972,7 +972,7 @@ impl App {
                 false
             }
             Event::Measured { point, done, left } => {
-                crate::log::write(
+                crate::log::write_plain(
                     crate::log::Level::Info,
                     &format!(
                         "calibration: {} {} at {}x{}: {:.0} frames a second",
@@ -1000,7 +1000,7 @@ impl App {
                         &format!("calibration: {FILE_NAME} cannot be written: {error}"),
                     );
                 }
-                crate::log::write(
+                crate::log::write_plain(
                     crate::log::Level::Info,
                     &format!("calibration: done: {}", calibration.summary()),
                 );
@@ -1010,7 +1010,7 @@ impl App {
                 true
             }
             Event::Cancelled => {
-                crate::log::write(crate::log::Level::Info, "calibration: stopped");
+                crate::log::write_plain(crate::log::Level::Info, "calibration: stopped");
                 self.calibration.runner = None;
                 self.calibration.current = None;
                 false
