@@ -928,7 +928,11 @@ Window {
             if (Date.now() - root.stateRequested < 2000 && root.shownState !== root.desiredVisibility) {
                 root.applyVisibility()
                 restart()
+                return
             }
+            // The layout for the state the window has now, where its size
+            // stayed the same.
+            player.resized(root.viewWidth, root.viewHeight)
         }
     }
 
@@ -2922,10 +2926,13 @@ Window {
         case 20: {
             // The bars over the video once the window has the screen (the
             // window system reports the size after the state).
-            const full = player.overlay && player.video_rect.height >= root.viewHeight - 1
-                && root.height > 400
+            const laid = player.overlay && player.video_rect.height >= root.viewHeight - 1
+            const full = laid && root.height > 400
             if (!full && Date.now() - t.stepStarted < 3000)
                 break
+            // Also where the window kept its size (Xvfb).
+            t.check("fullscreen_layout_follows", laid, "video " + player.video_rect + " in "
+                        + root.viewWidth + "x" + root.viewHeight + ", over it " + player.overlay)
             Tools.grab(t.outDir, "fullscreen")
             if (Qt.platform.os === "windows") {
                 // The window itself over the screen and a row or column of
@@ -3008,10 +3015,12 @@ Window {
         }
         case 21:
             t.waitFor("double_click_leaves_fullscreen", () => !root.isFullscreen && !s.fullscreen
+                          && (!player.has_skin || player.video_rect.height < root.viewHeight - 1)
                           && (Qt.platform.os !== "windows"
                               || t.before === [root.x, root.y, root.width, root.height].join(",")), 3000,
                       () => "visibility " + root.shownState + ", window "
-                          + [root.x, root.y, root.width, root.height].join(",") + " before " + t.before)
+                          + [root.x, root.y, root.width, root.height].join(",") + " before " + t.before
+                          + ", video " + player.video_rect)
             break
         case 22:
             root.requestVisibility(Window.Windowed)

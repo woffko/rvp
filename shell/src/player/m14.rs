@@ -536,6 +536,23 @@ impl qobject::Player {
             || self.controller_without_skin()
     }
 
+    /// Whether the skin is still laid out for the other state than
+    /// `overlay`. Going to fullscreen and back changes that at once and
+    /// leaves the layout to the window's new size, which does not come when
+    /// the size stays the same: the bars were left over the video without
+    /// their background (issue #1's second picture), or the video in the
+    /// window's place on the fullscreen's black.
+    pub(super) fn layout_lags(&self) -> bool {
+        let mode = if *self.overlay() {
+            Mode::Fullscreen
+        } else {
+            Mode::Window
+        };
+        self.core()
+            .and_then(|core| core.chrome.as_ref())
+            .is_some_and(|chrome| chrome.mode() != mode)
+    }
+
     /// Whether a video shows: "Auto hide main skin" follows it.
     pub(super) fn show_video(mut self: Pin<&mut Self>, has_video: bool) {
         if *self.has_video() == has_video {

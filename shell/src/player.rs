@@ -1990,7 +1990,7 @@ impl qobject::Player {
     }
 
     pub(crate) fn resized(mut self: Pin<&mut Self>, width: i32, height: i32) {
-        let Some(core) = self.as_mut().core_mut() else {
+        let Some(core) = self.core() else {
             return;
         };
         if (core.width, core.height) == (width, height)
@@ -1998,9 +1998,13 @@ impl qobject::Player {
                 .chrome
                 .as_ref()
                 .is_some_and(|c| c.size() == chrome_size(width, height))
+            && !self.layout_lags()
         {
             return;
         }
+        let Some(core) = self.as_mut().core_mut() else {
+            return;
+        };
         core.width = width;
         core.height = height;
         self.relayout();
@@ -2555,7 +2559,8 @@ impl qobject::Player {
                 self.as_mut().set_chrome_shown(false);
                 self.as_mut().set_fullscreen(enter);
                 // The bars lie over the video from now; the layout follows
-                // with the window's new size.
+                // with the window's new size (`resized`; with the size it
+                // had once the window's state settled).
                 self.as_mut().sync_overlay();
                 self.as_mut()
                     .ui_request(request::FULLSCREEN, i32::from(enter));
@@ -3588,6 +3593,9 @@ impl qobject::Player {
             self.as_mut().handle_request(request);
         }
         self.as_mut().tick_m11();
+        if self.layout_lags() {
+            self.as_mut().relayout();
+        }
         self.as_mut().tick_bars();
         self.as_mut().tick_misc_info();
         self.as_mut().tick_taskbar();
