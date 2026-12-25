@@ -114,9 +114,11 @@ jobs:
   package-linux:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
-    env:
-      RVP_KIT_DIR: ${{ github.workspace }}/../rvp-kit
     steps:
+      - name: The kit's folder
+        # Beside the checkout, and without "..": actions/cache keeps nothing
+        # of such a path and only warns, so every run built libmpv anew.
+        run: echo "RVP_KIT_DIR=$(dirname "$GITHUB_WORKSPACE")/rvp-kit" >> "$GITHUB_ENV"
       - name: Disk space
         # The kit's SDK, libmpv, RVP's build and the packages need room.
         run: |
@@ -169,7 +171,6 @@ jobs:
       - name: Packages
         run: |
           tools/linux-kit/kit.sh m8package
-          # upload-artifact takes no path with "..".
           mkdir -p packages
           cp "$RVP_KIT_DIR"/logs/m8-packages/*.AppImage "$RVP_KIT_DIR"/logs/m8-packages/*.deb packages/
       - name: The packages on Ubuntu 26.10

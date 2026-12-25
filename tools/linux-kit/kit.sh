@@ -403,7 +403,7 @@ vs_header() {
     if [ -d "${RVP_KIT_SOURCES:-/nonexistent}/vapoursynth.git" ]; then
         git --git-dir="$RVP_KIT_SOURCES/vapoursynth.git" show "$VS_COMMIT:include/$1" > "$target.part"
     else
-        curl -fsSL "https://raw.githubusercontent.com/vapoursynth/vapoursynth/$VS_COMMIT/include/$1" -o "$target.part"
+        curl -fsSL --retry 5 "https://raw.githubusercontent.com/vapoursynth/vapoursynth/$VS_COMMIT/include/$1" -o "$target.part"
     fi
     if ! echo "$sha256  $target.part" | sha256sum -c --quiet - > /dev/null 2>&1; then
         echo "vs_header: $1 at $VS_COMMIT: unexpected SHA-256" >&2
@@ -1430,7 +1430,7 @@ step_m8package() {
         rm -rf "$out"
         mkdir -p "$out"
         cargo xtask look "$out/look" > /dev/null
-        [ -s "$runtime" ] || curl -fsSL "$url" -o "$runtime"
+        [ -s "$runtime" ] || curl -fsSL --retry 5 "$url" -o "$runtime"
         python3 tools/packaging/package.py linux --exe "$CARGO_TARGET_DIR/release/rvp" \
             --qt "$(qt_dir)" --mpv "$(mpv_lib_dir)" --look "$out/look" --out "$out" \
             --runtime "$runtime" ${KIT_WHISPER:+--whisper "$KIT_WHISPER"} \
