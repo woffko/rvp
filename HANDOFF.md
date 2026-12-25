@@ -62,8 +62,22 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
-- The fifth alpha, v0.1.0-alpha.5 (7b41280, 2026-12-24), is the newest
-  pre-release on the repository's Releases page and the first that
+- The sixth alpha, v0.1.0-alpha.6 (78c5dd4, 2026-12-25), is the newest
+  pre-release on the repository's Releases page, made as the fifth was:
+  an AppImage that starts on Fedora (issue #3, checked on a Fedora 44
+  Workstation VM), the pointer over a menu opened while it was hidden,
+  RVP's own fullscreen window on Windows, and shuffle and repeat, partly
+  from the fork RVP Lite (its author is named in those commits). Before it
+  went out: `cargo xtask ci`, GitHub's CI, the Windows VM's `m3`, `m18` and
+  `m8` and the updater's check on the release's own files, and the .deb's
+  update from alpha.5 on the Ubuntu VM. Once it was out, an alpha.5
+  AppImage found it on GitHub (GitHub's answer can lag a minute).
+- Issue #1 is open: over RVP the pointer does not reach one reporter's
+  display (Intel UHD 770) while screenshots show it. The cause is unknown;
+  a driver that loses the pointer while RVP's window goes straight to the
+  screen is a guess. The diagnostic version of AGENTS.md's "Shell notes"
+  is for that reporter; the next step is their `rvp-debug.log`.
+- The fifth alpha, v0.1.0-alpha.5 (7b41280, 2026-12-24), was the first that
   updates itself (D23): the Windows installer and portable ZIP built in
   WSL with the libmpv of the release `libmpv-20261029` (which CI's
   Windows jobs build and test with too), the Linux AppImage and .deb from
