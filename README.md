@@ -175,7 +175,7 @@ The full plan and the report of each step are in [docs](docs).
 
 ## Getting RVP
 
-RVP is in alpha. The newest pre-release, 0.1.0-alpha.5, is on the
+RVP is in alpha. The newest pre-release, 0.1.0-alpha.6, is on the
 [Releases](https://github.com/woffko/rvp/releases) page, with what
 changed in it:
 
@@ -184,7 +184,7 @@ changed in it:
 | Windows 10 and 11, 64-bit | `...-windows-x64-setup.exe` | An installer for the current user, without administrator rights. |
 | Windows 10 and 11, 64-bit | `...-windows-x64-portable.zip` | Unpack it anywhere; the settings stay in that folder. |
 | Ubuntu 22.04 and newer, Debian | `rvp_..._amd64.deb` | `sudo apt install ./FILE.deb` |
-| Linux, 64-bit | `...-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
+| Fedora and other Linux, 64-bit | `...-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
 
 For Arch Linux the repository has an AUR recipe
 ([packaging/aur](packaging/aur)).
@@ -222,6 +222,11 @@ RVP stands on the work of others: mpv and FFmpeg play the media, Qt
 draws the windows, VapourSynth, MVTools and RIFE smooth the motion,
 whisper.cpp writes subtitles, libdvdnav and libbluray play the discs.
 And PotPlayer, the player it all started from.
+
+[RVP Lite](https://github.com/KurosagiStar/rvp-Lite), the fork by
+KurosagiStar, gave RVP the ideas for its fullscreen on Windows, the
+shuffle and repeat buttons of its default skin and the RTX Video Super
+Resolution switch.
 
 The screenshots show frames from *Sintel* and *Big Buck Bunny*,
 © Blender Foundation, under the Creative Commons Attribution 3.0 licence
