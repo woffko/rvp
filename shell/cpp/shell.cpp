@@ -309,13 +309,27 @@ QString Tools::compare_frame(QQuickItem *item, double aspect, const QString &ref
     return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
 }
 
+// Whether a picture of the window can be taken. On Wayland a window that was
+// closed and shown again is visible before the compositor shows it, without
+// a swapchain until then, and Qt's threaded render loop begins the grab's
+// frame on that (6.10.3, `WM_Grab`): a crash. Windows' windows without a
+// desktop are never exposed and can be grabbed.
+static bool canGrab(const QWindow *window)
+{
+#ifdef Q_OS_WIN
+    return window->isVisible();
+#else
+    return window->isVisible() && window->isExposed();
+#endif
+}
+
 int Tools::grab(const QString &directory, const QString &prefix) const
 {
     QDir().mkpath(directory);
     int saved = 0;
     for (QWindow *window : QGuiApplication::topLevelWindows()) {
         auto *quickWindow = qobject_cast<QQuickWindow *>(window);
-        if (quickWindow == nullptr || !window->isVisible()) {
+        if (quickWindow == nullptr || !canGrab(window)) {
             continue;
         }
         const QImage image = quickWindow->grabWindow();
@@ -359,7 +373,7 @@ int Tools::render_offscreen() const
     int rendered = 0;
     for (QWindow *window : QGuiApplication::topLevelWindows()) {
         auto *quickWindow = qobject_cast<QQuickWindow *>(window);
-        if (quickWindow != nullptr && window->isVisible() && !window->isExposed()) {
+        if (quickWindow != nullptr && canGrab(window) && !window->isExposed()) {
             quickWindow->grabWindow();
             ++rendered;
         }
