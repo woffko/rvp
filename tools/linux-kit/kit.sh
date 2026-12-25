@@ -212,6 +212,8 @@ SHADERC_COMMIT=4f0683ab2419ecbb9e18c9edfd4ffd70c2ba8cc6
 DAV1D_TAG=1.5.4
 DAV1D_COMMIT=54706fc6bc0cdecab7e9593974a4039cc038fca7
 AVISYNTH_COMMIT=21fdc997f9724b994896ba5520ddf64d677976b3
+LIBJPEG_TAG=3.2.2
+LIBJPEG_COMMIT=1c00544ba99ec151c3f4aa3c93c099f9079950cc
 # The libmpv build's own revision, bumped when its options change (so that a
 # built or cached libmpv of the same commit is built again): 2 added
 # rubberband, which Audio Stretching needs; 3 the Windows build's FFmpeg and
@@ -221,10 +223,11 @@ AVISYNTH_COMMIT=21fdc997f9724b994896ba5520ddf64d677976b3
 # with the kit's shaderc; 5 the encoders of Record Video and the
 # captures (x264, x265, vpx, aom, opus, lame, vorbis, webp); 6 the
 # licence files of what the kit builds into it (share/licenses, for the
-# packages' THIRD-PARTY.txt); 7 the SDK's too. A new LIBASS_COMMIT,
+# packages' THIRD-PARTY.txt); 7 the SDK's too; 8 libjpeg-turbo built in
+# (Fedora and Debian have no libjpeg.so.8, Ubuntu's name). A new LIBASS_COMMIT,
 # MPV_BUILD_COMMIT or SDK version needs a new revision as well: neither
 # the stamp nor CI's cache key names them.
-MPV_BUILD=7
+MPV_BUILD=8
 VS_TAG=R73
 VS_COMMIT=76762f6a07d5169c21903972f67827fc108020ba
 # VapourSynth's headers at VS_COMMIT, each with its SHA-256.
@@ -293,7 +296,7 @@ libass-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
 libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxss-dev libxv-dev libxpresent-dev \
 libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev libgbm-dev libdrm-dev \
 libasound2-dev libpulse-dev libpipewire-0.3-dev libva-dev libvdpau-dev libffmpeg-nvenc-dev \
-zlib1g-dev libssl-dev liblcms2-dev libjpeg-dev \
+zlib1g-dev libssl-dev liblcms2-dev \
 libvulkan-dev glslang-dev libunwind-dev libfftw3-dev librubberband-dev \
 libgnutls28-dev libdvdnav-dev libdvdread-dev libbluray-dev libcdio-paranoia-dev \
 libmysofa-dev libbs2b-dev libsoxr-dev libzimg-dev libxml2-dev libuchardet-dev libarchive-dev \
@@ -430,11 +433,11 @@ EOF
 # Vulkan's headers (with a pkg-config file that links the system's
 # loader), glslang (FFmpeg's shader compiler), shaderc (libplacebo's, as
 # one static library with its own glslang and SPIRV-Tools; and glslc for
-# whisper.cpp), dav1d and AviSynth+'s headers in $KIT_DIR/sdk, built once
-# per set of versions. Prints the folder.
+# whisper.cpp), dav1d, AviSynth+'s headers and libjpeg-turbo in
+# $KIT_DIR/sdk, built once per set of versions. Prints the folder.
 kit_sdk() {
     local sdk=$KIT_DIR/sdk src=$KIT_DIR/sdk-src dep revision
-    local stamp="$VULKAN_HEADERS_TAG $GLSLANG_TAG $SHADERC_COMMIT $DAV1D_TAG $AVISYNTH_COMMIT licences"
+    local stamp="$VULKAN_HEADERS_TAG $GLSLANG_TAG $SHADERC_COMMIT $DAV1D_TAG $AVISYNTH_COMMIT $LIBJPEG_TAG licences"
     if [ "$(cat "$sdk/.kit-sdk" 2> /dev/null)" != "$stamp" ]; then
         rm -rf "$sdk" "$src"
         mkdir -p "$src" "$sdk/lib/pkgconfig" "$sdk/include" "$sdk/bin"
@@ -489,9 +492,21 @@ kit_sdk() {
                 ninja -C "$src/avisynth/build" VersionGen &&
                 ninja -C "$src/avisynth/build" install
         } >&2 || return 1
+        {
+            # mpv's JPEG captures with a quality. Static, since the soname
+            # differs between the distributions, and hidden: libmpv exports
+            # what its static libraries do, and the system's libtiff and
+            # image loaders under RVP must not get this copy's functions.
+            kit_clone https://github.com/libjpeg-turbo/libjpeg-turbo.git "$src/libjpeg-turbo" "$LIBJPEG_COMMIT" &&
+                cmake -Wno-dev -G Ninja -S "$src/libjpeg-turbo" -B "$src/libjpeg-turbo/build" \
+                    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$sdk" -DCMAKE_INSTALL_LIBDIR=lib \
+                    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_FLAGS=-fvisibility=hidden \
+                    -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF &&
+                ninja -C "$src/libjpeg-turbo/build" install
+        } >&2 || return 1
         # The sources go, their licence files stay (mpv_licences).
         licence_files "$sdk/share/licenses" "$src/vulkan" "$src/glslang" "$src/shaderc" \
-            "$src"/shaderc/third_party/* "$src/dav1d" "$src/avisynth"
+            "$src"/shaderc/third_party/* "$src/dav1d" "$src/avisynth" "$src/libjpeg-turbo"
         echo "$stamp" > "$sdk/.kit-sdk"
         rm -rf "$src"
     fi
@@ -543,8 +558,8 @@ licence_files() {
 
 # The licence files of what the kit built into libmpv (mpv-build's
 # FFmpeg, libass, libplacebo and mpv; the SDK's Vulkan headers, glslang,
-# shaderc and its SPIR-V parts, dav1d and AviSynth+'s headers, kept in
-# the SDK by kit_sdk), for `package.py linux --licences`.
+# shaderc and its SPIR-V parts, dav1d, AviSynth+'s headers and
+# libjpeg-turbo, kept in the SDK by kit_sdk), for `package.py linux --licences`.
 mpv_licences() {
     local build=$1 out=$2
     rm -rf "$out"
@@ -648,6 +663,14 @@ step_mpv() {
     # first called (glslang's GetDefaultResources at the first shader).
     if ldd -r "$lib" 2>&1 | grep -q 'undefined symbol'; then
         lacking="$lacking undefined-symbols($(ldd -r "$lib" 2>&1 | grep -m3 -o 'undefined symbol: [^ ]*' | tr '\n' ' '))"
+    fi
+    # Neither the system's libjpeg (its soname is the distribution's own)
+    # nor the built-in one's functions for others to find.
+    if readelf -d "$lib" | grep -q 'NEEDED.*libjpeg'; then
+        lacking="$lacking built-in-libjpeg"
+    fi
+    if nm -D --defined-only "$lib" | grep -q ' jpeg_'; then
+        lacking="$lacking hidden-libjpeg"
     fi
     if [ -n "$lacking" ]; then
         record mpv FAIL "libmpv lacks: $lacking (see $log)"

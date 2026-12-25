@@ -635,7 +635,11 @@ smoothing for users without SVP, after a study of the engines.
   LZ4, ACL, Kerberos, Little CMS, libjpeg, WebP) are `SYSTEM` (owner,
   2026-11-14, the Linux audit's H3; a bundled nettle had broken the
   system's GnuTLS). Libraries whose soname changes between releases
-  (ICU, libxml2) stay bundled. Bundled libraries are stripped, Qt's QML
+  (ICU, libxml2) stay bundled. A soname can also be Ubuntu's alone (issue
+  #3, Fedora 44): bzip2 (`libbz2.so.1` there), libXss and libXpresent
+  (not in a default Workstation) are bundled, libjpeg-turbo is built into
+  the kit's libmpv with hidden symbols, and `NOT_EVERYWHERE` fails a
+  package that relies on such a name. Bundled libraries are stripped, Qt's QML
   modules RVP does not use are left out (`QML_LEFT_OUT`), and every file
   is 0644 or 0755 whatever the umask. The version is
   `0.0.1+git.<commit's UTC time>.<hash>`, so packages sort by commit.
@@ -683,6 +687,9 @@ smoothing for users without SVP, after a study of the engines.
 - `tools/packaging/check-deb.sh` checks the Linux packages on another
   Ubuntu release inside a container (CI: `ubuntu:26.10`): install,
   libraries, the self-tests under Xvfb (M11's too).
+  `tools/packaging/check-fedora.sh` checks the AppImage on Fedora the same
+  way (CI: `fedora:44`), with only the libraries a Fedora Workstation
+  installs by itself.
 
 ## Updates (D23)
 

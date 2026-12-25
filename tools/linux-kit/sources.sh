@@ -20,6 +20,7 @@ https://github.com/KhronosGroup/SPIRV-Headers.git
 https://github.com/google/shaderc.git
 https://code.videolan.org/videolan/dav1d.git
 https://github.com/AviSynth/AviSynthPlus.git
+https://github.com/libjpeg-turbo/libjpeg-turbo.git
 https://github.com/ggml-org/whisper.cpp.git
 https://github.com/sekrit-twc/zimg.git
 https://github.com/vapoursynth/vapoursynth.git

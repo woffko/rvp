@@ -736,9 +736,12 @@ def windows(args) -> None:
 # (libmvec too, which libvorbis and x265 reach, and which imports
 # GLIBC_PRIVATE symbols), GCC's OpenMP runtime, FriBidi, Brotli, LZ4, ACL,
 # Kerberos, Little CMS, libjpeg and WebP, whose sonames stay the same across
-# the distributions. Libraries whose sonames change between releases (ICU,
-# libxml2) stay bundled: the system's copy has another name and cannot
-# meet RVP's.
+# a distribution's releases. Libraries whose sonames change between releases
+# (ICU, libxml2) stay bundled: the system's copy has another name and cannot
+# meet RVP's. Bundled too are bzip2, which Fedora names libbz2.so.1 (issue
+# #3; its code is the same everywhere: 1.0.8 of 2019 is the last release),
+# and libXss and libXpresent, which a Fedora Workstation does not install
+# (a few requests to the X server, unchanged for years).
 SYSTEM = re.compile(
     r"^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libanl|libgcc_s|libstdc\+\+"
     r"|libmvec|libnsl|libnss_.*|libthread_db|libBrokenLocale|libc_malloc_debug|libcrypt|libgomp"
@@ -747,16 +750,21 @@ SYSTEM = re.compile(
     r"|liblcms2|libjpeg|libwebp|libwebpmux|libwebpdemux|libsharpyuv"
     r"|libGL|libGLX|libGLdispatch|libOpenGL|libEGL|libgbm|libdrm"
     r"|libX11|libX11-xcb|libXau|libXdmcp|libXext|libXfixes|libXrender|libXrandr|libXi|libXcursor"
-    r"|libXinerama|libXss|libXv|libXpresent|libXxf86vm|libxshmfence"
+    r"|libXinerama|libXv|libXxf86vm|libxshmfence"
     r"|libxcb|libxcb-(dri2|dri3|glx|present|randr|render|shape|shm|sync|xfixes|xinerama|xinput|xkb)"
     r"|libxkbcommon|libxkbcommon-x11|libwayland-(client|cursor|egl|server)"
     r"|libfontconfig|libfreetype|libharfbuzz|libexpat|libz|libdbus-1|libsystemd|libudev"
     r"|libasound|libpulse|libpulse-simple|libpipewire-0\.3|libjack|libva|libva-drm|libva-x11|libva-wayland|libvdpau"
     r"|libglib-2\.0|libgobject-2\.0|libgio-2\.0|libgthread-2\.0|libgmodule-2\.0|libffi|libpcre|libpcre2-8"
-    r"|libssl|libcrypto|liblzma|libzstd|libbz2|libpng16|libuuid|libgcrypt|libgpg-error|libcap|libselinux"
+    r"|libssl|libcrypto|liblzma|libzstd|libpng16|libuuid|libgcrypt|libgpg-error|libcap|libselinux"
     r"|libmount|libblkid|libgnutls|libnettle|libhogweed|libgmp|libtasn1|libidn2|libunistring|libp11-kit"
     r"|libvulkan)\.so(\.|$)"
 )
+
+# System libraries under a soname other distributions do not have: a
+# package must not rely on them (Fedora and Debian have libjpeg.so.62; the
+# kit builds libjpeg into libmpv).
+NOT_EVERYWHERE = {"libjpeg.so.8"}
 
 # Qt's plugin folders the window needs: Wayland and X11, input methods,
 # images and icons.
@@ -899,6 +907,8 @@ def linux_appdir(args, appdir: Path) -> set[str]:
                 raise SystemExit(f"{user} needs {name}, which is not found")
             print(f"left out {user}: needs {name}")
             path.unlink(missing_ok=True)
+    if relied & NOT_EVERYWHERE:
+        raise SystemExit(f"other distributions lack {', '.join(sorted(relied & NOT_EVERYWHERE))}")
     share = usr / "share"
     (share / "applications").mkdir(parents=True)
     (share / "applications" / "rvp.desktop").write_text(desktop_entry(), encoding="utf-8")
