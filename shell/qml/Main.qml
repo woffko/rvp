@@ -81,7 +81,19 @@ Window {
     property bool logPointer: false
     property bool logGeometry: false
     property bool closing: false
+    // The pointer rested for two seconds: it hides over the playing video
+    // and in fullscreen, but never while a menu is open (issue #1: over a
+    // menu it stayed hidden, or hid again after two seconds there).
     property bool pointerIdle: false
+    readonly property bool menuOpen: menuLoader.item !== null && menuLoader.item.current !== null
+        && menuLoader.item.current.visible
+    readonly property bool pointerHidden: pointerIdle && !menuOpen
+        && (player.fullscreen || (player.hide_pointer && pointer.overVideo))
+    onMenuOpenChanged: wakePointer()
+    function wakePointer() {
+        pointerIdle = false
+        idleTimer.restart()
+    }
     // Fullscreen on Windows is the window itself over its whole screen and
     // one row (or column) of pixels more (Tools.cover_screen), not Qt's own
     // fullscreen: a window drawn with OpenGL that is exactly the screen's
@@ -1225,10 +1237,12 @@ Window {
             && mouseX < player.video_rect.x + player.video_rect.width
             && mouseY >= player.video_rect.y
             && mouseY < player.video_rect.y + player.video_rect.height
-        cursorShape: root.pointerIdle && (player.fullscreen || (player.hide_pointer && overVideo))
-            ? Qt.BlankCursor : player.cursor_shape
+        cursorShape: root.pointerHidden ? Qt.BlankCursor : player.cursor_shape
         onPressed: (mouse) => {
             keys.forceActiveFocus()
+            // Before the press opens a menu: its window would come up with
+            // the pointer still hidden.
+            root.wakePointer()
             root.pointerPress(mouse.x, mouse.y, mouse.button, mouse.modifiers)
         }
         onReleased: (mouse) => root.pointerRelease(mouse.x, mouse.y, mouse.button)
@@ -1245,8 +1259,7 @@ Window {
             if (root.logPointer)
                 Tools.log("pointer_local=" + Math.round(mouse.x) + "," + Math.round(mouse.y)
                           + " size=" + root.width + "x" + root.height)
-            root.pointerIdle = false
-            idleTimer.restart()
+            root.wakePointer()
             tipTimer.restart()
             if (tipLoader.item)
                 tipLoader.item.tip.close()
@@ -1256,6 +1269,9 @@ Window {
         onExited: {
             if (selftest.mode !== "")
                 return
+            // Another window has the pointer now: it hides nothing there.
+            root.pointerIdle = false
+            idleTimer.stop()
             if (tipLoader.item)
                 tipLoader.item.tip.close()
             player.mouse_leave()
@@ -1280,7 +1296,7 @@ Window {
             player.mouse_release(x, y, button)
     }
 
-    // Fullscreen hides the pointer after two idle seconds.
+    // The pointer counts as idle after two seconds.
     Timer {
         id: idleTimer
         interval: 2000
@@ -2936,8 +2952,13 @@ Window {
                 const popupWindows = () => JSON.parse(Tools.windows_json())
                     .filter(window => window.popup && window.visible).length
                 const before = popupWindows()
+                root.pointerIdle = true
+                const hides = root.pointerHidden
                 menu.popup(20, 20)
                 const shown = menu.visible
+                root.pointerIdle = true
+                t.check("pointer_shows_over_a_menu", hides && root.menuOpen && !root.pointerHidden,
+                        "idle pointer hidden " + hides + ", over the open menu " + root.pointerHidden)
                 const after = popupWindows()
                 menu.close()
                 // The steps' own clicks are not a menu's.

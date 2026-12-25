@@ -198,6 +198,10 @@ smoothing for users without SVP, after a study of the engines.
   nothing accepts on it: a running RVP that answered late keeps it. The
   self-test neither forwards nor listens unless `--instance=NAME` names a
   separate channel, so test runs never reach the owner's player.
+- The pointer hides over the playing video and in fullscreen after two
+  seconds of rest (`Main.qml`'s `pointerHidden`), never while a menu is
+  open or once another window has it; a press wakes it before it opens a
+  menu (issue #1: a menu opened from a hidden pointer kept it hidden).
 - Fullscreen on Windows is RVP's own (`Tools::cover_screen`, `Main.qml`'s
   `covering`): the window over its screen and one row of pixels more,
   because the drivers give a window drawn with OpenGL that is exactly the
