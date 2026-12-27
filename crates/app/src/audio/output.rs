@@ -25,7 +25,14 @@
 //! track stays lost until it plays: after a try mpv may drop it again so
 //! fast that no observed value changes, and the next read tries again.
 //! While playback is paused mpv reports nothing, so the shell's one-second
-//! tick asks too.
+//! tick asks too, and RVP compares the list with the last one itself.
+//!
+//! Each try costs: mpv reads the audio of the film's cached part again (up
+//! to 170 MB off the disk) and kept about 1 MB of memory (the owner's log
+//! of 2026-12-27, 281 tries in a pause of two and a half hours without a
+//! device). So a pause ends the tries after [`TRIES`] of them, until the
+//! list changes or playback goes on; and on Windows a driver's own name in
+//! the list is no device ([`has_device`]): "openal" is there always.
 //!
 //! A device that changes just as a file starts (Windows reports such
 //! changes in bursts) can leave mpv without an output and without an
@@ -55,6 +62,9 @@ use std::time::{Duration, Instant};
 pub const RETRY: Duration = Duration::from_secs(2);
 /// The longest wait between reads.
 pub const RETRY_MOST: Duration = Duration::from_secs(32);
+/// How often a track is tried in a pause while the device list stays the
+/// same: for about a minute.
+pub const TRIES: u32 = 6;
 /// A pause this long may have cost the output its device: playback that
 /// goes on opens it again. A shorter one keeps its output: opening one
 /// takes 0.02 to 0.1 s, and a receiver may take longer to lock on to it.
@@ -75,14 +85,17 @@ pub enum Output {
 }
 
 /// A track without an output, in which file, when the device list was
-/// last read for it, how often since it last changed, and how often the
-/// track was selected again.
+/// last read for it, how often since it last changed, how often the track
+/// was selected again, how often of that since the list changed or
+/// playback went on, and the list as last read.
 #[derive(Debug, Clone)]
 struct Lost {
     path: String,
     looked: Instant,
     reads: u32,
     attempts: u32,
+    tries: u32,
+    list: Option<String>,
 }
 
 impl Lost {
@@ -129,8 +142,8 @@ pub struct Audio<'a> {
 pub struct Devices {
     /// It names a device ([`has_device`]).
     pub listed: bool,
-    /// mpv reported a change of it; else RVP read it as [`Watch::due`]
-    /// said.
+    /// mpv reported a change of it, or it differs from the last one
+    /// ([`Watch::differs`]); else RVP read it as [`Watch::due`] said.
     pub changed: bool,
 }
 
@@ -162,6 +175,7 @@ impl Watch {
         let paused = now.saturating_duration_since(self.paused.take()?);
         if let Some(lost) = &mut self.lost {
             lost.reads = 0;
+            lost.tries = 0;
             return None;
         }
         (self.started && paused >= IDLE).then_some(paused)
@@ -227,6 +241,8 @@ impl Watch {
             looked: now,
             reads: 0,
             attempts: 0,
+            tries: 0,
+            list: None,
         });
         Some(Output::Lost)
     }
@@ -258,6 +274,15 @@ impl Watch {
             .is_some_and(|lost| now.saturating_duration_since(lost.looked) >= lost.wait())
     }
 
+    /// Keeps the device list just read; whether it differs from the last
+    /// one read for this loss.
+    pub fn differs(&mut self, devices: Option<&str>) -> bool {
+        self.lost.as_mut().is_some_and(|lost| {
+            let before = std::mem::replace(&mut lost.list, devices.map(str::to_owned));
+            before.is_some() && before.as_deref() != devices
+        })
+    }
+
     /// The device list was read; `path` is the file loaded now.
     ///
     /// A list changes in bursts as a device comes or goes: a try comes at
@@ -278,6 +303,7 @@ impl Watch {
         }
         if devices.changed {
             lost.reads = 0;
+            lost.tries = 0;
             if lost.attempts > 0 && now.saturating_duration_since(lost.looked) < RETRY {
                 return None;
             }
@@ -285,11 +311,12 @@ impl Watch {
             lost.reads = lost.reads.saturating_add(1);
         }
         lost.looked = now;
-        if !devices.listed {
+        if !devices.listed || (self.paused.is_some() && lost.tries >= TRIES) {
             return None;
         }
         // Kept until the track plays (`Watch::audio`).
         lost.attempts += 1;
+        lost.tries += 1;
         Some(Output::Back {
             track: track?,
             attempt: lost.attempts,
@@ -301,12 +328,20 @@ impl Watch {
 /// "auto", which it always lists.
 #[must_use]
 pub fn has_device(list: &str) -> bool {
+    names_device(list, cfg!(windows))
+}
+
+/// mpv lists a driver that cannot name its devices by the driver's own name
+/// ("openal") whether it has one or not, the others as "driver/device". On
+/// Windows WASAPI names every device there is, so only such names count;
+/// on Linux a system's one working driver may be of the first kind.
+fn names_device(list: &str, windows: bool) -> bool {
     match serde_json::from_str::<serde_json::Value>(list) {
         Ok(serde_json::Value::Array(devices)) => devices.iter().any(|device| {
             device
                 .get("name")
                 .and_then(serde_json::Value::as_str)
-                .is_some_and(|name| name != "auto")
+                .is_some_and(|name| name != "auto" && (!windows || name.contains('/')))
         }),
         _ => false,
     }
@@ -465,6 +500,58 @@ mod tests {
             watch.devices(CHANGED, Some(FILE), at(start, now + 4500)),
             Some(back(1, 9))
         );
+    }
+
+    #[test]
+    fn a_pause_ends_the_tries_until_something_changes() {
+        // The owner's log of 2026-12-27: 281 tries in one pause.
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, start);
+        assert_eq!(watch.pause_changed(true, at(start, 1000)), None);
+        watch.audio(audio(None, Some(1), None), gave_up, at(start, 2000));
+        let mut now = 2000;
+        let mut tries = 0;
+        let mut waits_through = |watch: &mut Watch, until: u64| {
+            let mut found = 0;
+            while now < until {
+                now += 1000;
+                if watch.due(at(start, now))
+                    && watch.devices(LISTED, Some(FILE), at(start, now)).is_some()
+                {
+                    found += 1;
+                }
+            }
+            found
+        };
+        tries += waits_through(&mut watch, 10_000_000);
+        assert_eq!(tries, TRIES);
+        // The list is still read: a device that comes is tried at once.
+        assert!(!watch.differs(Some("[1]")), "the first list read");
+        assert!(!watch.differs(Some("[1]")));
+        assert!(watch.differs(Some("[1,2]")));
+        assert_eq!(
+            watch.devices(CHANGED, Some(FILE), at(start, 10_005_000)),
+            Some(back(1, TRIES + 1))
+        );
+        tries = waits_through(&mut watch, 20_000_000);
+        assert_eq!(tries, TRIES - 1);
+        // Playback goes on: tried within RETRY, and then for as long as it
+        // plays.
+        assert_eq!(watch.pause_changed(false, at(start, 20_000_500)), None);
+        assert!(watch.due(at(start, 20_002_500)));
+        tries = waits_through(&mut watch, 21_000_000);
+        assert!(tries > 2 * TRIES, "{tries}");
+    }
+
+    #[test]
+    fn a_drivers_own_name_is_no_device_on_windows() {
+        let list = r#"[{"name":"auto","description":"Autoselect device"},{"name":"openal","description":"Default (openal)"}]"#;
+        assert!(!names_device(list, true));
+        assert!(names_device(list, false));
+        let list = r#"[{"name":"auto"},{"name":"wasapi/{0ee5}","description":"BenQ LCD"},{"name":"openal"}]"#;
+        assert!(names_device(list, true));
+        assert!(!names_device(r#"[{"name":"auto"}]"#, false));
     }
 
     #[test]

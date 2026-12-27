@@ -339,7 +339,12 @@ smoothing for users without SVP, after a study of the engines.
   endpoint not ready yet, 2026-12-17). mpv reports nothing while paused,
   so the shell's one-second tick asks too. A device that changes in the
   moment a file starts can leave mpv waiting for an output for good, the
-  picture too (`aid` "no", then the track, starts both). An output can also
+  picture too (`aid` "no", then the track, starts both). Each try reads up
+  to 170 MB of the film again and kept about 1 MB of memory (the owner's
+  log of 2026-12-27: 281 in one pause, as mpv always lists "openal"): on
+  Windows only a `wasapi/` name is a device (`has_device`), and a pause
+  ends them after six (`output::TRIES`) until the list changes or
+  playback goes on. An output can also
   go silent in a pause without mpv noticing (the owner's log of
   2026-12-23: the time ran, nothing sounded; likely a monitor's device
   opened while it was still coming back, or a DAC asleep), so playback

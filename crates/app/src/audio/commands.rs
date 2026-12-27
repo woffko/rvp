@@ -1154,32 +1154,23 @@ impl App {
                 && engine.get_text("audio-params/format").is_some()
         };
         found.extend(self.audio_output.stuck(decoded, now));
-        let listed = if changes.contains(PropertyId::AudioDeviceList) {
-            Some(
+        let reported = changes.contains(PropertyId::AudioDeviceList);
+        if self.audio_output.waits() && (reported || self.audio_output.due(now)) {
+            let list = if reported {
                 self.model
                     .text(PropertyId::AudioDeviceList)
-                    .is_some_and(has_device),
-            )
-        } else if self.audio_output.due(now) {
-            Some(
-                engine
-                    .get_text("audio-device-list")
-                    .is_some_and(|list| has_device(&list)),
-            )
-        } else {
-            None
-        };
-        if let Some(listed) = listed
-            && self.audio_output.waits()
-        {
+                    .map(str::to_owned)
+            } else {
+                engine.get_text("audio-device-list")
+            };
             // Turned off since the loss (a controller's script): it stays
             // off.
             if turned_off() {
                 self.audio_output.turned_off();
             }
             let devices = Devices {
-                listed,
-                changed: changes.contains(PropertyId::AudioDeviceList),
+                listed: list.as_deref().is_some_and(has_device),
+                changed: self.audio_output.differs(list.as_deref()) || reported,
             };
             let path = self.model.loaded_path();
             found.extend(self.audio_output.devices(devices, path, now));
