@@ -62,8 +62,17 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
-- The sixth alpha, v0.1.0-alpha.6 (78c5dd4, 2026-12-25), is the newest
-  pre-release on the repository's Releases page, made as the fifth was:
+- The seventh alpha, v0.1.0-alpha.7 (bae4e92, 2026-12-28), is the newest
+  pre-release on the repository's Releases page, made as the ones before:
+  the video drawn on the render thread and the menus kept and made ready
+  (a580510, 8715a33), an end to the tries for a lost audio track in a
+  pause, and zbus 6.9.0 (RUSTSEC-2026-0724). Before it went out: `cargo
+  xtask ci`, GitHub's CI, the Windows VM's `m3`, `m18` and `m8` and the
+  updater's check on the release's own files, the whole self-test, MPRIS
+  and the awake request on a Fedora 44 desktop, and the .deb's update from
+  alpha.6 on the Ubuntu VM.
+- The sixth alpha, v0.1.0-alpha.6 (78c5dd4, 2026-12-25), was made as the
+  fifth was:
   an AppImage that starts on Fedora (issue #3, checked on a Fedora 44
   Workstation VM), the pointer over a menu opened while it was hidden,
   RVP's own fullscreen window on Windows, and shuffle and repeat, partly

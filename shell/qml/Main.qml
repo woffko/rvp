@@ -3489,6 +3489,9 @@ Window {
         case 300:
             Tools.log("m6_start=" + JSON.stringify({ path: s.path, time: s.time, pos: s.playlist_pos,
                                                      album: s.playing_album, pause: s.pause }))
+            // The film's end would pause it before SVP's step, which needs it
+            // to play (2026-12-27, the Windows VM).
+            t.room()
             if (!player.has_skin) {
                 Tools.log("check f7_opens_panel=SKIPPED no skin")
                 t.step = 315
