@@ -175,7 +175,7 @@ The full plan and the report of each step are in [docs](docs).
 
 ## Getting RVP
 
-RVP is in alpha. The newest pre-release, 0.1.0-alpha.6, is on the
+RVP is in alpha. The newest pre-release, 0.1.0-alpha.7, is on the
 [Releases](https://github.com/woffko/rvp/releases) page, with what
 changed in it:
 
