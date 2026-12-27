@@ -409,6 +409,21 @@ impl Mpv {
         mpv_err((), unsafe { libmpv2_sys::mpv_hook_continue(self.ctx.as_ptr(), id) })
     }
 
+    /// RVP patch: ask for a flag property without waiting; mpv sends its
+    /// value as `Event::GetPropertyReply` with `reply_userdata`, or the
+    /// error (`mpv_get_property_async`).
+    pub fn request_flag(&self, name: &str, reply_userdata: u64) -> Result<()> {
+        let name = CString::new(name)?;
+        mpv_err((), unsafe {
+            libmpv2_sys::mpv_get_property_async(
+                self.ctx.as_ptr(),
+                reply_userdata,
+                name.as_ptr(),
+                mpv_format::Flag,
+            )
+        })
+    }
+
     /// RVP patch: receive log messages of `min_level` and more severe as
     /// `Event::LogMessage` on this handle (`mpv_request_log_messages`).
     /// `"no"` turns them off again.

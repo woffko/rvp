@@ -47,6 +47,8 @@ public:
 
     static std::atomic<MpvItem *> instance;
     static QList<QPointer<QQuickItem>> pendingChrome;
+    // pendingChrome holds something (read on mpv's threads).
+    static std::atomic<bool> chromeWaits;
     static bool fallbackArmed;
 };
 
@@ -230,6 +232,8 @@ bool rvp_tts_speak(rust::Str text, rust::Str voiceName, rust::Str output, std::i
 void rvp_xinput_start(bool enabled, bool focus_only, std::int32_t stick);
 std::size_t rvp_gl_get_proc_address(rust::Str name);
 void rvp_video_request_update();
+bool rvp_video_draw();
+bool rvp_video_chrome_waits();
 rust::String rvp_gpu_power_read(bool nvidia);
 void rvp_gpu_power_close();
 rust::String rvp_hardware();

@@ -174,6 +174,8 @@ pub struct DemuxVideo {
 
 /// The `reply_userdata` of RVP's `on_preloaded` hook.
 const PRELOADED_HOOK: u64 = u64::MAX;
+/// The `reply_userdata` of [`Engine::ask`]'s question.
+const QUESTION: u64 = u64::MAX - 1;
 
 /// An engine failure.
 /// A frame from [`Engine::screenshot_raw`]: `stride` bytes a row in mpv's
@@ -276,6 +278,8 @@ pub struct Engine {
     mpv: Mpv,
     /// RVP closes: held files go on at once ([`Engine::release_hooks`]).
     released: AtomicBool,
+    /// mpv answered [`Engine::ask`]'s question.
+    answered: AtomicBool,
 }
 
 impl Engine {
@@ -346,6 +350,7 @@ impl Engine {
         Ok(Self {
             mpv,
             released: AtomicBool::new(false),
+            answered: AtomicBool::new(false),
         })
     }
 
@@ -423,6 +428,10 @@ impl Engine {
                     changes.insert(id);
                 }
             }
+            Ok(Event::GetPropertyReply {
+                reply_userdata: QUESTION,
+                ..
+            }) => self.answered.store(true, Ordering::Release),
             Ok(Event::StartFile) => events.push(EngineEvent::StartFile),
             Ok(Event::FileLoaded) => {
                 // Asked directly: the observed `path` may arrive in a later
@@ -468,6 +477,22 @@ impl Engine {
             Err(e) => events.push(EngineEvent::Error(e.to_string())),
         }
         true
+    }
+
+    /// Puts a question to mpv's core that it answers when its turn comes,
+    /// behind whatever the core is doing: how long that takes shows how
+    /// quickly mpv follows ([`Engine::take_answer`]). False when mpv did
+    /// not take it.
+    pub fn ask(&self) -> bool {
+        self.mpv
+            .request_flag(PropertyId::Pause.name(), QUESTION)
+            .is_ok()
+    }
+
+    /// Whether mpv answered since the last call; the answer comes with the
+    /// events ([`Engine::drain`]).
+    pub fn take_answer(&self) -> bool {
+        self.answered.swap(false, Ordering::AcqRel)
     }
 
     /// Opens a file or URL. `append` adds it to mpv's playlist instead of

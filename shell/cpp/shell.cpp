@@ -23,6 +23,8 @@
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
 #include <QtCore/QProcessEnvironment>
+#include <QtCore/QRunnable>
+#include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtCore/QTranslator>
 #include <QtGui/QClipboard>
@@ -104,8 +106,24 @@ QHash<QString, QImage> atlases;
 class MpvRenderer : public QQuickFramebufferObject::Renderer
 {
 public:
+    explicit MpvRenderer(QQuickWindow *window)
+    {
+        // Made on the window's render thread, unless the window is only
+        // grabbed (Windows session 0) or Qt draws on the window's thread.
+        if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
+            current = this;
+            const QMutexLocker lock(&directMutex);
+            directWindow = window;
+        }
+    }
+
     ~MpvRenderer() override
     {
+        if (current == this) {
+            current = nullptr;
+            const QMutexLocker lock(&directMutex);
+            directWindow = nullptr;
+        }
         // The scene graph deletes renderers on the render thread with the
         // GL context current: free mpv's render context here.
         rvp_video_release();
@@ -130,12 +148,43 @@ public:
         }
         QQuickOpenGLUtils::resetOpenGLState();
     }
+
+    // Draws mpv's frame without the window's thread (any thread); false
+    // when only that thread can have it drawn.
+    //
+    // Qt looks the window up in its list of windows here without a lock, as
+    // it does itself for QQuickWindow::update() on a render thread: the
+    // main window is the first of the list for RVP's whole life, so windows
+    // that come and go (menus) do not move it.
+    static bool draw()
+    {
+        const QMutexLocker lock(&directMutex);
+        if (directWindow == nullptr || !directWindow->isExposed())
+            return false;
+        directWindow->scheduleRenderJob(QRunnable::create([] {
+            if (current != nullptr)
+                current->update();
+        }), QQuickWindow::NoStage);
+        return true;
+    }
+
+private:
+    // The video item's renderer on the main window's render thread, which
+    // alone uses it, and that window while the renderer lives.
+    static MpvRenderer *current;
+    static QMutex directMutex;
+    static QQuickWindow *directWindow;
 };
+
+MpvRenderer *MpvRenderer::current = nullptr;
+QMutex MpvRenderer::directMutex;
+QQuickWindow *MpvRenderer::directWindow = nullptr;
 
 } // namespace
 
 std::atomic<MpvItem *> MpvItem::instance{nullptr};
 QList<QPointer<QQuickItem>> MpvItem::pendingChrome;
+std::atomic<bool> MpvItem::chromeWaits{false};
 bool MpvItem::fallbackArmed = false;
 
 MpvItem::MpvItem(QQuickItem *parent)
@@ -162,13 +211,14 @@ MpvItem::~MpvItem()
 
 QQuickFramebufferObject::Renderer *MpvItem::createRenderer() const
 {
-    return new MpvRenderer();
+    return new MpvRenderer(window());
 }
 
 void MpvItem::frameUpdate()
 {
     update();
     flushChrome();
+    rvp_video_update_taken();
 }
 
 void MpvItem::flushChrome()
@@ -179,6 +229,7 @@ void MpvItem::flushChrome()
         }
     }
     pendingChrome.clear();
+    chromeWaits = false;
     fallbackArmed = false;
 }
 
@@ -193,6 +244,7 @@ void Tools::repaint(QQuickItem *item, bool synced) const
     }
     if (!MpvItem::pendingChrome.contains(item)) {
         MpvItem::pendingChrome.append(item);
+        MpvItem::chromeWaits = true;
     }
     if (!MpvItem::fallbackArmed) {
         // A stalled video must not hold the chrome back for long.
@@ -1024,6 +1076,16 @@ void rvp_video_request_update()
     if (MpvItem *item = MpvItem::instance.load()) {
         QMetaObject::invokeMethod(item, "frameUpdate", Qt::QueuedConnection);
     }
+}
+
+bool rvp_video_draw()
+{
+    return MpvRenderer::draw();
+}
+
+bool rvp_video_chrome_waits()
+{
+    return MpvItem::chromeWaits.load();
 }
 
 bool rvp_atlas_contains(rust::Str name)

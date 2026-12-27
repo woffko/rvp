@@ -161,6 +161,19 @@ smoothing for users without SVP, after a study of the engines.
 - Keep the GUI thread free during playback: no blocking mpv calls in loops
   (`Player::diagnostics` is for rare reads), no disk flushes (use
   `storage::Writer`), and chrome updates through `Player::damaged` only.
+- The video never waits for the window's thread (OpenGL,
+  `shell/src/video.rs` `frame_ready`): mpv's new frame goes to the main
+  window's render thread as a job (`rvp_video_draw`). mpv holds its core
+  until the frame is drawn, up to 200 ms, so when frames went through the
+  window's thread, each synchronous mpv call of that thread (a menu's
+  tracks, a pause) could wait for a frame only that thread could ask for:
+  the log's "mpv_render_context_render() not being called or stuck"
+  (2026-12-26). Only a frame that the skin's parts wait for goes through
+  the window's thread, for 20 ms at most.
+- At Debug the log times RVP's reactions, paused too
+  (`shell/src/reaction.rs`): presses that waited, took or showed late, the
+  window's thread held, mpv's answers, the stages of each menu, and while
+  nothing plays a line a minute with the memory.
 - No press may lose its click (`crates/app/src/pointer.rs`): a button
   that reaches into the window's 5 px resize border is a button there
   (every skin's title bar has such), one replaced while it is pressed

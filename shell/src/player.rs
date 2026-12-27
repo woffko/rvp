@@ -1495,6 +1495,9 @@ impl qobject::Player {
         };
         core.drain_queued.store(false, Ordering::Release);
         let drained = core.app.drain(core.engine, Instant::now());
+        if core.engine.take_answer() {
+            crate::reaction::answered();
+        }
         core.show_drain(&drained);
         let hides_pointer = core.hides_pointer();
         let center = core.app.settings.playback.center_window;
@@ -1676,6 +1679,11 @@ impl qobject::Player {
         }
         self.as_mut().sync_panel(false);
         self.as_mut().sync_extras(false);
+        if crate::reaction::question(false)
+            && let Some(core) = self.as_mut().core_mut()
+        {
+            core.engine.ask();
+        }
         self.sync_logo();
     }
 
@@ -1956,6 +1964,7 @@ impl qobject::Player {
             .collect::<Vec<_>>()
             .join(",");
         crate::metrics::chrome_repainted();
+        crate::reaction::drawn();
         self.damaged(damage.static_layer, QString::from(&regions), synced);
     }
 
@@ -2125,6 +2134,11 @@ impl qobject::Player {
         phase: u8,
         modifiers: Modifiers,
     ) {
+        let _press = crate::reaction::press(match phase {
+            0 => "mouse button",
+            1 => "double click",
+            _ => "mouse button's release",
+        });
         let Some(button) = button(button_value) else {
             return;
         };
@@ -2405,6 +2419,7 @@ impl qobject::Player {
     }
 
     pub(crate) fn mouse_wheel(self: Pin<&mut Self>, x: f64, y: f64, delta: i32) {
+        let _press = crate::reaction::press("wheel");
         // An on-screen controller over the video (M9).
         if self.controller_wheel(x, y, delta) {
             return;
@@ -2466,6 +2481,7 @@ impl qobject::Player {
     }
 
     pub(crate) fn key(mut self: Pin<&mut Self>, key: i32, modifiers: i32) -> bool {
+        let _press = crate::reaction::press("key");
         // A DVD menu's arrows and Enter (M16).
         if self.as_mut().disc_key(key, modifiers) {
             self.sync_chrome();
@@ -2915,6 +2931,7 @@ impl qobject::Player {
         let Some(core) = self.core() else {
             return QString::from("[]");
         };
+        let started = Instant::now();
         // Tracks and chapters are read from mpv now, once per menu.
         let live = if core.app.model.media_loaded() {
             Live {
@@ -2925,6 +2942,7 @@ impl qobject::Player {
         } else {
             Live::default()
         };
+        let listing = Instant::now();
         let items = match kind.to_string().as_str() {
             "context" => Some(core.app.context_menu(&live)),
             // Context Menu Items (M14): RVP's whole menu.
@@ -2958,10 +2976,12 @@ impl qobject::Player {
             rvp_app::log::write_plain(
                 rvp_app::log::Level::Debug,
                 &format!(
-                    "menu {kind}: {} items; {} audio and {} subtitle tracks read{}",
+                    "menu {kind}: {} items made in {} ms; {} audio and {} subtitle tracks read in {} ms{}",
                     items.len(),
+                    listing.elapsed().as_millis(),
                     count(rvp_engine::TrackKind::Audio),
                     count(rvp_engine::TrackKind::Subtitle),
+                    listing.duration_since(started).as_millis(),
                     if core.app.model.media_loaded() {
                         ""
                     } else {
@@ -2974,6 +2994,7 @@ impl qobject::Player {
     }
 
     pub(crate) fn run_menu_command(mut self: Pin<&mut Self>, id: &QString) {
+        let _press = crate::reaction::press("menu item");
         let Some(command) = Command::parse(&id.to_string()) else {
             return;
         };
@@ -3626,9 +3647,12 @@ impl qobject::Player {
         };
         let playing = core.app.model.playing();
         let debug = rvp_app::log::enabled(rvp_app::log::Level::Debug);
-        let beat = playing && debug;
-        if beat != beating {
-            self.as_mut().set_beat_running(beat);
+        if debug && crate::reaction::question(true) {
+            core.engine.ask();
+        }
+        // At Debug also while paused (`crate::reaction`).
+        if debug != beating {
+            self.as_mut().set_beat_running(debug);
         }
         self.as_mut().follow_pointer(debug);
         let Some(core) = self.core_mut() else {
@@ -3644,6 +3668,7 @@ impl qobject::Player {
             return;
         }
         rvp_app::log::set_utc_offset(crate::ffi::bridge::rvp_utc_offset());
+        crate::reaction::tick(playing, processors);
         core.app.log_second(&rvp_app::log::Second {
             drawn,
             processors,

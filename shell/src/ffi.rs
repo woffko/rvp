@@ -123,9 +123,16 @@ pub mod bridge {
         fn rvp_xinput_start(enabled: bool, focus_only: bool, stick: i32);
         /// `QOpenGLContext::getProcAddress` of the current context.
         fn rvp_gl_get_proc_address(name: &str) -> usize;
-        /// Schedules a video frame (mpv's render update callback; any
-        /// thread).
+        /// Has the window's thread update the video and the parts of the
+        /// skin that wait for it (any thread).
         fn rvp_video_request_update();
+        /// Has the window's render thread draw mpv's frame now, whatever
+        /// the window's thread is doing (any thread); false when it cannot
+        /// (the window is hidden, or Qt draws on the window's thread).
+        fn rvp_video_draw() -> bool;
+        /// Whether parts of the skin wait to be shown with the next video
+        /// frame (any thread).
+        fn rvp_video_chrome_waits() -> bool;
         /// Every graphics card's power for the GPU power budget, a line
         /// each: `unit<TAB>draw<TAB>rated<TAB>name`, the unit `W` or `%`
         /// (`cpp/gpu_power.cpp`: NVML unless `nvidia` is false, and on
@@ -226,8 +233,14 @@ pub mod bridge {
         /// Frees the render context (render thread, the video item's
         /// renderer is going away).
         fn rvp_video_release();
+        /// The window's thread has taken an update asked for with
+        /// `rvp_video_request_update`.
+        fn rvp_video_update_taken();
         /// A frame was presented (render thread).
         fn rvp_frame_swapped();
+        /// Windows: a press lay this long in the window thread's queue
+        /// before Qt got it (the window's thread).
+        fn rvp_press_waited(milliseconds: u32);
     }
 }
 
@@ -239,7 +252,16 @@ fn rvp_video_release() {
     crate::video::release();
 }
 
+fn rvp_video_update_taken() {
+    crate::video::update_taken();
+}
+
 fn rvp_frame_swapped() {
     crate::video::presented();
     crate::metrics::frame_swapped();
+    crate::reaction::frame_shown();
+}
+
+fn rvp_press_waited(milliseconds: u32) {
+    crate::reaction::waited(milliseconds);
 }

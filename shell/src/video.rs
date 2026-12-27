@@ -9,6 +9,14 @@
 //! Goal D rule 7: mpv's default `video-timing-offset` is kept and Qt's swap
 //! times are not reported to mpv (`report_swap` is never called).
 //!
+//! A new frame goes to the render thread directly ([`frame_ready`]), not
+//! through the window's thread: mpv holds its core until the frame is drawn
+//! (up to 200 ms, `vo_libmpv`'s `flip_page`), and a window's thread that
+//! waits for that core (a menu reads the tracks, a press pauses or seeks)
+//! could not have it drawn. Each such call then took one or more of these
+//! 200 ms, and the picture stood still whenever the window's thread was
+//! busy (the owner, 2026-12-26).
+//!
 //! With the Direct3D 11 renderer (M12, `render.renderer`) mpv draws into a
 //! native window of its own (`cpp/video_window.cpp`): no render context
 //! then, and the video item stays empty under that window.
@@ -17,12 +25,16 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::time::Instant;
+use std::sync::mpsc::SyncSender;
+use std::time::{Duration, Instant};
 
 use libmpv2::render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType};
 use rvp_engine::{Engine, libmpv2};
 
-use crate::ffi::bridge::{rvp_gl_get_proc_address, rvp_gl_names, rvp_video_request_update};
+use crate::ffi::bridge::{
+    rvp_gl_get_proc_address, rvp_gl_names, rvp_video_chrome_waits, rvp_video_draw,
+    rvp_video_request_update,
+};
 
 /// The player engine; never dropped (see the module comment and
 /// `main::finish` for the shutdown order).
@@ -76,7 +88,8 @@ fn create(engine: &'static Engine) -> Option<RenderContext<'static>> {
     ]);
     match created {
         Ok(mut context) => {
-            context.set_update_callback(rvp_video_request_update);
+            start_late_frames();
+            context.set_update_callback(frame_ready);
             drop(GL_NAMES.set(rvp_gl_names()));
             Some(context)
         }
@@ -87,6 +100,65 @@ fn create(engine: &'static Engine) -> Option<RenderContext<'static>> {
             );
             None
         }
+    }
+}
+
+/// How long a frame that goes with parts of the skin waits for the
+/// window's thread before it is drawn without them.
+const FRAME_WAIT: Duration = Duration::from_millis(20);
+/// Tells [`start_late_frames`]' thread of a frame that waits: the frames
+/// drawn until then.
+static WAITING: OnceLock<SyncSender<u32>> = OnceLock::new();
+/// All frames drawn (wraps).
+static DRAWN_IN_ALL: AtomicU32 = AtomicU32::new(0);
+/// The window's thread did not take a frame in time and has not come back
+/// since: the next frames do not wait for it.
+static WINDOW_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// mpv has a new frame (one of mpv's threads). It is drawn at once on the
+/// render thread, unless parts of the skin wait to be shown with it (Qt
+/// would show them a refresh later otherwise and push the next frame back):
+/// then the window's thread has both drawn, if it comes to it soon.
+fn frame_ready() {
+    let with_skin = rvp_video_chrome_waits();
+    if (!with_skin || WINDOW_BUSY.load(Ordering::Acquire)) && rvp_video_draw() {
+        return;
+    }
+    if let Some(waiting) = WAITING.get() {
+        // Full only while a frame is being waited for already.
+        let _ = waiting.try_send(DRAWN_IN_ALL.load(Ordering::Acquire));
+    }
+    rvp_video_request_update();
+}
+
+/// The window's thread came to an update it was asked for.
+pub fn update_taken() {
+    WINDOW_BUSY.store(false, Ordering::Release);
+}
+
+/// Starts the thread that draws a frame the window's thread did not come
+/// to within [`FRAME_WAIT`].
+fn start_late_frames() {
+    let (sender, waiting) = std::sync::mpsc::sync_channel::<u32>(1);
+    if WAITING.set(sender).is_err() {
+        return;
+    }
+    let started = std::thread::Builder::new()
+        .name("late-frames".to_owned())
+        .spawn(move || {
+            while let Ok(drawn) = waiting.recv() {
+                std::thread::sleep(FRAME_WAIT);
+                if DRAWN_IN_ALL.load(Ordering::Acquire) == drawn {
+                    WINDOW_BUSY.store(true, Ordering::Release);
+                    rvp_video_draw();
+                }
+            }
+        });
+    if let Err(error) = started {
+        rvp_app::log::report(
+            rvp_app::log::Level::Warning,
+            &format!("cannot start the late frames' thread: {error}"),
+        );
     }
 }
 
@@ -159,6 +231,7 @@ fn count_drawn() {
         LONGEST_GAP.fetch_max(now.saturating_sub(last), Ordering::Relaxed);
     }
     DRAWN.fetch_add(1, Ordering::Relaxed);
+    DRAWN_IN_ALL.fetch_add(1, Ordering::Release);
 }
 
 /// The video frames the window drew since the last call and the longest
@@ -195,7 +268,9 @@ pub fn beat() {
     let now = u64::try_from(EPOCH.get_or_init(Instant::now).elapsed().as_micros()).unwrap_or(0);
     let last = LAST_BEAT.swap(now, Ordering::Relaxed);
     if last != 0 {
-        LONGEST_BEAT.fetch_max(now.saturating_sub(last), Ordering::Relaxed);
+        let time = now.saturating_sub(last);
+        LONGEST_BEAT.fetch_max(time, Ordering::Relaxed);
+        crate::reaction::held(Duration::from_micros(time.saturating_sub(BEAT_MS * 1000)));
     }
 }
 

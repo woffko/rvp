@@ -33,6 +33,9 @@ RVP through `[patch.crates-io]` in the workspace manifest. Changes:
   (`mpv_hook_add`), `Mpv::hook_continue` (`mpv_hook_continue`) and
   `Event::Hook { name, id, reply_userdata }` (`MPV_EVENT_HOOK`, which
   upstream reports as `Event::Deprecated`).
+- `Mpv::request_flag` (`mpv_get_property_async`), for the log's measure of
+  how quickly mpv's core answers (`crates/engine/src/engine.rs`,
+  `Engine::ask`, 2026-12-26).
 - Teardown order (2026-11-21): `Mpv::drop` destroys the handle before it
   frees the wakeup callback's box, and `RenderContext::drop` frees the
   context before the update callback's box, as `SoftwareRenderContext`

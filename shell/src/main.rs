@@ -37,6 +37,7 @@ mod player;
 mod player_qobject;
 mod power;
 mod process;
+mod reaction;
 mod recorder;
 mod recycle;
 mod screensaver;

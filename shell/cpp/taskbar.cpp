@@ -6,7 +6,8 @@
 // while another window has the keyboard. Elsewhere these do nothing
 // (Linux's start with the session is src/startup.rs's).
 
-#include "shell.h"
+#include "rvp-shell/cpp/shell.h"
+#include "rvp-shell/src/ffi.cxxqt.h"
 
 #include <QtCore/QAbstractNativeEventFilter>
 #include <QtCore/QCoreApplication>
@@ -131,6 +132,26 @@ void updateButtons()
     state.list->ThumbBarUpdateButtons(window, 3, buttons);
 }
 
+// A press of a key or a mouse button, its release or a turn of the wheel.
+bool isPress(UINT message)
+{
+    switch (message) {
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_LBUTTONDBLCLK:
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
+    case WM_MBUTTONDOWN:
+    case WM_MOUSEWHEEL:
+    case WM_NCLBUTTONDOWN:
+        return true;
+    default:
+        return false;
+    }
+}
+
 class Filter : public QAbstractNativeEventFilter
 {
 public:
@@ -139,6 +160,9 @@ public:
         if (type != "windows_generic_MSG" || Tools::instance == nullptr)
             return false;
         const MSG *msg = static_cast<const MSG *>(message);
+        // Qt leaves the time out of its copy of the message.
+        if (isPress(msg->message))
+            rvp_press_waited(GetTickCount() - static_cast<DWORD>(GetMessageTime()));
         if (msg->message == taskbar().created && msg->hwnd == mainWindow()) {
             addButtons();
         } else if (msg->message == WM_COMMAND && HIWORD(msg->wParam) == THBN_CLICKED) {
