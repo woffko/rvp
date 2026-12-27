@@ -121,6 +121,13 @@ public:
     // false) to the place, maximized too, it had before. Main.qml's
     // `covering` says why.
     Q_INVOKABLE bool cover_screen(QWindow *window, bool cover) const;
+    // Keeps a window from the screen while it is open, or lets it show
+    // again (Windows; false elsewhere): Menus.qml's `warm`.
+    Q_INVOKABLE bool cloak_window(QWindow *window, bool on) const;
+    // Places the window all menus are drawn in (Menus.qml's `sheet`) for a
+    // menu `menu` wide that opens at `at` on the screen, with room for its
+    // submenus (`submenus` wide) on the side they open to; `at` in it.
+    Q_INVOKABLE QPointF place_menu_window(QWindow *window, const QPointF &at, double menu, double submenus) const;
     // A window's shape (M9: classic skins' region.txt): polygons as
     // "x,y x,y ...;..." in its pixels, scaled by `scale` (the skin's
     // zoom), united; empty: rectangular.

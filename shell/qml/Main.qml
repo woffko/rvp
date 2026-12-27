@@ -86,11 +86,32 @@ Window {
     // menu it stayed hidden, or hid again after two seconds there).
     property bool pointerIdle: false
     readonly property bool menuOpen: menuLoader.item !== null && menuLoader.item.current !== null
-        && menuLoader.item.current.visible
+        && menuLoader.item.current.visible && !menuLoader.item.warming
     readonly property bool pointerHidden: pointerIdle && !menuOpen
         && (player.fullscreen || (player.hide_pointer && pointer.overVideo))
     onMenuOpenChanged: wakePointer()
+    // When RVP was last used: a move, a press or a key (Date.now()).
+    property real touchedAt: 0
+    // Makes the context menu ready (Menus.warm) before it is first asked
+    // for: while RVP is the program in use and nobody touched it for a
+    // second, a small step at a time. In fullscreen its menus are drawn in
+    // the window and need none of their own.
+    Timer {
+        id: warmTimer
+        interval: 250
+        repeat: true
+        onTriggered: {
+            if (root.closing || !root.active || root.menuOpen || root.isFullscreen || root.coversScreen
+                || Date.now() - root.touchedAt < 1000)
+                return
+            if (!menuLoader.active)
+                menuLoader.active = true
+            else if (!menuLoader.item.warm())
+                stop()
+        }
+    }
     function wakePointer() {
+        touchedAt = Date.now()
         pointerIdle = false
         idleTimer.restart()
     }
@@ -285,6 +306,11 @@ Window {
         keys.forceActiveFocus()
         if (player.has_option("selftest"))
             selftest.begin()
+        else {
+            // Three seconds for the window and a first file to start.
+            touchedAt = Date.now() + 2000
+            warmTimer.start()
+        }
     }
 
     // True when the point lies on one of the screens.
@@ -1298,6 +1324,7 @@ Window {
                 event.accepted = true
                 return
             }
+            root.touchedAt = Date.now()
             event.accepted = player.key(event.key, event.modifiers)
         }
     }
@@ -3043,7 +3070,7 @@ Window {
                 const before = popupWindows()
                 root.pointerIdle = true
                 const hides = root.pointerHidden
-                menu.popup(20, 20)
+                menuLoader.item.open(menu, 20, 20)
                 const shown = menu.visible
                 root.pointerIdle = true
                 t.check("pointer_shows_over_a_menu", hides && root.menuOpen && !root.pointerHidden,
@@ -3060,7 +3087,7 @@ Window {
                         "popups inside " + root.popupsInside + ", menu " + inside + " (shown " + shown
                             + ", popup windows " + before + " then " + after + "), tooltip "
                             + tipLoader.item.inside + ", window active " + root.active)
-                menu.destroy()
+                menuLoader.item.drop()
             }
             if (full && player.has_skin) {
                 // The bar under the pointer shows on a black backdrop, and
@@ -3275,6 +3302,19 @@ Window {
             else
                 t.check("menu_in_a_window_of_its_own", !root.popupsInside && !menuLoader.item.inside,
                         "popups inside " + root.popupsInside + ", menu inside " + menuLoader.item.inside)
+            // The menu is kept for the next time: brought up to date where
+            // its items stay, its items made anew where they do not.
+            const keptMenu = menuLoader.item.build("context")
+            let keptEntry = null
+            for (let i = 0; i < keptMenu.count && keptEntry === null; ++i)
+                keptEntry = keptMenu.itemAt(i).commandId !== undefined ? keptMenu.itemAt(i) : null
+            const keptLabel = keptEntry.label
+            keptEntry.label = "stale"
+            const refreshed = menuLoader.item.build("context") === keptMenu && keptEntry.label === keptLabel
+            keptMenu.removeItem(keptEntry)
+            const whole = menuLoader.item.build("context") === keptMenu && keptMenu.count === count
+            t.check("menu_is_kept", refreshed && whole,
+                    "brought up to date " + refreshed + ", items made anew " + whole + " (" + keptMenu.count + ")")
             const listCount = menuLoader.item.build("playlist").count
             t.check("playlist_menu_builds", listCount > 5 && root.countCommands(list) > 15,
                     listCount + " top items, " + root.countCommands(list) + " commands")
@@ -3292,6 +3332,15 @@ Window {
             break
         }
         case 201:
+            // The context menu is made ready before anybody asks for it.
+            if (t.before.warmed === undefined) {
+                const more = menuLoader.item.warm()
+                if (more && Date.now() - t.stepStarted < 20000)
+                    break
+                t.check("context_menu_made_ready", !more && menuLoader.item.ready() && !root.menuOpen,
+                        "after " + (Date.now() - t.stepStarted) + " ms, more to do " + more)
+                t.before.warmed = true
+            }
             if (root.settled("menus")) {
                 t.check("menu_closing_press_no_pause", s.pause === t.before.pause,
                         "pause " + t.before.pause + " -> " + s.pause)
@@ -3833,7 +3882,7 @@ Window {
             const colors = { back: "#262628", border: "#3c3c40", text: "#ececf0", selectedText: "#ffffff",
                              selectedBack: "#3a5f96", dimText: "#7c7c84", line: "#46464c" }
             for (const look of [undefined, { colors: colors }]) {
-                // Each build closes and destroys the menu built before.
+                // The skin's colours make another menu than the settings' look.
                 const menu = menuLoader.item.build("playlist", look)
                 let entry = null
                 for (let i = 0; i < menu.count; ++i) {
@@ -3847,7 +3896,7 @@ Window {
                             && same(textWidth(entry.contentItem), plainWidth(entry.contentItem, entryText)),
                         "entry " + JSON.stringify(entryText))
             }
-            menuLoader.item.current.destroy()
+            menuLoader.item.drop()
             t.next()
             break
         }

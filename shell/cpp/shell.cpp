@@ -65,7 +65,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 #include <shlobj_core.h>
+// Tools::cloak_window.
+#pragma comment(lib, "dwmapi.lib")
 // ClipCursor and the monitor calls.
 #pragma comment(lib, "user32.lib")
 // Tools::show_file: the shell's folder view and COM.
@@ -686,6 +689,85 @@ QString Tools::screen_json(QWindow *window) const
         {QStringLiteral("available_height"), available.height()},
     };
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+namespace {
+
+// Closes the menus' window on a press outside it. Qt sends such a press to
+// the popup window that is open, but a menu drawn in that window learns
+// only of those in it.
+class PressOutside : public QObject
+{
+public:
+    QPointer<QWindow> window;
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::NonClientAreaMouseButtonPress:
+        case QEvent::TouchBegin:
+        case QEvent::TabletPress:
+            break;
+        default:
+            return false;
+        }
+        if (window == nullptr || !window->isVisible() || window->type() != Qt::Popup || !object->isWindowType())
+            return false;
+        auto *pointer = static_cast<QPointerEvent *>(event);
+        if (pointer->pointCount() > 0 && !window->geometry().contains(pointer->point(0).globalPosition().toPoint()))
+            window->setVisible(false);
+        return false;
+    }
+};
+
+} // namespace
+
+QPointF Tools::place_menu_window(QWindow *window, const QPointF &at, double menu, double submenus) const
+{
+    const QPoint point = at.toPoint();
+    const int wide = static_cast<int>(std::ceil(menu));
+    const QScreen *screen = QGuiApplication::screenAt(point);
+    if (screen == nullptr)
+        screen = QGuiApplication::primaryScreen();
+    if (window == nullptr || screen == nullptr)
+        return {};
+    // As high as the screen's free part, so that the menus find the places
+    // there they would have in windows of their own; only as wide as they
+    // need, for its buffers' memory, and never the whole screen: a driver
+    // may take an OpenGL window of that size for a fullscreen one.
+    const QRect room = screen->availableGeometry();
+    const int beside = static_cast<int>(std::ceil(submenus));
+    int left = point.x();
+    int right = left + wide + beside;
+    if (right > room.x() + room.width()) {
+        // The submenus that find no room on the right open on the left.
+        right = room.x() + room.width();
+        left = qMin(left, right - wide) - beside;
+    }
+    left = qMax(left, room.x() + (right == room.x() + room.width() ? 1 : 0));
+    static PressOutside filter;
+    if (filter.window == nullptr)
+        QCoreApplication::instance()->installEventFilter(&filter);
+    filter.window = window;
+    window->setGeometry(left, room.y(), right - left, room.height());
+    return point - QPoint(left, room.y());
+}
+
+bool Tools::cloak_window(QWindow *window, bool on) const
+{
+#ifdef Q_OS_WIN
+    if (window == nullptr || QGuiApplication::platformName() != QLatin1String("windows"))
+        return false;
+    const BOOL value = on ? TRUE : FALSE;
+    return SUCCEEDED(DwmSetWindowAttribute(reinterpret_cast<HWND>(window->winId()), DWMWA_CLOAK, &value,
+                                           sizeof(value)));
+#else
+    Q_UNUSED(window)
+    Q_UNUSED(on)
+    return false;
+#endif
 }
 
 bool Tools::cover_screen(QWindow *window, bool cover) const

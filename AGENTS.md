@@ -170,6 +170,29 @@ smoothing for users without SVP, after a study of the engines.
   the log's "mpv_render_context_render() not being called or stuck"
   (2026-12-26). Only a frame that the skin's parts wait for goes through
   the window's thread, for 20 ms at most.
+- A menu keeps its object and its window from one opening to the next
+  (`Menus.qml` `kept`, `refresh`): only texts, keys and marks change where
+  the items stay the same, and a submenu follows when it opens. A window
+  made anew each time held the window's thread for 0.2 to 0.4 s after the
+  menu showed. Only `build` and `drop` destroy a kept menu.
+  On Windows all menus share one transparent window (`Menus.qml`'s
+  `sheet`, placed by `Tools.place_menu_window`; each window has a
+  graphics context of its own, 13 MB and more), elsewhere each has its
+  own. Open a menu through `Menus.show` or `Menus.open`, never by its own
+  `popup`: they place and show that window and give the menu the keys. A
+  press outside that window is no press outside the menu for Qt:
+  `PressOutside` (`shell.cpp`) closes it.
+  `Menus.warm` makes the context menu ready before it is asked for
+  (`Main.qml`'s `warmTimer`: from 3 s after the start, while RVP is in
+  use, not in fullscreen and untouched for a second, a step at a time):
+  the items of all its submenus and, on Windows, the shared window, shown
+  cloaked once (before it first shows, or it flashes up). Check a change
+  there with a click in the middle of it and with a watch on uncloaked
+  windows.
+- No glyph the interface's font lacks in the window's texts (a "✓" was
+  one): to find it Qt reads every installed font on the window's thread,
+  0.7 s on the laptop and 1.2 s on the owner's host. Draw it instead
+  (`Menus.qml` `Mark`).
 - At Debug the log times RVP's reactions, paused too
   (`shell/src/reaction.rs`): presses that waited, took or showed late, the
   window's thread held, mpv's answers, the stages of each menu, and while

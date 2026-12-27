@@ -482,10 +482,20 @@ pub fn engine_program(
     {
         candidates.push(dir.join("whisper").join(name));
     }
-    if !cfg!(windows)
-        && let Some(path) = std::env::var_os("PATH")
-    {
-        candidates.extend(std::env::split_paths(&path).map(|dir| dir.join(name)));
+    if !cfg!(windows) {
+        // Asked for by each menu: looked for once, as a PATH with folders
+        // on slow drives took 0.8 s of the window's thread each time (WSL,
+        // whose PATH holds Windows' folders, 2026-12-26).
+        static ON_PATH: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        candidates.extend(
+            ON_PATH
+                .get_or_init(|| {
+                    std::env::split_paths(&std::env::var_os("PATH")?)
+                        .map(|dir| dir.join(name))
+                        .find(|path| path.is_file())
+                })
+                .clone(),
+        );
     }
     candidates.into_iter().find(|path| path.is_file())
 }

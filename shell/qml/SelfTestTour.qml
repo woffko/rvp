@@ -104,7 +104,7 @@ Item {
         case 4:
             // Where the whole menu fits below.
             menus.active = true
-            menus.item.build("context").popup(Math.round(0.55 * host.width), 60)
+            menus.item.open(menus.item.build("context"), Math.round(0.55 * host.width), 60)
             after(1500)
             break
         case 5:
