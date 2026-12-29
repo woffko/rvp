@@ -5,13 +5,18 @@
 //! On Linux the default output's volume goes through PulseAudio's `pactl`,
 //! which PipeWire answers too (`rvp_platform::pulse`).
 
-use rvp_app::audio::commands::SystemVolume;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Changes the default output device's volume; returns what the OSD shows.
+use rvp_app::audio::commands::{SystemVolume, SystemVolumeDone};
+
+/// The changes asked for until now.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
+/// Changes or reads the default output device's volume.
 ///
 /// # Errors
 /// Fails when the system has no device or refuses the change.
-pub(crate) fn change(change: SystemVolume) -> Result<String, String> {
+fn change(change: SystemVolume) -> Result<SystemVolumeDone, String> {
     #[cfg(windows)]
     {
         windows_change(change).map_err(|error| format!("Master volume: {error}"))
@@ -28,12 +33,13 @@ pub(crate) fn change(change: SystemVolume) -> Result<String, String> {
     }
 }
 
-/// Linux: the changes `pactl` carries out on a thread of its own, so the
-/// window's thread never waits for the sound server (a call can take up to
-/// 2 s, a hung server 4 s a step; the Linux audit's M3). Changes asked
-/// while one runs wait together: steps add up, two mutes cancel, and the
-/// OSD shows the last change's text.
-#[cfg(target_os = "linux")]
+/// Carries the changes out on a thread of its own, so the window's thread
+/// never waits for the sound system (Linux: a `pactl` call can take up to
+/// 2 s, a hung server 4 s a step; the Linux audit's M3. Windows: while its
+/// devices come and go). Changes asked while one runs wait together: steps
+/// add up, two mutes cancel, only the last of several places counts, and the
+/// OSD shows the last change's text. The volume found is told only while no
+/// newer change was asked for: the slider is at that one's place already.
 pub(crate) fn change_later(
     thread: cxx_qt::CxxQtThread<crate::player_qobject::qobject::Player>,
     change: SystemVolume,
@@ -58,7 +64,7 @@ pub(crate) fn change_later(
             .spawn(move || {
                 let queue = QUEUE.get().expect("the queue");
                 loop {
-                    let changes = {
+                    let (changes, number) = {
                         let mut waiting = queue
                             .changes
                             .lock()
@@ -69,16 +75,27 @@ pub(crate) fn change_later(
                                 .wait(waiting)
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
                         }
-                        std::mem::take(&mut *waiting)
+                        (std::mem::take(&mut *waiting), ASKED.load(Ordering::Acquire))
                     };
-                    let mut text = None;
+                    let mut done = SystemVolumeDone::default();
                     for change in changes {
-                        text = Some(self::change(change).unwrap_or_else(|error| error));
+                        let quiet = change == SystemVolume::MasterRead;
+                        match self::change(change) {
+                            Ok(now) => {
+                                done.text = now.text.or(done.text);
+                                done.level = now.level.or(done.level);
+                            }
+                            Err(error) if !quiet => done.text = Some(error),
+                            Err(_) => {}
+                        }
                     }
-                    if let Some(text) = text {
+                    if done != SystemVolumeDone::default() {
                         // Fails only once the window is gone.
                         let _ = thread.queue(move |player| {
-                            player.set_osd(cxx_qt_lib::QString::from(&text));
+                            if ASKED.load(Ordering::Acquire) != number {
+                                done.level = None;
+                            }
+                            player.system_volume_done(&done);
                         });
                     }
                 }
@@ -95,25 +112,33 @@ pub(crate) fn change_later(
         .changes
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if change != SystemVolume::MasterRead {
+        ASKED.fetch_add(1, Ordering::AcqRel);
+    }
     merge(&mut waiting, change);
     queue.wake.notify_one();
 }
 
 /// Adds `change` to the changes waiting: a step after a step adds up, a
-/// mute after a mute takes both back.
-#[cfg(any(target_os = "linux", test))]
+/// place takes that of the step or place before it, a mute after a mute takes both back, and what waits tells the volume
+/// without a reading of its own.
 fn merge(waiting: &mut Vec<SystemVolume>, change: SystemVolume) {
     match (waiting.last_mut(), change) {
         (Some(SystemVolume::MasterStep(sum)), SystemVolume::MasterStep(delta)) => *sum += delta,
+        (
+            Some(last @ (SystemVolume::MasterStep(_) | SystemVolume::MasterSet(_))),
+            SystemVolume::MasterSet(_),
+        ) => *last = change,
         (Some(SystemVolume::MasterMute), SystemVolume::MasterMute) => {
             waiting.pop();
         }
+        (Some(_), SystemVolume::MasterRead) => {}
         _ => waiting.push(change),
     }
 }
 
 #[cfg(windows)]
-fn windows_change(change: SystemVolume) -> windows::core::Result<String> {
+fn windows_change(change: SystemVolume) -> windows::core::Result<SystemVolumeDone> {
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{
         IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender,
@@ -121,9 +146,8 @@ fn windows_change(change: SystemVolume) -> windows::core::Result<String> {
     use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoInitializeEx};
     use windows::Win32::System::Com::{CoCreateInstance, CoUninitialize};
 
-    // SAFETY: FFI point. This runs on the window's thread. COM is joined in
-    // the apartment Qt already chose for it (a second join only counts up
-    // and is balanced below); the enumerator, the device and its volume are
+    // SAFETY: FFI point. This runs on the volume's own thread, which joins
+    // COM for each change and leaves it below; the enumerator, the device and its volume are
     // reference-counted COM objects released when they drop, before COM is
     // left; the event context GUID may be null; no pointer outlives a call.
     #[allow(unsafe_code)]
@@ -145,15 +169,25 @@ fn windows_change(change: SystemVolume) -> windows::core::Result<String> {
                     }
                     .clamp(0.0, 1.0);
                     volume.SetMasterVolumeLevelScalar(level, std::ptr::null())?;
-                    Ok(format!("Master volume: {:.0} %", level * 100.0))
+                    Ok(SystemVolumeDone {
+                        text: Some(format!("Master volume: {:.0} %", level * 100.0)),
+                        level: Some(f64::from(level)),
+                    })
                 }
+                SystemVolume::MasterRead => Ok(SystemVolumeDone {
+                    text: None,
+                    level: Some(f64::from(volume.GetMasterVolumeLevelScalar()?)),
+                }),
                 SystemVolume::MasterMute => {
                     let mute = !volume.GetMute()?.as_bool();
                     volume.SetMute(mute, std::ptr::null())?;
-                    Ok(format!(
-                        "Master volume: {}",
-                        if mute { "mute" } else { "on" }
-                    ))
+                    Ok(SystemVolumeDone {
+                        text: Some(format!(
+                            "Master volume: {}",
+                            if mute { "mute" } else { "on" }
+                        )),
+                        level: None,
+                    })
                 }
             }
         })();
@@ -178,15 +212,20 @@ mod tests {
         merge(&mut waiting, SystemVolume::MasterMute);
         merge(&mut waiting, SystemVolume::MasterMute);
         assert_eq!(waiting, [SystemVolume::MasterStep(5.0)]);
+        // A place stands for what was asked before it.
+        merge(&mut waiting, SystemVolume::MasterRead);
+        merge(&mut waiting, SystemVolume::MasterSet(0.4));
         merge(&mut waiting, SystemVolume::MasterSet(0.5));
         merge(&mut waiting, SystemVolume::MasterStep(-1.0));
         assert_eq!(
             waiting,
-            [
-                SystemVolume::MasterStep(5.0),
-                SystemVolume::MasterSet(0.5),
-                SystemVolume::MasterStep(-1.0)
-            ]
+            [SystemVolume::MasterSet(0.5), SystemVolume::MasterStep(-1.0)]
+        );
+        merge(&mut waiting, SystemVolume::MasterMute);
+        merge(&mut waiting, SystemVolume::MasterSet(0.6));
+        assert_eq!(
+            waiting[2..],
+            [SystemVolume::MasterMute, SystemVolume::MasterSet(0.6)]
         );
     }
 }

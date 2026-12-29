@@ -6,9 +6,11 @@
 
 use std::time::{Duration, Instant};
 
+use rvp_app::view::data_model;
 use rvp_app::volume::{mpv_volume, percent};
 use rvp_app::{App, Settings, UiRequest};
 use rvp_engine::{Engine, PropertyId};
+use rvp_skin::DataModel;
 
 #[test]
 fn the_volume_slider_reaches_the_highest_volume() {
@@ -45,6 +47,14 @@ fn the_volume_slider_reaches_the_highest_volume() {
             std::thread::sleep(Duration::from_millis(10));
             app.drain(&engine, Instant::now());
         }
+        // The control panel's slider shows it by itself, without the main
+        // window's values (it stood still, the owner, 2026-12-29).
+        let mut panel = DataModel::default();
+        app.panel_data(&mut panel);
+        let main = data_model(&app.model, app.library().lists(), app.settings.volume_max);
+        let slider = panel.sliders["CMD_MASTER_VOLUME"];
+        assert!((f64::from(slider.value) - fraction).abs() < 1e-3);
+        assert_eq!(slider, main.sliders["CMD_VOLUME_CTRL"]);
         let volume = app.model.double(PropertyId::Volume).expect("a volume");
         assert!((volume - mpv_volume(shown)).abs() < 1e-3, "{volume}");
         assert!((percent(volume) - shown).abs() < 0.01);

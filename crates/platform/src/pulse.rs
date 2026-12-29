@@ -10,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use rvp_app::audio::commands::SystemVolume;
+use rvp_app::audio::commands::{SystemVolume, SystemVolumeDone};
 
 /// How long one `pactl` call may take.
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -18,11 +18,11 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 pub const RATE: u32 = 48_000;
 pub const CHANNELS: u16 = 2;
 
-/// Changes the default output's volume; returns what the OSD shows.
+/// Changes or reads the default output's volume.
 ///
 /// # Errors
 /// Fails without `pactl` or a sound server, or when the server refuses.
-pub fn change_master(change: SystemVolume) -> Result<String, String> {
+pub fn change_master(change: SystemVolume) -> Result<SystemVolumeDone, String> {
     match change {
         SystemVolume::MasterStep(_) | SystemVolume::MasterSet(_) => {
             let level = match change {
@@ -33,13 +33,23 @@ pub fn change_master(change: SystemVolume) -> Result<String, String> {
                     current + delta
                 }
                 SystemVolume::MasterSet(fraction) => fraction * 100.0,
-                SystemVolume::MasterMute => unreachable!("handled below"),
+                SystemVolume::MasterMute | SystemVolume::MasterRead => {
+                    unreachable!("handled below")
+                }
             }
             .clamp(0.0, 100.0)
             .round();
             pactl(&["set-sink-volume", "@DEFAULT_SINK@", &format!("{level:.0}%")])?;
-            Ok(format!("Master volume: {level:.0} %"))
+            Ok(SystemVolumeDone {
+                text: Some(format!("Master volume: {level:.0} %")),
+                level: Some(level / 100.0),
+            })
         }
+        SystemVolume::MasterRead => Ok(SystemVolumeDone {
+            text: None,
+            level: volume_percent(&pactl(&["get-sink-volume", "@DEFAULT_SINK@"])?)
+                .map(|percent| percent / 100.0),
+        }),
         SystemVolume::MasterMute => {
             let muted = pactl(&["get-sink-mute", "@DEFAULT_SINK@"])?.contains("yes");
             pactl(&[
@@ -47,10 +57,13 @@ pub fn change_master(change: SystemVolume) -> Result<String, String> {
                 "@DEFAULT_SINK@",
                 if muted { "0" } else { "1" },
             ])?;
-            Ok(format!(
-                "Master volume: {}",
-                if muted { "on" } else { "mute" }
-            ))
+            Ok(SystemVolumeDone {
+                text: Some(format!(
+                    "Master volume: {}",
+                    if muted { "on" } else { "mute" }
+                )),
+                level: None,
+            })
         }
     }
 }

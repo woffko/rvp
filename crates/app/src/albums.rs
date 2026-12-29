@@ -453,12 +453,12 @@ impl App {
                 None
             }
             ListAction::MoveTopOfPage => {
-                let top = self.library().shown().top;
+                let top = self.library().first_row(visible);
                 self.library_mut().move_selected(album, Move::Before(top));
                 None
             }
             ListAction::MoveBottomOfPage => {
-                let top = self.library().shown().top;
+                let top = self.library().first_row(visible);
                 let end = (top + visible.max(1)).min(self.library().shown().entries.len());
                 self.library_mut().move_selected(album, Move::Before(end));
                 None

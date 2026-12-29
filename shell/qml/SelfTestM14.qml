@@ -35,6 +35,7 @@ Item {
     property real pointerY: 0
     // The tooltip case 12 opens.
     property var tipShown: null
+    property int oscRound: 0
     // The translation the language steps check (M19): {code, name}.
     property var language: null
     // The fit check's page, when it was shown, and what overflowed.
@@ -210,6 +211,26 @@ Item {
             }
             break
         case 13:
+            if (oscRound === 1) {
+                // In fullscreen the setting is what it says.
+                if (!s.fullscreen && Date.now() - t.stepStarted < 3000)
+                    break
+                player.mouse_leave()
+                player.mouse_move(host.width / 2, host.height - 3)
+                t.check("m14_osc_off_hides_the_bars", s.fullscreen && !player.chrome_shown,
+                        "fullscreen " + s.fullscreen + " shown " + player.chrome_shown)
+                player.run_action("toggle-fullscreen")
+                oscRound = 2
+                break
+            }
+            if (oscRound === 2) {
+                if (s.fullscreen && Date.now() - t.stepStarted < 6000)
+                    break
+                setSetting("skins.osc", true)
+                setSetting("skins.auto-hide", false)
+                t.next()
+                break
+            }
             if (tipShown !== null) {
                 // It opens by the pointer, inside the window (below it
                 // where it fits: a docked playlist leaves room): Qt moves
@@ -224,10 +245,11 @@ Item {
                 tipShown.close()
                 tipShown = null
             }
-            t.check("m14_osc_off_hides_the_bars", !player.chrome_shown, "shown " + player.chrome_shown)
-            setSetting("skins.osc", true)
-            setSetting("skins.auto-hide", false)
-            t.next()
+            // A skin that hides itself in a window keeps its bars there:
+            // nothing else brings its controls back.
+            t.check("m14_osc_off_keeps_the_windows_bars", player.chrome_shown, "shown " + player.chrome_shown)
+            player.run_action("toggle-fullscreen")
+            oscRound = 1
             break
         case 14:
             t.waitFor("m14_skin_back_around_the_video", () => !player.overlay

@@ -141,6 +141,8 @@ pub struct Geometry {
     pub tab_bar: Rect,
     /// One rectangle per album; tabs beyond the bar are clipped away.
     pub tabs: Vec<Rect>,
+    /// The first tab drawn ([`Playlist::first_tab`]).
+    pub first_tab: usize,
     /// What the tabs may cover (the bar without the overflow arrow).
     pub tabs_clip: Rect,
     /// The shown album and the delete mark on its tab.
@@ -252,8 +254,29 @@ pub fn geometry(node: &Node<'_>, playlist: &Playlist) -> Geometry {
     } else {
         bar_clip
     };
+    // The first tab drawn: the one there was, so that no tab moves away
+    // under a click, moved on only for the shown album's to be in view.
+    let first_tab = if overflow && step > 0 {
+        let whole = ((bar.w - right_arrow_width + step - tab_width) / step).max(1);
+        let index = |tab: usize| i32::try_from(tab).unwrap_or(0).min(count - 1);
+        let shown = index(playlist.current_album);
+        index(playlist.first_tab)
+            .min(count - whole)
+            .max(shown + 1 - whole)
+            .min(shown)
+            .max(0)
+    } else {
+        0
+    };
     let tabs: Vec<Rect> = (0..count)
-        .map(|index| Rect::new(bar.x + index * step, bar.y, tab_width, tab_button_height))
+        .map(|index| {
+            Rect::new(
+                bar.x + (index - first_tab) * step,
+                bar.y,
+                tab_width,
+                tab_button_height,
+            )
+        })
         .collect();
     let tab_delete = tabs.get(playlist.current_album).map(|tab| {
         let w = attrs.int_or("AlbumTabDelW", 7);
@@ -279,7 +302,14 @@ pub fn geometry(node: &Node<'_>, playlist: &Playlist) -> Geometry {
         area.right() - TEXT_RIGHT_PADDING
     };
     let rows_area = Rect::new(area.x, area.y, area.w, area.h - LIST_BOTTOM_MARGIN);
-    let (first, first_y) = first_row(playlist.scroll, rows_area, total, row_height);
+    let scroll = match playlist.scroll {
+        // Never past the last page: entries were removed, or the list grew.
+        ListScroll::Entry(index) => {
+            ListScroll::Entry(index.min(total.saturating_sub(visible.max(1))))
+        }
+        ListScroll::End => ListScroll::End,
+    };
+    let (first, first_y) = first_row(scroll, rows_area, total, row_height);
     let scrollbar = needs_scrollbar.then(|| {
         let offset = area.y - (first_y - row_height * i32::try_from(first).unwrap_or(0));
         let content = row_height * i32::try_from(total).unwrap_or(0);
@@ -288,6 +318,7 @@ pub fn geometry(node: &Node<'_>, playlist: &Playlist) -> Geometry {
     Geometry {
         tab_bar: bar,
         tabs,
+        first_tab: usize::try_from(first_tab).unwrap_or(0),
         tabs_clip,
         shown: playlist.current_album,
         tab_delete,
@@ -428,6 +459,7 @@ fn paint_tabs(
             *tab,
             tabs_clip,
         );
+        let mark = geometry.tab_delete.filter(|_| selected);
         list.ops.push(Op::Text(TextOp {
             text: name.clone(),
             font: font(TAB_FONT_PX),
@@ -436,14 +468,14 @@ fn paint_tabs(
             } else {
                 colors.tab_text
             },
-            rect: *tab,
+            rect: mark.map_or(*tab, |mark| tab_text_rect(*tab, mark, name)),
             clip: tabs_clip,
             h_align: HAlign::Center,
             v_align: VAlign::Center,
             ellipsis: true,
             trailing: None,
         }));
-        if selected && let Some(mark) = geometry.tab_delete {
+        if let Some(mark) = mark {
             list.image(
                 atlas,
                 Rect::new(
@@ -470,6 +502,22 @@ fn paint_tabs(
             bar_clip,
         );
     }
+}
+
+/// Where the shown album's name goes: in the middle of its tab, or before
+/// the close mark when it may reach that (by a guess at its length: the
+/// engine has no fonts).
+fn tab_text_rect(tab: Rect, mark: Rect, name: &str) -> Rect {
+    // Seven pixels a letter at the tabs' size.
+    let length = i32::try_from(name.chars().count())
+        .unwrap_or(i32::MAX)
+        .saturating_mul(7);
+    let reach = mark.x - 2 - (tab.x + tab.w / 2);
+    if length / 2 <= reach {
+        return tab;
+    }
+    let left = tab.x + 4;
+    Rect::new(left, tab.y, (mark.x - 2 - left).max(0), tab.h)
 }
 
 /// First entry drawn and the y of its top edge.
@@ -675,6 +723,7 @@ mod tests {
                 Rect::new(70, 0, 70, 22),
                 Rect::new(140, 0, 70, 22),
             ],
+            first_tab: 0,
             tabs_clip: Rect::new(0, 0, 184, 22),
             shown: 1,
             tab_delete: Some(Rect::new(127, 8, 7, 6)),

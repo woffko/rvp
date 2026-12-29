@@ -56,6 +56,22 @@ impl Extra {
     }
 }
 
+/// The rows of the skin's own playlist window, where they show.
+pub(super) fn list_geometry(extras: &[Extra]) -> Option<rvp_skin::playlist::Geometry> {
+    extras
+        .iter()
+        .filter(|extra| extra.lists && extra.shown)
+        .find_map(|extra| extra.chrome.list_geometry())
+}
+
+/// What shows and hides the skin's own playlist window.
+pub(super) fn list_window(extras: &[Extra]) -> Option<&'static str> {
+    extras
+        .iter()
+        .find(|extra| extra.lists)
+        .and_then(|extra| extra.toggle)
+}
+
 impl qobject::Player {
     /// The skin's other windows, made again for a new skin; a window keeps
     /// whether it showed when the new skin has one of the same area.
@@ -164,6 +180,7 @@ impl qobject::Player {
             };
             if extra.lists {
                 data.playlist = main.data.playlist.clone();
+                data.playlist.first_tab = extra.chrome.first_tab();
             }
             if data != extra.chrome.data {
                 extra.chrome.data = data;
@@ -401,7 +418,14 @@ impl qobject::Player {
         let tooltip = core
             .vlc
             .tooltip(&core.app, extra.pointer.tooltip.unwrap_or(""));
-        self.as_mut().set_extra_tooltip(QString::from(&tooltip));
+        // General: "Show tooltips" (M14).
+        let tooltip = if core.app.settings.general.tooltips {
+            tooltip.as_str()
+        } else {
+            ""
+        };
+        let tooltip = QString::from(tooltip);
+        self.as_mut().set_extra_tooltip(tooltip);
         self.as_mut().apply_extra_effects(index, &effects);
         self.sync_extras(false);
     }
@@ -416,6 +440,10 @@ impl qobject::Player {
         else {
             return;
         };
+        let delta = extra.pointer.wheel_step(delta);
+        if delta == 0 {
+            return;
+        }
         let ctx = Self::extra_context(extra, Modifiers::default());
         let effects = extra.pointer.wheel(
             &extra.chrome,

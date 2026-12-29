@@ -603,11 +603,11 @@ fn chapter_listed(names: &str, title: Option<&str>, number: usize) -> bool {
         })
 }
 
-/// `0:01:23` for A-B notices.
+/// `0:01:23` for A-B notices, rounded down as the skins' times are.
 fn clock(seconds: f64) -> String {
     // Media times are far inside u64.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let total = seconds.max(0.0).round() as u64;
+    let total = seconds.max(0.0).floor() as u64;
     format!("{}:{:02}:{:02}", total / 3600, total / 60 % 60, total % 60)
 }
 

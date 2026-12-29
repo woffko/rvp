@@ -16,6 +16,9 @@ Item {
             ? Popup.Item : Popup.Window
         delay: 0
         timeout: 5000
+        // Whole pixels, or the window cuts the last one and the text wraps.
+        implicitWidth: Math.ceil(Math.max(implicitBackgroundWidth,
+                                          implicitContentWidth + leftPadding + rightPadding))
         // The style's own content item, as plain text: a skin's tooltip,
         // or a title in it, shows as written.
         contentItem: Text {

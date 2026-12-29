@@ -309,13 +309,19 @@ impl qobject::Player {
         }
     }
 
-    /// A wheel turn over the video goes to mpv.
-    pub(super) fn controller_wheel(&self, x: f64, y: f64, delta: i32) -> bool {
+    /// A wheel turn over the video goes to mpv, step by step.
+    pub(super) fn controller_wheel(mut self: Pin<&mut Self>, x: f64, y: f64, delta: i32) -> bool {
         if !self.controller_active() || delta == 0 || self.controller_osd_point(x, y).is_none() {
             return false;
         }
-        let name = if delta > 0 { "WHEEL_UP" } else { "WHEEL_DOWN" };
-        self.controller_command("keypress", &[name]);
+        let step = self
+            .as_mut()
+            .core_mut()
+            .map_or(0, |core| core.pointer.wheel_step(delta));
+        if step != 0 {
+            let name = if step > 0 { "WHEEL_UP" } else { "WHEEL_DOWN" };
+            self.controller_command("keypress", &[name]);
+        }
         true
     }
 

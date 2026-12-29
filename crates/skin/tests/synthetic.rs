@@ -1302,3 +1302,141 @@ fn the_deepest_layout_fits_a_small_stack() {
     assert_eq!(deepest, Some(2 * levels + 1));
     assert_eq!(hit.as_deref(), Some("ID_DEEPEST"));
 }
+
+/// A docked playlist with the divider a skin gives it.
+const DIVIDED: &str = "<Skin><MainSkinArea Image='Atlas.png'><Control>
+    <Static Align='Left' Width='4' />
+    <Static Align='Right' Width='4' />
+    <Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='1' ConstSize='100' />
+    <Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='6' IsSplitter='1'
+        MinSplitterSizeLT='120' MinSplitterSizeRB='86' RvpKeepLeft='1' />
+    <Static Align='Client' Contain='CMD_VIDEO_WINDOW' />
+    </Control></MainSkinArea>
+    <PlaylistSkinArea Image='Atlas.png'><Control>
+    <Static Align='Client' Contain='CMD_PLAYLIST_HOLDER'>
+    <Static Align='Client' Contain='CMD_PLAY_LIST_ALBUM_TAB' /></Static>
+    </Control></PlaylistSkinArea></Skin>";
+
+/// The widths of the playlist and of the video beside it.
+fn list_and_video(skin: &Skin, state: &UiState, window: i32) -> (i32, i32) {
+    let placed = layout(skin, "MainSkinArea", window, 100, state).expect("layout");
+    let video = placed.slot("CMD_VIDEO_WINDOW").expect("the video");
+    (placed.list_width().expect("the playlist"), video.w)
+}
+
+/// The playlist takes the width its divider was dragged to, within what
+/// the skin leaves it: `MinSplitterSizeRB` for itself and the divider,
+/// `MinSplitterSizeLT` beside them.
+#[test]
+fn the_dividers_place_is_the_playlists_width() {
+    let skin = skin_of(DIVIDED);
+    let mut state = UiState::default();
+    assert_eq!(list_and_video(&skin, &state, 400), (100, 286));
+    let placed = layout(&skin, "MainSkinArea", 400, 100, &state).expect("layout");
+    let dividers: Vec<_> = (0..placed.nodes.len())
+        .filter(|&node| placed.is_list_divider(node))
+        .map(|node| placed.nodes[node].rect)
+        .collect();
+    assert_eq!(dividers, [Rect::new(290, 0, 6, 100)]);
+    // Where it is, it asks for the width there is.
+    assert_eq!(placed.list_width_at(290), Some(100));
+    state.list_width = placed.list_width_at(240);
+    assert_eq!(list_and_video(&skin, &state, 400), (150, 236));
+    // Not below the list's least, nor into the room beside it.
+    state.list_width = Some(10);
+    assert_eq!(list_and_video(&skin, &state, 400), (80, 306));
+    state.list_width = Some(1000);
+    assert_eq!(list_and_video(&skin, &state, 400), (266, 120));
+    // A window with no room for both keeps the list's least.
+    assert_eq!(list_and_video(&skin, &state, 150), (80, 56));
+    // Closed, there is no list and no divider.
+    state.playlist_attached = false;
+    let placed = layout(&skin, "MainSkinArea", 400, 100, &state).expect("layout");
+    assert_eq!(
+        (placed.list_width(), placed.has_list_divider()),
+        (None, false)
+    );
+}
+
+/// PotPlayer's own default skin names the slot the other way and gives the
+/// list no width: it has the divider's least.
+#[test]
+fn a_list_without_a_width_has_the_dividers_least() {
+    let skin = skin_of(
+        &DIVIDED
+            .replace("CMD_PLAYLIST_TOGGLE", "CMD_CHAT_PLAYLIST_BROADCAST_TOGGLE")
+            .replace("ConstSize='100'", ""),
+    );
+    let mut state = UiState::default();
+    assert_eq!(list_and_video(&skin, &state, 400), (80, 306));
+    state.list_width = Some(150);
+    assert_eq!(list_and_video(&skin, &state, 400), (150, 236));
+    // Without a divider the skin's own width stays, whatever was dragged
+    // in another skin.
+    let skin = skin_of(&DIVIDED.replace("IsSplitter='1'", ""));
+    assert_eq!(list_and_video(&skin, &state, 400).0, 100);
+}
+
+/// The list begins below the skin's own row of tabs, or its albums' tabs
+/// would lie under that row; a row with no tab for it takes no room.
+#[test]
+fn the_playlist_begins_below_the_skins_own_tabs() {
+    let row = |command: &str| {
+        DIVIDED.replace(
+            "ConstSize='100' />",
+            &format!(
+                "ConstSize='100'><Static Align='Top' Height='30'><Static Align='Left' Width='50'>
+                <Button CmdID='{command}' Left='0' Top='0' Width='50' Height='30' />
+                </Static></Static></Static>"
+            ),
+        )
+    };
+    let list = |markup: &str| {
+        let skin = skin_of(markup);
+        let placed = layout(&skin, "MainSkinArea", 400, 100, &UiState::default()).expect("layout");
+        placed.slot("CMD_PLAY_LIST_ALBUM_TAB").expect("the list")
+    };
+    let whole = Rect::new(296, 0, 100, 100);
+    assert_eq!(list(DIVIDED), whole);
+    assert_eq!(list(&row("CMD_CHAT_TAB_SELECT")), whole);
+    assert_eq!(
+        list(&row("CMD_PLAYLIST_TAB_SELECT")),
+        Rect::new(296, 30, 100, 70)
+    );
+}
+
+/// `RvpKeepLeft`: the window's least width leaves the bar its room beside
+/// the docked playlist, whatever the window has now.
+#[test]
+fn the_playlist_leaves_the_bar_its_room() {
+    let skin = skin_of(DIVIDED);
+    let mut state = UiState::default();
+    let least = |state: &UiState, window: i32| {
+        layout(&skin, "MainSkinArea", window, 100, state)
+            .expect("layout")
+            .least_width(state)
+    };
+    for window in [60, 200, 900] {
+        assert_eq!(least(&state, window), Some(120 + 6 + 100 + 8), "{window}");
+    }
+    // A width of the user's own gives way down to the list's least.
+    state.list_width = Some(500);
+    assert_eq!(least(&state, 900), Some(120 + 6 + 80 + 8));
+    state.playlist_attached = false;
+    assert_eq!(least(&state, 900), None);
+    let skin = skin_of(&DIVIDED.replace("RvpKeepLeft='1'", ""));
+    let state = UiState::default();
+    let placed = layout(&skin, "MainSkinArea", 900, 100, &state).expect("layout");
+    assert_eq!(placed.least_width(&state), None);
+}
+
+/// Fullscreen has no larger size: its title bar goes back, as a click on
+/// that button does.
+#[test]
+fn fullscreen_offers_restore() {
+    let mut state = UiState::default();
+    assert!(state.command_visible("CMD_MAX_WINDOW"));
+    state.fullscreen = true;
+    assert!(state.command_visible("CMD_RESTORE_WINDOW"));
+    assert!(!state.command_visible("CMD_MAX_WINDOW"));
+}

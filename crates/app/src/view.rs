@@ -153,6 +153,13 @@ fn output_fourcc(pixel_format: &str, hwdec: Option<&str>) -> String {
         "nv12" => "NV12",
         "yuv420p" => "YV12",
         "yuyv422" => "YUY2",
+        "yuv420p10" | "yuv420p10le" | "p010" | "p010le" => "P010",
+        "yuv420p12" | "yuv420p12le" | "p012" | "p012le" => "P012",
+        "yuv422p" => "YV16",
+        "nv16" => "NV16",
+        "yuv422p10" | "yuv422p10le" | "p210" | "p210le" => "P210",
+        "yuv444p" | "nv24" => "YV24",
+        "yuv444p10" | "yuv444p10le" | "p410" | "p410le" => "Y410",
         "rgb24" | "bgr24" | "rgba" | "bgra" | "bgr0" | "rgb0" => "RGB",
         other => return other.to_ascii_uppercase(),
     };
@@ -173,6 +180,10 @@ fn audio_tag(codec: &str) -> &'static str {
         "tta" => "0x77A1",
         "flac" => "0xF1AC",
         "wavpack" => "0x5756",
+        "opus" => "0x704F",
+        "alac" => "0x6C61",
+        // No wave format has it: a tag of RVP's own.
+        "truehd" | "mlp" => "0x7468",
         pcm if pcm.starts_with("pcm_") => "0x1",
         adpcm if adpcm.starts_with("adpcm_") => "0x2",
         _ => "",
@@ -227,18 +238,9 @@ pub fn data_model(model: &PlayerModel, lists: &Playlists, volume_max: f64) -> Da
             enabled: loaded && duration.is_some(),
         },
     );
-    // The whole slider is 0 to the highest volume (owner, 2026-10-16: it
-    // stopped at 100 % with a higher maximum), in the percent RVP shows;
-    // f32 is exact enough for it.
-    let shown = crate::volume::percent(model.double(PropertyId::Volume).unwrap_or(100.0));
-    #[allow(clippy::cast_possible_truncation)]
-    let volume = (shown / volume_max.max(100.0)).clamp(0.0, 1.0) as f32;
     data.sliders.insert(
         "CMD_VOLUME_CTRL".to_owned(),
-        SliderValue {
-            value: volume,
-            enabled: true,
-        },
+        volume_slider(model, volume_max),
     );
     data.playlist = panel(lists);
     // The shown album's length, of the entries whose duration is known.
@@ -253,6 +255,21 @@ pub fn data_model(model: &PlayerModel, lists: &Playlists, volume_max: f64) -> Da
     data
 }
 
+/// The volume sliders' place. The whole slider is 0 to the highest volume
+/// (owner, 2026-10-16: it stopped at 100 % with a higher maximum), in the
+/// percent RVP shows.
+#[must_use]
+pub fn volume_slider(model: &PlayerModel, volume_max: f64) -> SliderValue {
+    let shown = crate::volume::percent(model.double(PropertyId::Volume).unwrap_or(100.0));
+    // f32 is exact enough for a slider.
+    #[allow(clippy::cast_possible_truncation)]
+    let value = (shown / volume_max.max(100.0)).clamp(0.0, 1.0) as f32;
+    SliderValue {
+        value,
+        enabled: true,
+    }
+}
+
 /// The playlist panel's content: the shown album.
 #[must_use]
 pub fn panel(lists: &Playlists) -> Playlist {
@@ -264,6 +281,8 @@ pub fn panel(lists: &Playlists) -> Playlist {
             .map(|album| album.name.clone())
             .collect(),
         current_album: lists.shown,
+        // The window's own (`Chrome::first_tab`).
+        first_tab: 0,
         entries: shown
             .entries
             .iter()

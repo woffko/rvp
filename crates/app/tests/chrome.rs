@@ -6,11 +6,13 @@ use rvp_app::chrome::{Chrome, Mode};
 use rvp_app::playback::SeekHover;
 use rvp_app::playlist::{Album, Entry, Playlists, Select};
 use rvp_app::pointer::{
-    Button, Context, EDGE_LEFT, EDGE_RIGHT, EDGE_TOP, Effect, ListEffect, Modifiers, Pointer,
+    Button, Context, Cursor, EDGE_LEFT, EDGE_RIGHT, EDGE_TOP, Effect, Focus, ListEffect, Modifiers,
+    Pointer,
 };
 use rvp_app::{Action, Bindings, view};
 use rvp_engine::{PlayerModel, PropertyId, Value};
 use rvp_skin::playlist::ListHit;
+use rvp_skin::state::ListScroll;
 use rvp_skin::{Image, Rect, Skin, SkinArchive};
 
 fn put(image: &mut Image, rect: Rect, color: [u8; 4]) {
@@ -1221,4 +1223,251 @@ fn a_tremble_on_a_playlist_row_is_no_drag() {
             Effect::List(ListEffect::MoveBefore(_))
         ]
     ));
+}
+
+#[test]
+fn the_list_never_starts_past_its_last_page() {
+    let mut chrome = playlist_chrome();
+    let shown = |chrome: &Chrome| {
+        let geometry = chrome.list_geometry().expect("a playlist panel");
+        (
+            geometry.first,
+            geometry.visible,
+            geometry.scrollbar.is_some(),
+        )
+    };
+    chrome.data.playlist.scroll = ListScroll::Entry(95);
+    let (first, visible, _) = shown(&chrome);
+    assert_eq!(first, 100 - visible);
+    // Entries went: the rows before them come into view.
+    chrome.data.playlist.entries.truncate(visible + 3);
+    chrome.data.playlist.scroll = ListScroll::Entry(visible + 1);
+    assert_eq!(shown(&chrome), (3, visible, true));
+    chrome.data.playlist.entries.truncate(4);
+    assert_eq!(shown(&chrome), (0, visible, false));
+}
+
+#[test]
+fn the_shown_albums_tab_is_in_view() {
+    let mut chrome = playlist_chrome();
+    let mut lists = Playlists::default();
+    for index in 1..12 {
+        lists.albums.push(Album::new(&format!("Album {index}")));
+    }
+    let bindings = Bindings::potplayer_defaults();
+    let ctx = Context {
+        width: 400,
+        height: 300,
+        ..window()
+    };
+    for shown in 0..lists.albums.len() {
+        lists.shown = shown;
+        chrome.data = view::data_model(&PlayerModel::new(), &lists, 100.0);
+        let geometry = chrome.list_geometry().expect("a playlist panel");
+        let (tab, clip) = (geometry.tabs[shown], geometry.tabs_clip);
+        assert_eq!(
+            tab.intersect(&clip),
+            tab,
+            "album {shown}: {tab:?} in {clip:?}"
+        );
+        // The first albums stay where they are.
+        assert!(shown > 1 || geometry.tabs[0].x == geometry.tab_bar.x);
+        // The menu of a tab is about its album.
+        if shown > 0 {
+            let (x, y) = list_point(&chrome, ListHit::Tab(shown - 1));
+            assert_eq!(
+                Pointer::default().release(&mut chrome, &bindings, ctx, x, y, Button::Right),
+                vec![
+                    Effect::Focus(Focus::Playlist),
+                    Effect::List(ListEffect::ShowAlbum(shown - 1)),
+                    Effect::List(ListEffect::Menu),
+                ]
+            );
+        }
+    }
+}
+
+/// No tab moves away under a click: the second press of a double click and
+/// a right click after a left one meet the same album.
+#[test]
+fn a_click_on_a_tab_in_view_moves_none() {
+    let mut chrome = playlist_chrome();
+    let mut lists = Playlists::default();
+    for index in 1..12 {
+        lists.albums.push(Album::new(&format!("Album {index}")));
+    }
+    let mut show = |chrome: &mut Chrome, album: usize| {
+        lists.shown = album;
+        let mut data = view::data_model(&PlayerModel::new(), &lists, 100.0);
+        // As the window gives it.
+        data.playlist.first_tab = chrome.first_tab();
+        chrome.data = data;
+        chrome.list_geometry().expect("a playlist panel")
+    };
+    let geometry = show(&mut chrome, 8);
+    let whole =
+        |album: usize| geometry.tabs[album].intersect(&geometry.tabs_clip) == geometry.tabs[album];
+    let in_view: Vec<usize> = (0..12).filter(|&album| whole(album)).collect();
+    assert!(in_view.len() > 2 && in_view.ends_with(&[8]), "{in_view:?}");
+    for &album in &in_view {
+        assert_eq!(
+            show(&mut chrome, album).tabs,
+            geometry.tabs,
+            "album {album}"
+        );
+    }
+    // One beside them comes into view by one tab.
+    let left = show(&mut chrome, in_view[0] - 1);
+    assert_eq!(left.first_tab, in_view[0] - 1);
+}
+
+/// A docked playlist with a divider, in a window of 400 x 300.
+fn divided_chrome() -> Chrome {
+    let markup = "<Skin Version='1.0'>
+<MainSkinArea Image='Atlas.png'>
+<Control>
+\t<Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='1' ConstSize='100' />
+\t<Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='6' IsSplitter='1' MinSplitterSizeLT='120' MinSplitterSizeRB='86' />
+\t<Static Align='Client' Contain='CMD_VIDEO_WINDOW' />
+</Control>
+</MainSkinArea>
+<PlaylistSkinArea Image='Atlas.png'>
+<Control><Static Align='Client' Contain='CMD_PLAY_LIST_ALBUM_TAB' /></Control>
+</PlaylistSkinArea>
+</Skin>
+";
+    let archive = SkinArchive::from_files(
+        "Divided",
+        [
+            ("VideoSkin.xml", markup.as_bytes().to_vec()),
+            ("atlas.png", atlas()),
+        ],
+    );
+    let skin = Skin::load(archive, "VideoSkin.xml").expect("load the skin");
+    let mut chrome = Chrome::new(Box::leak(Box::new(skin)));
+    chrome.resize(Mode::Window, 400, 300).expect("layout");
+    chrome
+}
+
+/// A drag of the divider beside the playlist changes the list's width, and
+/// never moves the window.
+#[test]
+fn the_divider_resizes_the_playlist() {
+    let mut chrome = divided_chrome();
+    assert!(chrome.has_list_slot());
+    // The room beside the list is no limit of this skin's.
+    assert_eq!(chrome.least_width(), 106);
+    let bindings = Bindings::potplayer_defaults();
+    let ctx = Context {
+        width: 400,
+        height: 300,
+        ..window()
+    };
+    let mut pointer = Pointer::default();
+    pointer.moved(&mut chrome, ctx, 296, 150);
+    assert_eq!(pointer.cursor, Cursor::SizeHorizontal);
+    // A click changes nothing.
+    assert!(
+        pointer
+            .press(&mut chrome, ctx, 296, 150, Button::Left)
+            .is_empty()
+    );
+    assert!(
+        pointer
+            .release(&mut chrome, &bindings, ctx, 296, 150, Button::Left)
+            .is_empty()
+    );
+    assert_eq!(chrome.state.list_width, None);
+    // Whichever button ends the drag, the width is kept.
+    for (button, to, width) in [(Button::Left, 256, 140), (Button::Right, 226, 170)] {
+        let list = chrome.layout().and_then(rvp_skin::Layout::list_width);
+        let x = 400 - list.expect("the list") - 4;
+        pointer.press(&mut chrome, ctx, x, 150, Button::Left);
+        assert_eq!(
+            pointer.moved(&mut chrome, ctx, to, 150),
+            vec![Effect::ListWidth { released: false }]
+        );
+        chrome.resize(Mode::Window, 400, 300).expect("layout");
+        assert_eq!(
+            chrome.layout().and_then(rvp_skin::Layout::list_width),
+            Some(width)
+        );
+        // The divider stays under the pointer: nothing more to do.
+        assert!(pointer.moved(&mut chrome, ctx, to, 150).is_empty());
+        assert_eq!(
+            pointer.release(&mut chrome, &bindings, ctx, to, 150, button),
+            vec![Effect::ListWidth { released: true }]
+        );
+    }
+    // The window may get as narrow as the list's least leaves it.
+    assert_eq!(chrome.least_width(), 86);
+}
+
+/// The thumb stays under the pointer that takes it, and a slider with a
+/// middle has it.
+#[test]
+fn a_sliders_thumb_stays_under_the_pointer() {
+    let mut chrome = chrome();
+    let rect = chrome
+        .layout()
+        .and_then(|placed| placed.find_command("CMD_VOLUME_CTRL"))
+        .expect("volume")
+        .rect;
+    let mut at =
+        |x: i32| match Pointer::default().press(&mut chrome, window(), x, rect.y + 1, Button::Left)
+            [..]
+        {
+            [Effect::VolumeFraction(fraction)] => fraction,
+            ref other => panic!("{other:?}"),
+        };
+    // 20 wide with a thumb of 2: the thumb's middle runs from 1 to 19.
+    assert!(at(rect.x).abs() < 1e-9);
+    assert!((at(rect.x + 10) - 0.5).abs() < 1e-9);
+    assert!((at(rect.x + 19) - 1.0).abs() < 1e-9);
+}
+
+/// A thumb of one pixel (BlackSpace's volume) has no middle to take: the
+/// slider's first and last pixel are its ends.
+#[test]
+fn a_thin_thumb_reaches_both_ends() {
+    let markup = VIDEO_SKIN.replace("ThumbWidth='2'", "ThumbWidth='1'");
+    let archive = SkinArchive::from_files(
+        "Thin",
+        [
+            ("VideoSkin.xml", markup.into_bytes()),
+            ("atlas.png", atlas()),
+        ],
+    );
+    let skin = Skin::load(archive, "VideoSkin.xml").expect("load the skin");
+    let mut chrome = Chrome::new(Box::leak(Box::new(skin)));
+    chrome.resize(Mode::Window, WIDTH, HEIGHT).expect("layout");
+    let rect = chrome
+        .layout()
+        .and_then(|placed| placed.find_command("CMD_VOLUME_CTRL"))
+        .expect("volume")
+        .rect;
+    for (x, end) in [(rect.x, 0.0), (rect.right() - 1, 1.0)] {
+        assert_eq!(
+            Pointer::default().press(&mut chrome, window(), x, rect.y + 1, Button::Left),
+            vec![Effect::VolumeFraction(end)]
+        );
+    }
+}
+
+#[test]
+fn a_touchpads_small_turns_add_up_to_a_step() {
+    let mut pointer = Pointer::default();
+    // A wheel's notch is a step at once, a fast turn's too.
+    assert_eq!(pointer.wheel_step(120), 120);
+    assert_eq!(pointer.wheel_step(-240), -120);
+    // Its sideways parts, with no turn of their own, take nothing back.
+    let steps: Vec<i32> = [30, 0, 30, 30, 0, 30, 30, 30, 30, 30]
+        .into_iter()
+        .map(|part| pointer.wheel_step(part))
+        .collect();
+    assert_eq!(steps, [0, 0, 0, 0, 0, 120, 0, 0, 0, 120]);
+    // The other way begins anew.
+    assert_eq!(pointer.wheel_step(100), 0);
+    assert_eq!(pointer.wheel_step(-30), 0);
+    assert_eq!(pointer.wheel_step(-90), -120);
 }

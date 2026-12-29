@@ -42,9 +42,6 @@
 			<UserMenu Name='EQMenu'>
 				<MenuItem CmdID='CMD_POPUPMENU_AUDIO_EQULIZER' NoSubMenu='1' />
 			</UserMenu>
-			<UserMenu Name='VideoDeviceMenu'>
-				<MenuItem CmdID='CMD_POPUPMENU_VIDEO_DEVICE' NoSubMenu='1' />
-			</UserMenu>
 			<UserMenu Name='ProfileMenu'>
 				<MenuItem CmdID='CMD_POPUPMENU_ETC' NoSubMenu='1' />
 			</UserMenu>
@@ -129,8 +126,8 @@
 				<Button Tooltip='Show the playlist' CmdID='CMD_PLAYLIST_WINDOW_OPEN' Left='0' Top='0' Width='4' Height='{grip-open.h}' VertCenter='1' ImageLeft='{grip-open.x}' ImageTop='{grip-open.y}' />
 			</Static>
 			<Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='1' ConstSize='300' />
-			<Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='6' IsSplitter='1' MinSplitterSizeLT='465' MinSplitterSizeRB='240' ImageLeft='{splitter.x}' ImageTop='{splitter.y}' ImageWidth='{splitter.w}' ImageHeight='{splitter.h}'>
-				<Button Tooltip='Hide the playlist< >Separate playlist' CmdID='CMD_ATTACH_WINDOW_CLOSE' AltCmdID='CMD_ATTACH_PLAYLIST' Left='0' Top='0' Width='6' Height='{grip-close.h}' VertCenter='1' ImageLeft='{grip-close.x}' ImageTop='{grip-close.y}' />
+			<Static Align='Right' Contain='CMD_PLAYLIST_TOGGLE' Width='6' IsSplitter='1' MinSplitterSizeLT='326' MinSplitterSizeRB='286' RvpKeepLeft='1' ImageLeft='{splitter.x}' ImageTop='{splitter.y}' ImageWidth='{splitter.w}' ImageHeight='{splitter.h}'>
+				<Button Tooltip='Hide the playlist' CmdID='CMD_ATTACH_WINDOW_CLOSE' Left='0' Top='0' Width='6' Height='{grip-close.h}' VertCenter='1' ImageLeft='{grip-close.x}' ImageTop='{grip-close.y}' />
 			</Static>
 			<Static Align='Bottom' Height='76' LeftMargin='4' RightMargin='4' ImageLeft='{bottom-bar.x}' ImageTop='{bottom-bar.y}' ImageWidth='{bottom-bar.w}' ImageHeight='{bottom-bar.h}'>
 #include<ControlBar.txt>
@@ -181,7 +178,7 @@
 					<Button Tooltip='Remove the selected files' CmdID='CMD_PLAYLIST_DEL' Left='-34' Top='10' Width='26' Height='24' ImageLeft='{btn-remove.x}' ImageTop='{btn-remove.y}' />
 
 					<Image Left='10' Top='46' Width='{cap-fps.w}' Height='{cap-fps.h}' ImageLeft='{cap-fps.x}' ImageTop='{cap-fps.y}' ImageWidth='{cap-fps.w}' ImageHeight='{cap-fps.h}' />
-					<PicLabel CmdID='CMD_VIDEO_OUT_FPS_MESSAGE' Left='32' Top='46' Width='36' Height='{pl-digits-alt.h}' HoriAlignment='2' ImageLeft='{pl-digits-alt.x}' ImageTop='{pl-digits-alt.y}' ImageWidth='{pl-digits-alt.tw}' ImageHeight='{pl-digits-alt.h}' />
+					<PicLabel CmdID='CMD_VIDEO_OUT_FPS_MESSAGE' Left='26' Top='46' Width='42' Height='{pl-digits-alt.h}' HoriAlignment='2' ImageLeft='{pl-digits-alt.x}' ImageTop='{pl-digits-alt.y}' ImageWidth='{pl-digits-alt.tw}' ImageHeight='{pl-digits-alt.h}' />
 					<Image Left='70' Top='46' Width='{cap-slash-tiny.w}' Height='{cap-slash-tiny.h}' ImageLeft='{cap-slash-tiny.x}' ImageTop='{cap-slash-tiny.y}' ImageWidth='{cap-slash-tiny.w}' ImageHeight='{cap-slash-tiny.h}' />
 					<PicLabel CmdID='CMD_VIDEO_CODEC_FPS_MESSAGE' Left='78' Top='46' Width='42' Height='{pl-digits.h}' ImageLeft='{pl-digits.x}' ImageTop='{pl-digits.y}' ImageWidth='{pl-digits.tw}' ImageHeight='{pl-digits.h}' />
 					<Image Left='128' Top='46' Width='{cap-size.w}' Height='{cap-size.h}' ImageLeft='{cap-size.x}' ImageTop='{cap-size.y}' ImageWidth='{cap-size.w}' ImageHeight='{cap-size.h}' />
@@ -269,8 +266,8 @@
 				<Static State='CMD_PAGE_CONTROL' PageIndex='3' Left='82' Top='34' Width='230' Height='136' LeftMargin='6' RightMargin='6' TopMargin='6' BottomMargin='6' ImageLeft='{cp-page.x}' ImageTop='{cp-page.y}' ImageWidth='{cp-page.w}' ImageHeight='{cp-page.h}'>
 					<Image Left='10' Top='15' Width='{cap-repeat.w}' Height='{cap-repeat.h}' ImageLeft='{cap-repeat.x}' ImageTop='{cap-repeat.y}' ImageWidth='{cap-repeat.w}' ImageHeight='{cap-repeat.h}' />
 					<Button Tooltip='Set point A' CmdID='ID_PLAY_REPEAT_START_SET' Left='56' Top='8' Width='22' Height='20' ImageLeft='{t-a.x}' ImageTop='{t-a.y}' />
-					<Label CmdID='CMD_REPEAT_START_MESSAGE' Left='80' Top='8' Width='50' Height='20' HoriAlignment='1' VertAlignment='1' FontName='Segoe UI' FontSize='11' ColorX='{cp-text.x}' ColorY='{cp-text.y}' />
-					<Label CmdID='CMD_REPEAT_END_MESSAGE' Left='130' Top='8' Width='50' Height='20' HoriAlignment='1' VertAlignment='1' FontName='Segoe UI' FontSize='11' ColorX='{cp-text.x}' ColorY='{cp-text.y}' />
+					<Label CmdID='CMD_REPEAT_START_MESSAGE' Left='79' Top='8' Width='48' Height='20' HoriAlignment='1' VertAlignment='1' FontName='Segoe UI' FontSize='10' ColorX='{cp-text.x}' ColorY='{cp-text.y}' />
+					<Label CmdID='CMD_REPEAT_END_MESSAGE' Left='131' Top='8' Width='48' Height='20' HoriAlignment='1' VertAlignment='1' FontName='Segoe UI' FontSize='10' ColorX='{cp-text.x}' ColorY='{cp-text.y}' />
 					<Button Tooltip='Set point B' CmdID='ID_PLAY_REPEAT_STOP_SET' Left='180' Top='8' Width='22' Height='20' ImageLeft='{t-b.x}' ImageTop='{t-b.y}' />
 					<Button Tooltip='Clear the repeat' CmdID='ID_PLAY_REPEAT_RESET' Left='204' Top='8' Width='20' Height='20' ImageLeft='{btn-reset-tiny.x}' ImageTop='{btn-reset-tiny.y}' />
 					<Image Left='10' Top='45' Width='{cap-seek.w}' Height='{cap-seek.h}' ImageLeft='{cap-seek.x}' ImageTop='{cap-seek.y}' ImageWidth='{cap-seek.w}' ImageHeight='{cap-seek.h}' />
@@ -280,7 +277,7 @@
 					<Button Tooltip='1 minute forward< >5 minutes forward' CmdID='ID_PLAYBACK_1MIN_FORW' AltCmdID='ID_PLAYBACK_5MIN_FORW' Left='182' Top='38' Width='40' Height='20' ImageLeft='{t-forward-1m.x}' ImageTop='{t-forward-1m.y}' />
 					<Image Left='10' Top='75' Width='{cap-speed.w}' Height='{cap-speed.h}' ImageLeft='{cap-speed.x}' ImageTop='{cap-speed.y}' ImageWidth='{cap-speed.w}' ImageHeight='{cap-speed.h}' />
 					<Button Tooltip='Slower' CmdID='ID_PLAY_SPEED_SLOWER' Left='98' Top='68' Width='40' Height='20' ImageLeft='{btn-minus.x}' ImageTop='{btn-minus.y}' />
-					<Button Tooltip='Normal speed' CmdID='ID_PLAY_SPEED_NORMAL' Left='140' Top='68' Width='40' Height='20' ImageLeft='{t-speed-1x.x}' ImageTop='{t-speed-1x.y}' />
+					<Button Tooltip='Normal speed, or the last one again' CmdID='ID_PLAY_SPEED_NORMAL' Left='140' Top='68' Width='40' Height='20' ImageLeft='{t-speed-1x.x}' ImageTop='{t-speed-1x.y}' />
 					<Button Tooltip='Faster' CmdID='ID_PLAY_SPEED_FASTER' Left='182' Top='68' Width='40' Height='20' ImageLeft='{btn-plus.x}' ImageTop='{btn-plus.y}' />
 					<Image Left='10' Top='105' Width='{cap-audio-sync.w}' Height='{cap-audio-sync.h}' ImageLeft='{cap-audio-sync.x}' ImageTop='{cap-audio-sync.y}' ImageWidth='{cap-audio-sync.w}' ImageHeight='{cap-audio-sync.h}' />
 					<Button Tooltip='Audio earlier' CmdID='ID_AUDIO_FASTER' Left='98' Top='98' Width='40' Height='20' ImageLeft='{btn-earlier-wide.x}' ImageTop='{btn-earlier-wide.y}' />
@@ -289,7 +286,7 @@
 				</Static>
 
 				<Static State='CMD_PAGE_CONTROL' PageIndex='4' Left='82' Top='34' Width='230' Height='136' LeftMargin='6' RightMargin='6' TopMargin='6' BottomMargin='6' ImageLeft='{cp-page.x}' ImageTop='{cp-page.y}' ImageWidth='{cp-page.w}' ImageHeight='{cp-page.h}'>
-					<Button Tooltip='Source aspect' CmdID='ID_SOURCE_RATIO' DownFlag='1' Left='8' Top='8' Width='50' Height='20' ImageLeft='{t-ratio-source.x}' ImageTop='{t-ratio-source.y}' />
+					<Button Tooltip='As the file says' CmdID='ID_AUTO_RATIO' DownFlag='1' Left='8' Top='8' Width='50' Height='20' ImageLeft='{t-ratio-source.x}' ImageTop='{t-ratio-source.y}' />
 					<Button Tooltip='4:3' CmdID='ID_4_3_RATIO' DownFlag='1' Left='62' Top='8' Width='50' Height='20' ImageLeft='{t-ratio-4-3.x}' ImageTop='{t-ratio-4-3.y}' />
 					<Button Tooltip='16:9' CmdID='ID_16_9_RATIO' DownFlag='1' Left='8' Top='32' Width='50' Height='20' ImageLeft='{t-ratio-16-9.x}' ImageTop='{t-ratio-16-9.y}' />
 					<Button Tooltip='16:10' CmdID='ID_16_10_RATIO' DownFlag='1' Left='62' Top='32' Width='50' Height='20' ImageLeft='{t-ratio-16-10.x}' ImageTop='{t-ratio-16-10.y}' />

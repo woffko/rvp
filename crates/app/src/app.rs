@@ -317,6 +317,16 @@ pub(crate) struct Place {
     pub(crate) playing: bool,
 }
 
+/// The system's master and wave volume (0 to 1) as RVP set or read them
+/// last.
+#[derive(Debug, Default)]
+struct SystemLevels {
+    master: Option<f64>,
+    wave: Option<f64>,
+    /// The wave volume was asked for and not changed since.
+    wave_asked: bool,
+}
+
 /// The application core.
 // Independent flags of the playback state (the end handled, the next entry
 // to play, filters waiting near the end, the first start), not a mode.
@@ -330,6 +340,11 @@ pub struct App {
     tracking: Tracking,
     /// The end of the file that plays was handled (moved on or stayed).
     pub(crate) end_handled: bool,
+    /// The list has still to scroll to the entry that began to play
+    /// ([`App::follow_playing`]).
+    follow_playing: bool,
+    /// The system's volumes, for the slider.
+    system_levels: SystemLevels,
     /// The shell loads libdvdnav and libbluray (M16).
     pub(crate) disc_menus_available: (bool, bool),
     /// A disc for the shell to start with its menus.
@@ -563,6 +578,8 @@ impl App {
             library: Library::open(state_dir)?,
             tracking: Tracking::On,
             end_handled: false,
+            follow_playing: false,
+            system_levels: SystemLevels::default(),
             disc_menus_available: (false, false),
             disc_request: None,
             disc_playing: None,
@@ -1051,7 +1068,7 @@ impl App {
                 self.library.remove_album(target);
             }
             ListEffect::ScrollBy(rows) => {
-                let top = self.library.shown().top;
+                let top = self.library.first_row(visible);
                 let top = if rows < 0 {
                     top.saturating_sub(rows.unsigned_abs() as usize)
                 } else {
@@ -1099,6 +1116,7 @@ impl App {
             self.reset_shuffle();
         }
         self.library.set_playing(album, index);
+        self.follow_playing = true;
         self.end_handled = false;
         self.play_on_load = !paused;
         self.tracking = Tracking::Loading;
@@ -1124,6 +1142,22 @@ impl App {
             return Ok(());
         }
         engine.load_with_options(&path, &options)
+    }
+
+    /// Scrolls the list to the entry that began to play, once: the panel
+    /// shows `visible` rows. Another album's list stays where the user
+    /// left it.
+    pub fn follow_playing(&mut self, visible: usize) {
+        if !std::mem::take(&mut self.follow_playing) {
+            return;
+        }
+        let lists = self.library.lists();
+        let shown = lists.shown;
+        if lists.playing == Some(shown)
+            && let Some((index, _)) = self.library.playing()
+        {
+            self.library.reveal(shown, index, visible);
+        }
     }
 
     /// Moves to the next (`1`) or previous (`-1`) playable entry: the
@@ -1341,7 +1375,7 @@ impl App {
             Action::ContextMenu => return Some(UiRequest::ContextMenu),
             Action::TogglePlaylist => return Some(UiRequest::TogglePlaylist),
             Action::ImportPlaylists => return Some(UiRequest::ImportPlaylists),
-            Action::ToggleSubtitles => engine.toggle_subtitles(),
+            Action::ToggleSubtitles => return self.toggle_subtitles(engine),
             Action::ToggleNormalizer => {
                 self.settings.normalizer.enabled = !self.settings.normalizer.enabled;
                 self.configure_normalizer();
@@ -1495,7 +1529,7 @@ impl App {
             return self.album_command(engine, action, visible);
         }
         // Whether the album changed is already in the library's state.
-        let _changed = match action {
+        let changed = match action {
             ListAction::Play => {
                 cursor.is_some_and(|index| self.play_entry(engine, album, index, false).is_ok())
             }
@@ -1539,6 +1573,18 @@ impl App {
             // App::album_command.
             _ => false,
         };
+        // The moved entries stay in view.
+        let selected = &self.library.shown().selected;
+        let moved = match action {
+            ListAction::MoveUp | ListAction::MoveTop => selected.first(),
+            ListAction::MoveDown | ListAction::MoveBottom => selected.last(),
+            _ => None,
+        };
+        if let Some(&index) = moved
+            && changed
+        {
+            self.library.reveal(album, index, visible);
+        }
         None
     }
 
@@ -1996,7 +2042,7 @@ impl App {
             crate::audio::VolumeMethod::Player => {
                 self.set_volume(engine, self.volume_percent() + delta)
             }
-            crate::audio::VolumeMethod::Wave => crate::audio::commands::change_wave(engine, delta),
+            crate::audio::VolumeMethod::Wave => self.change_wave(engine, delta),
             crate::audio::VolumeMethod::Master => Some(UiRequest::SystemVolume(
                 crate::audio::commands::SystemVolume::MasterStep(delta),
             )),
@@ -2166,15 +2212,92 @@ impl App {
                 self.set_volume(engine, fraction * self.settings.volume_max.max(100.0))
             }
             crate::audio::VolumeMethod::Wave => {
-                let volume = (fraction * 100.0).clamp(0.0, 100.0);
-                engine
-                    .set_double("ao-volume", volume)
-                    .ok()
-                    .map(|()| UiRequest::Osd(format!("Wave volume: {volume:.0} %")))
+                self.set_wave_volume(engine, (fraction * 100.0).clamp(0.0, 100.0))
             }
-            crate::audio::VolumeMethod::Master => Some(UiRequest::SystemVolume(
-                crate::audio::commands::SystemVolume::MasterSet(fraction.clamp(0.0, 1.0)),
-            )),
+            crate::audio::VolumeMethod::Master => {
+                let fraction = fraction.clamp(0.0, 1.0);
+                self.system_volume_is(fraction);
+                Some(UiRequest::SystemVolume(
+                    crate::audio::commands::SystemVolume::MasterSet(fraction),
+                ))
+            }
+        }
+    }
+
+    /// Shows or hides the subtitles, and says which: between two lines
+    /// nothing else tells.
+    fn toggle_subtitles(&mut self, engine: &Engine) -> Option<UiRequest> {
+        let show = !self.model.flag(PropertyId::SubVisibility).unwrap_or(true);
+        engine
+            .post_known(
+                &mut self.model,
+                PropertyId::SubVisibility,
+                Value::Flag(show),
+            )
+            .ok()?;
+        let state = if show { "on" } else { "off" };
+        Some(UiRequest::Osd(format!("Subtitles: {state}")))
+    }
+
+    /// The wave volume by `delta` percent.
+    pub(crate) fn change_wave(&mut self, engine: &Engine, delta: f64) -> Option<UiRequest> {
+        let volume = engine.get_double("ao-volume")? + delta;
+        self.set_wave_volume(engine, volume.clamp(0.0, 100.0))
+    }
+
+    /// The wave volume (mpv's `ao-volume`), 0 to 100.
+    pub(crate) fn set_wave_volume(&mut self, engine: &Engine, volume: f64) -> Option<UiRequest> {
+        engine.set_double("ao-volume", volume).ok()?;
+        self.system_levels.wave = Some(volume / 100.0);
+        self.system_levels.wave_asked = false;
+        Some(UiRequest::Osd(format!("Wave volume: {volume:.0} %")))
+    }
+
+    /// The system's master volume is at `level` (0 to 1).
+    pub fn system_volume_is(&mut self, level: f64) {
+        self.system_levels.master = Some(level);
+    }
+
+    /// The wave volume for the slider, once a second while it is the
+    /// volume method: the system's mixer changes it too, which mpv tells
+    /// only when it is asked. True when it changed.
+    pub fn wave_tick(&mut self, engine: &Engine) -> bool {
+        if self.settings.audio.volume_method != crate::audio::VolumeMethod::Wave {
+            return false;
+        }
+        let before = self.system_levels.wave;
+        let answer = engine.take_wave_volume();
+        // An answer to a question from before RVP's own change is old.
+        if self.system_levels.wave_asked
+            && let Some(volume) = answer
+        {
+            self.system_levels.wave = Some(volume / 100.0);
+        }
+        self.system_levels.wave_asked = engine.ask_wave_volume();
+        self.system_levels.wave != before
+    }
+
+    /// The volume sliders' place: what they set, which with the Volume
+    /// Control page's other methods is the system's volume; RVP's own
+    /// while that is not known yet.
+    #[must_use]
+    pub fn volume_slider(&self) -> rvp_skin::SliderValue {
+        let level = match self.settings.audio.volume_method {
+            crate::audio::VolumeMethod::Player => None,
+            crate::audio::VolumeMethod::Master => self.system_levels.master,
+            crate::audio::VolumeMethod::Wave => self.system_levels.wave,
+        };
+        match level {
+            Some(level) => {
+                // f32 is exact enough for a slider.
+                #[allow(clippy::cast_possible_truncation)]
+                let value = level.clamp(0.0, 1.0) as f32;
+                rvp_skin::SliderValue {
+                    value,
+                    enabled: true,
+                }
+            }
+            None => crate::view::volume_slider(&self.model, self.settings.volume_max),
         }
     }
 

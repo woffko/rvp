@@ -80,6 +80,12 @@ pub struct ResumeState {
     /// `shell/qml/Settings.qml`): Preferences opens there again.
     #[serde(default)]
     pub settings_page: Option<String>,
+    /// The playlist beside the video was closed.
+    #[serde(default)]
+    pub playlist_hidden: bool,
+    /// The width its divider was dragged to.
+    #[serde(default)]
+    pub playlist_width: Option<i32>,
 }
 
 /// The subtitles chosen in one file: the first (`None`: off) and the
@@ -116,6 +122,8 @@ impl Default for ResumeState {
             audio_skin: false,
             mode_windows: BTreeMap::new(),
             settings_page: None,
+            playlist_hidden: false,
+            playlist_width: None,
         }
     }
 }
@@ -159,6 +167,16 @@ impl ResumeState {
             audio_skin: pick(disk.audio_skin, &base.audio_skin, &ours.audio_skin),
             mode_windows: merge_map(disk.mode_windows, &base.mode_windows, &ours.mode_windows),
             settings_page: pick(disk.settings_page, &base.settings_page, &ours.settings_page),
+            playlist_hidden: pick(
+                disk.playlist_hidden,
+                &base.playlist_hidden,
+                &ours.playlist_hidden,
+            ),
+            playlist_width: pick(
+                disk.playlist_width,
+                &base.playlist_width,
+                &ours.playlist_width,
+            ),
         };
         drop_oldest(&mut merged.positions, |position| position.sequence);
         drop_oldest(&mut merged.audio_tracks, |track| track.sequence);
@@ -351,6 +369,15 @@ impl ResumeStore {
     pub fn set_panel(&mut self, position: (i32, i32)) {
         if self.state.panel != Some(position) {
             self.state.panel = Some(position);
+            self.dirty = true;
+        }
+    }
+
+    /// Whether the playlist beside the video shows, and its width.
+    pub fn set_playlist(&mut self, hidden: bool, width: Option<i32>) {
+        if (self.state.playlist_hidden, self.state.playlist_width) != (hidden, width) {
+            self.state.playlist_hidden = hidden;
+            self.state.playlist_width = width;
             self.dirty = true;
         }
     }

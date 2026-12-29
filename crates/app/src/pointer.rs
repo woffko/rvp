@@ -128,6 +128,11 @@ pub enum Effect {
     StartMove,
     /// Let the window system resize the window at these edges.
     StartResize(i32),
+    /// The docked playlist's divider was dragged (the skin's state has the
+    /// width: lay it out again), or let go (`released`: keep it).
+    ListWidth {
+        released: bool,
+    },
     /// Something in the playlist panel.
     List(ListEffect),
     /// Which part of the window gets the keyboard.
@@ -311,6 +316,13 @@ enum Drag {
     Thumb {
         grab: i32,
     },
+    /// The divider beside the docked playlist, grabbed this far from its
+    /// left edge.
+    Divider {
+        grab: i32,
+        /// Its place changed since the press.
+        moved: bool,
+    },
 }
 
 /// Mouse state of one window.
@@ -326,6 +338,8 @@ pub struct Pointer {
     pub cursor: Cursor,
     /// The pointer was over the seek bar at the last move.
     over_seek_bar: bool,
+    /// The part of a wheel's step turned so far.
+    wheel: i32,
     /// X1 or X2 is held, and whether the wheel turned since.
     x_held: Option<Button>,
     x_wheeled: bool,
@@ -340,6 +354,7 @@ impl Default for Pointer {
             tooltip: None,
             cursor: Cursor::Arrow,
             over_seek_bar: false,
+            wheel: 0,
             x_held: None,
             x_wheeled: false,
         }
@@ -458,6 +473,8 @@ enum Target {
     Control(Hit<'static>),
     TitleBar,
     Video,
+    /// The divider beside the docked playlist, by its left edge.
+    Divider(i32),
     List(ListHit),
     /// Skin without a control (frame, bar backgrounds, playlist).
     Background,
@@ -559,6 +576,17 @@ fn target(chrome: &Chrome, ctx: Context, x: i32, y: i32) -> Target {
                 rvp_skin::playlist::hit(&geometry, chrome.data.playlist.entries.len(), x, y)
             })
             .map_or(Target::Background, Target::List),
+        Some(Hit::Slot { node, .. })
+            if chrome
+                .layout()
+                .is_some_and(|placed| placed.is_list_divider(node)) =>
+        {
+            Target::Divider(
+                chrome
+                    .layout()
+                    .map_or(x, |placed| placed.nodes[node].rect.x),
+            )
+        }
         // Fullscreen bars cover only part of the screen: the rest is video.
         None if chrome.mode() == crate::chrome::Mode::Fullscreen => Target::Video,
         _ => Target::Background,
@@ -575,11 +603,36 @@ fn slider_node(chrome: &Chrome, element: usize) -> Option<usize> {
         .position(|node| node.element.id == element && node.kind == Kind::Slider)
 }
 
-/// Where the pointer is along the slider's node.
+/// Where the pointer is along the slider's node: the middle of its thumb
+/// comes there (`rvp_skin::paint` moves it over the length less its own),
+/// so the thumb stays under the pointer and a slider with a middle has it.
+/// The seek bar's times and marks lie along its whole length.
 fn slider_fraction(chrome: &Chrome, node: usize, x: i32, y: i32) -> Option<f64> {
     let node = chrome.layout()?.nodes.get(node)?;
     let rect = node.rect;
-    Some(if node.element.attrs.flag("Vert") {
+    let attrs = &node.element.attrs;
+    let vertical = attrs.flag("Vert");
+    let size = if vertical {
+        "ThumbHeight"
+    } else {
+        "ThumbWidth"
+    };
+    let thumb = if attrs.has("ThumbImageLeft") || attrs.has("ThumbImageTop") {
+        attrs.int_or(size, 0)
+    } else {
+        0
+    };
+    let travel = if vertical { rect.h } else { rect.w } - thumb;
+    if thumb > 1 && travel > 0 && node.command() != Some("CMD_TIMEBAR_CTRL") {
+        let from_start = if vertical {
+            rect.bottom() - y
+        } else {
+            x - rect.x
+        };
+        let along = f64::from(from_start) - f64::from(thumb) / 2.0;
+        return Some((along / f64::from(travel)).clamp(0.0, 1.0));
+    }
+    Some(if vertical {
         if rect.h > 1 {
             (f64::from(rect.bottom() - 1 - y) / f64::from(rect.h - 1)).clamp(0.0, 1.0)
         } else {
@@ -605,6 +658,23 @@ fn slider_effect(command: &'static str, fraction: f64, released: bool) -> Effect
 fn held_slider(chrome: &Chrome, element: usize, x: i32, y: i32) -> Option<(usize, f64)> {
     let node = slider_node(chrome, element)?;
     Some((node, slider_fraction(chrome, node, x, y)?))
+}
+
+/// The playlist's menu: about the row or the album's tab under the pointer.
+fn list_menu(chrome: &Chrome, hit: ListHit) -> Vec<Effect> {
+    let mut effects = vec![Effect::Focus(Focus::Playlist)];
+    match hit {
+        ListHit::Row(index) if !chrome.data.playlist.selected.contains(&index) => {
+            effects.push(Effect::List(ListEffect::Select {
+                index,
+                how: Select::Only,
+            }));
+        }
+        ListHit::Tab(album) => effects.push(Effect::List(ListEffect::ShowAlbum(album))),
+        _ => {}
+    }
+    effects.push(Effect::List(ListEffect::Menu));
+    effects
 }
 
 fn gesture(button: Button, double: bool) -> MouseGesture {
@@ -711,6 +781,13 @@ impl Pointer {
                 };
                 vec![Effect::Focus(Focus::Window)]
             }
+            Target::Divider(left) => {
+                self.drag = Drag::Divider {
+                    grab: x - left,
+                    moved: false,
+                };
+                Vec::new()
+            }
             Target::List(hit) => {
                 let mut effects = vec![Effect::Focus(Focus::Playlist)];
                 effects.extend(self.press_list(chrome, ctx, hit, y));
@@ -769,6 +846,24 @@ impl Pointer {
             ListHit::TabBar | ListHit::Empty => return Vec::new(),
         };
         vec![Effect::List(effect)]
+    }
+
+    /// The divider beside the docked playlist is dragged: its left edge
+    /// goes to `left`.
+    fn move_divider(&mut self, chrome: &mut Chrome, left: i32) -> Vec<Effect> {
+        let Some(placed) = chrome.layout() else {
+            return Vec::new();
+        };
+        match (placed.list_width_at(left), placed.list_width()) {
+            (Some(width), Some(now)) if width != now => {
+                chrome.state.list_width = Some(width);
+                if let Drag::Divider { moved, .. } = &mut self.drag {
+                    *moved = true;
+                }
+                vec![Effect::ListWidth { released: false }]
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn move_list(&mut self, chrome: &Chrome, y: i32) -> Vec<Effect> {
@@ -937,6 +1032,7 @@ impl Pointer {
                 }];
             }
             Drag::Rows { .. } | Drag::Thumb { .. } => return self.move_list(chrome, y),
+            Drag::Divider { grab, .. } => return self.move_divider(chrome, x - grab),
             Drag::Idle => {}
         }
         let mut seek = None;
@@ -956,6 +1052,7 @@ impl Pointer {
                 let tooltip = if seek.is_some() { None } else { tooltip };
                 (Some(element), tooltip, Cursor::Arrow)
             }
+            Target::Divider(_) => (None, None, Cursor::SizeHorizontal),
             _ => (None, None, Cursor::Arrow),
         };
         chrome.state.hover = hover;
@@ -1033,6 +1130,14 @@ impl Pointer {
         if self.x_wheeled_while_held(button) {
             return Vec::new();
         }
+        // Whichever button ends it; a click without a move changes nothing.
+        if let Drag::Divider { moved, .. } = drag {
+            return if moved {
+                vec![Effect::ListWidth { released: true }]
+            } else {
+                Vec::new()
+            };
+        }
         match button {
             Button::Left => match drag {
                 Drag::Button {
@@ -1086,7 +1191,8 @@ impl Pointer {
                     self.undo = action.filter(|action| action.is_toggle());
                     action.map(Effect::Action).into_iter().collect()
                 }
-                Drag::Press { click: false, .. }
+                Drag::Divider { .. }
+                | Drag::Press { click: false, .. }
                 | Drag::Adjust { .. }
                 | Drag::Turn { .. }
                 | Drag::Thumb { .. }
@@ -1107,19 +1213,7 @@ impl Pointer {
                         None => control_effect(chrome, command, alt_menu, file, page),
                     }
                 }
-                Target::List(hit) => {
-                    let mut effects = vec![Effect::Focus(Focus::Playlist)];
-                    if let ListHit::Row(index) = hit
-                        && !chrome.data.playlist.selected.contains(&index)
-                    {
-                        effects.push(Effect::List(ListEffect::Select {
-                            index,
-                            how: Select::Only,
-                        }));
-                    }
-                    effects.push(Effect::List(ListEffect::Menu));
-                    effects
-                }
+                Target::List(hit) => list_menu(chrome, hit),
                 _ => Self::gesture(chrome, bindings, ctx, x, y, button),
             },
             _ => Self::gesture(chrome, bindings, ctx, x, y, button),
@@ -1143,6 +1237,27 @@ impl Pointer {
             .map(Effect::Action)
             .into_iter()
             .collect()
+    }
+
+    /// The step a wheel's turn by `delta` completes, 0 for none yet: a
+    /// touchpad and a high-resolution wheel send their turns in small
+    /// parts, and a step is 120 of Qt's units. One event gives one step
+    /// however far it turned, and a turn the other way begins anew.
+    pub fn wheel_step(&mut self, delta: i32) -> i32 {
+        const STEP: i32 = 120;
+        // A touchpad's sideways part.
+        if delta == 0 {
+            return 0;
+        }
+        if delta.signum() != self.wheel.signum() {
+            self.wheel = 0;
+        }
+        self.wheel = self.wheel.saturating_add(delta);
+        if self.wheel.abs() < STEP {
+            return 0;
+        }
+        self.wheel %= STEP;
+        delta.signum() * STEP
     }
 
     /// The wheel turned at `(x, y)`; `delta` is positive away from the

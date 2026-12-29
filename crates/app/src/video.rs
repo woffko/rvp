@@ -1038,7 +1038,8 @@ impl App {
                     _ => 0,
                 };
                 color.set(kind, value);
-                color.enabled = true;
+                // Putting one back does not bring the others back on.
+                color.enabled |= !matches!(change, ColorChange::Reset(_));
                 format!("{}: {}", kind.text(), color.get(kind))
             }
         };

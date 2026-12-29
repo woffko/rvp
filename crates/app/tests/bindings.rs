@@ -1101,9 +1101,9 @@ impl Harness {
                 } else {
                     ("right", SubtitleCommand::MoveLeft)
                 };
-                self.osd(action, &format!("Subtitles: 300 from the {side} edge"));
+                self.osd(action, &format!("Subtitles: 200 from the {side} edge"));
                 assert_eq!(option(&self.engine, "sub-align-x"), side);
-                assert_eq!(option(&self.engine, "sub-margin-x"), "300");
+                assert_eq!(option(&self.engine, "sub-margin-x"), "200");
                 self.osd(Action::Subtitles(back), "Subtitles: centred");
                 assert_eq!(option(&self.engine, "sub-align-x"), "center");
                 assert_eq!(self.app.settings.subtitles.margin_x, None);

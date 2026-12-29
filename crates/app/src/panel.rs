@@ -106,13 +106,17 @@ impl App {
             data.sliders.insert(
                 command.to_owned(),
                 SliderValue {
-                    value: to_fraction(f64::from(self.settings.color.get(kind)), COLOR_RANGE),
+                    // What the picture has: the middle while the colour
+                    // controls are off.
+                    value: to_fraction(f64::from(self.settings.color.applied(kind)), COLOR_RANGE),
                     enabled: true,
                 },
             );
         }
-        if let Some(volume) = data.sliders.get("CMD_VOLUME_CTRL").copied() {
-            data.sliders.insert("CMD_MASTER_VOLUME".to_owned(), volume);
+        // From the model: the panel's own data has nothing of the bar's.
+        let volume = self.volume_slider();
+        for command in ["CMD_MASTER_VOLUME", "CMD_VOLUME_CTRL"] {
+            data.sliders.insert(command.to_owned(), volume);
         }
         data.set_text("CMD_EQ_PRESET_MESSAGE", eq.preset_text());
         let scale = self
@@ -175,6 +179,24 @@ impl App {
     /// time.
     pub fn set_panel_position(&mut self, x: i32, y: i32) {
         self.store_mut().set_panel((x, y));
+    }
+
+    /// Whether the playlist beside the video was open when RVP closed.
+    #[must_use]
+    pub fn playlist_shown(&self) -> bool {
+        !self.store().state().playlist_hidden
+    }
+
+    /// The width its divider was dragged to.
+    #[must_use]
+    pub fn playlist_width(&self) -> Option<i32> {
+        self.store().state().playlist_width
+    }
+
+    /// The playlist beside the video opened, closed or got another width:
+    /// it is so again next time.
+    pub fn set_playlist_panel(&mut self, shown: bool, width: Option<i32>) {
+        self.store_mut().set_playlist(!shown, width);
     }
 
     /// Where the panel's window was last, when known.

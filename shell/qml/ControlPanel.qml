@@ -119,6 +119,7 @@ Window {
     }
 
     MouseArea {
+        id: pointer
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
         hoverEnabled: true
@@ -159,6 +160,14 @@ Window {
             if (panel.player.panel_tooltip === "")
                 return
             tip.text = panel.player.panel_tooltip
+            // By the pointer, on the screen and off its task bar: Qt moves a
+            // tooltip's window that runs over them away from the pointer.
+            const area = JSON.parse(Tools.screen_json(panel))
+            const right = area.x + area.available_width - panel.x - tip.implicitWidth
+            const bottom = area.y + area.available_height - panel.y - tip.implicitHeight
+            tip.x = Math.min(pointer.mouseX + 12, right)
+            tip.y = pointer.mouseY + 20 <= bottom
+                ? pointer.mouseY + 20 : pointer.mouseY - tip.implicitHeight - 4
             tip.open()
         }
     }
@@ -167,6 +176,9 @@ Window {
         popupType: Popup.Window
         delay: 0
         timeout: 5000
+        // Whole pixels, or the window cuts the last one and the text wraps.
+        implicitWidth: Math.ceil(Math.max(implicitBackgroundWidth,
+                                          implicitContentWidth + leftPadding + rightPadding))
         // The style's own content item, as plain text (Tip.qml).
         contentItem: Text {
             text: tip.text

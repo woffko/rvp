@@ -705,9 +705,11 @@ pub enum SubtitleCommand {
 }
 
 /// The margin step of sideways moves and their widest margin, in mpv's
-/// units (pixels of a 720-line picture).
+/// units (pixels of a 720-line picture). mpv keeps the margin on both
+/// sides: at 300 a line of half the picture's width moved the wrong way and
+/// broke in two; at 200 it has 880 of a wide picture's 1280.
 const MARGIN_STEP: i64 = 20;
-const MARGIN_MAX: i64 = 300;
+const MARGIN_MAX: i64 = 200;
 
 /// One sideways move from `align` and `margin`: mpv anchors subtitles to
 /// the left edge, the centre or the right edge (`sub-align-x`) and keeps a

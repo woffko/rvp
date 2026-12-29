@@ -133,6 +133,9 @@ pub mod request {
     pub const EXTRA_RESIZE: i32 = 43;
     /// The update window (`Update.qml`); argument 1: the user asked for it.
     pub const UPDATE: i32 = 44;
+    /// The window may have grown to its least width; the argument is the
+    /// width it had.
+    pub const GREW: i32 = 45;
 }
 
 /// The skin the main window shows (the painters read it on the render
@@ -1105,12 +1108,19 @@ fn settings_result(notes: &[String], restart: bool, error: Option<&str>) -> QStr
 /// shown (`None`: RVP Default).
 fn load_chrome(
     cli: &Cli,
-    settings: &Settings,
+    app: &App,
     messages: &mut Vec<String>,
 ) -> (Option<Chrome>, Option<PathBuf>) {
-    let source = skin_source(cli, settings.skin.as_deref());
+    // With the playlist beside the video as RVP was closed.
+    let chrome = |skin| {
+        let mut chrome = Chrome::new(skin);
+        chrome.state.playlist_attached = app.playlist_shown();
+        chrome.state.list_width = app.playlist_width();
+        Some(chrome)
+    };
+    let source = skin_source(cli, app.settings.skin.as_deref());
     match load_skin(&source) {
-        Ok(skin) => return (Some(Chrome::new(skin)), source.path()),
+        Ok(skin) => return (chrome(skin), source.path()),
         Err(error) => {
             marker_settled();
             messages.push(if source == SkinSource::Default {
@@ -1124,7 +1134,7 @@ fn load_chrome(
         return (None, None);
     }
     match load_skin(&SkinSource::Default) {
-        Ok(skin) => (Some(Chrome::new(skin)), None),
+        Ok(skin) => (chrome(skin), None),
         Err(error) => {
             messages.push(format!("cannot load the skin {error}"));
             (None, None)
@@ -1290,7 +1300,7 @@ impl qobject::Player {
         messages.splice(0..0, app.skip_unfinished_skins(&unfinished));
         crate::metrics::mark("settings_loaded_ms");
         prepare_app(&cli, &mut app);
-        let (chrome, shown) = load_chrome(&cli, &app.settings, &mut messages);
+        let (chrome, shown) = load_chrome(&cli, &app, &mut messages);
         // The command line's skin, or RVP Default in place of one that did
         // not load, stays until the user picks one (M14).
         app.skin_started(shown);
@@ -1626,6 +1636,12 @@ impl qobject::Player {
         let Some(chrome) = core.chrome.as_mut() else {
             return;
         };
+        if let Some(geometry) = chrome
+            .list_geometry()
+            .or_else(|| extras::list_geometry(&core.extras))
+        {
+            core.app.follow_playing(geometry.visible);
+        }
         let mut data = view::data_model(
             &core.app.model,
             core.app.library().lists(),
@@ -1635,6 +1651,7 @@ impl qobject::Player {
         core.app.list_view_data(&mut data);
         data.marks = core.app.seek_marks();
         data.playlist.drop_before = core.drop_before;
+        data.playlist.first_tab = chrome.first_tab();
         if !core.clock.is_empty() {
             data.set_text("CMD_SYSTEM_TIME_MESSAGE", core.clock.as_str());
         }
@@ -1751,9 +1768,19 @@ impl qobject::Player {
             });
             if core.panel.is_none() {
                 core.app.panel_closed();
+                // The window of the skin before may still show.
+                self.as_mut().set_panel_shown(false);
                 self.set_osd(QString::from("The skin has no control panel"));
                 return;
             }
+        }
+        if let Some(panel) = core.panel.as_mut()
+            && !shown
+        {
+            // A slider held now is let go: its release reaches no window.
+            panel.pointer = Pointer::default();
+            panel.chrome.state.pressed = None;
+            panel.chrome.state.hover = None;
         }
         let (width, height) = core
             .panel
@@ -1818,7 +1845,8 @@ impl qobject::Player {
         for effect in effects {
             match effect {
                 Effect::StartMove => self.as_mut().ui_request(request::PANEL_MOVE, 0),
-                Effect::Focus(_) => {}
+                // Its title bar's double click is not the main window's.
+                Effect::Focus(_) | Effect::Action(Action::MaximizeRestore) => {}
                 other => self.as_mut().apply_effects(std::slice::from_ref(other)),
             }
         }
@@ -1850,7 +1878,11 @@ impl qobject::Player {
             chrome_pixel(x, panel_zoom()),
             chrome_pixel(y, panel_zoom()),
         );
-        let tooltip = panel.pointer.tooltip.unwrap_or("");
+        let tooltip = panel
+            .pointer
+            .tooltip
+            .filter(|_| core.app.settings.general.tooltips)
+            .unwrap_or("");
         self.as_mut().set_panel_tooltip(QString::from(tooltip));
         self.as_mut().apply_panel_effects(&effects);
         self.sync_chrome();
@@ -2004,7 +2036,8 @@ impl qobject::Player {
         };
         let synced = false;
         self.as_mut().emit_damage(&damage, synced);
-        if !overlay {
+        // The bars over the video in a window ask for no room beside it.
+        if !*self.fullscreen() {
             self.as_mut().sync_limits();
         }
         if let Some(core) = self.as_mut().core_mut() {
@@ -2260,6 +2293,7 @@ impl qobject::Player {
                 Effect::StartResize(edges) => {
                     self.as_mut().ui_request(request::START_RESIZE, edges);
                 }
+                Effect::ListWidth { released } => self.as_mut().list_width(released),
                 Effect::List(effect) => self.as_mut().list_effect(effect),
                 Effect::Focus(focus) => {
                     if let Some(core) = self.as_mut().core_mut() {
@@ -2303,7 +2337,64 @@ impl qobject::Player {
         core.chrome
             .as_ref()
             .and_then(Chrome::list_geometry)
+            .or_else(|| extras::list_geometry(&core.extras))
             .map_or(1, |geometry| geometry.visible.max(1))
+    }
+
+    /// Opens or closes the playlist beside the video, and keeps that for the
+    /// next start. Over the video no skin of these has a place for it: a
+    /// notice there, or it would be gone once the window is back. A Winamp
+    /// or VLC skin's playlist is a window of its own, or a part of a VLC
+    /// theme's main window that always shows.
+    fn toggle_playlist(mut self: Pin<&mut Self>) {
+        let Some(core) = self.as_mut().core_mut() else {
+            return;
+        };
+        let width = core.width;
+        let Some(chrome) = core.chrome.as_mut() else {
+            return;
+        };
+        if !chrome.has_list_slot() {
+            let window = extras::list_window(&core.extras);
+            let notice = if chrome.mode() == Mode::Fullscreen {
+                "The playlist does not show over the video"
+            } else if let Some(window) = window {
+                self.toggle_extra(window);
+                return;
+            } else if chrome.list_geometry().is_some() {
+                return;
+            } else {
+                "The skin has no playlist"
+            };
+            self.set_osd(QString::from(notice));
+            return;
+        }
+        chrome.state.playlist_attached = !chrome.state.playlist_attached;
+        core.app
+            .set_playlist_panel(chrome.state.playlist_attached, chrome.state.list_width);
+        self.as_mut().relayout();
+        self.ui_request(request::GREW, width);
+    }
+
+    /// The playlist's divider moved; once it is let go its place is kept.
+    fn list_width(mut self: Pin<&mut Self>, released: bool) {
+        if !released {
+            self.relayout();
+            return;
+        }
+        let Some(core) = self.as_mut().core_mut() else {
+            return;
+        };
+        if let Some(chrome) = core.chrome.as_mut() {
+            // As it was laid out, not as far as the pointer went; the last
+            // place where the list closed meanwhile.
+            if let Some(width) = chrome.layout().and_then(rvp_skin::Layout::list_width) {
+                chrome.state.list_width = Some(width);
+            }
+            core.app
+                .set_playlist_panel(chrome.state.playlist_attached, chrome.state.list_width);
+        }
+        self.sync_chrome();
     }
 
     fn list_effect(mut self: Pin<&mut Self>, effect: ListEffect) {
@@ -2377,7 +2468,7 @@ impl qobject::Player {
         let Some(ctx) = self.pointer_context(Modifiers::default()) else {
             return;
         };
-        let overlay = *self.overlay();
+        let (overlay, fullscreen) = (*self.overlay(), *self.fullscreen());
         let Some(core) = self.as_mut().core_mut() else {
             return;
         };
@@ -2395,7 +2486,9 @@ impl qobject::Player {
             .tooltip(&core.app, core.pointer.tooltip.unwrap_or(""));
         let cursor = cursor_shape(core.pointer.cursor);
         let dragging = core.pointer.dragging();
-        let osc = core.app.settings.skins.osc;
+        // On Screen Control is about fullscreen: in a window whose skin
+        // hides, the bars are the way back.
+        let osc = core.app.settings.skins.osc || !fullscreen;
         // General: "Show tooltips" (M14).
         let tooltip = if core.app.settings.general.tooltips {
             tooltip.as_str()
@@ -2426,10 +2519,10 @@ impl qobject::Player {
         self.sync_chrome();
     }
 
-    pub(crate) fn mouse_wheel(self: Pin<&mut Self>, x: f64, y: f64, delta: i32) {
+    pub(crate) fn mouse_wheel(mut self: Pin<&mut Self>, x: f64, y: f64, delta: i32) {
         let _press = crate::reaction::press("wheel");
         // An on-screen controller over the video (M9).
-        if self.controller_wheel(x, y, delta) {
+        if self.as_mut().controller_wheel(x, y, delta) {
             return;
         }
         self.rvp_wheel(x, y, delta);
@@ -2443,6 +2536,10 @@ impl qobject::Player {
         let Some(core) = self.as_mut().core_mut() else {
             return;
         };
+        let delta = core.pointer.wheel_step(delta);
+        if delta == 0 {
+            return;
+        }
         let effects = match core.chrome.as_ref() {
             Some(chrome) => core.pointer.wheel(
                 chrome,
@@ -2505,7 +2602,7 @@ impl qobject::Player {
         let list_shown = core
             .chrome
             .as_ref()
-            .is_some_and(|chrome| chrome.state.playlist_attached);
+            .is_some_and(|chrome| chrome.list_geometry().is_some());
         if core.focus == Focus::Playlist && list_shown {
             let list_keys = &core.app.bindings.list_keys;
             let list_action = chords.iter().find_map(|chord| {
@@ -2611,12 +2708,7 @@ impl qobject::Player {
             UiRequest::Exit => self.ui_request(request::EXIT, 0),
             UiRequest::Raise => self.ui_request(request::RAISE, 0),
             UiRequest::ContextMenu => self.ui_request(request::CONTEXT_MENU, 0),
-            UiRequest::TogglePlaylist => {
-                if let Some(chrome) = core.chrome.as_mut() {
-                    chrome.state.playlist_attached = !chrome.state.playlist_attached;
-                }
-                self.relayout();
-            }
+            UiRequest::TogglePlaylist => self.toggle_playlist(),
             UiRequest::Preferences(page) => {
                 // Preferences alone opens on the page shown last.
                 let page = page
@@ -2706,6 +2798,22 @@ impl qobject::Player {
         }
     }
 
+    /// The system's volume was changed or read (`crate::system_volume`).
+    pub(crate) fn system_volume_done(
+        mut self: Pin<&mut Self>,
+        done: &rvp_app::audio::commands::SystemVolumeDone,
+    ) {
+        if let Some(level) = done.level
+            && let Some(core) = self.as_mut().core_mut()
+        {
+            core.app.system_volume_is(level);
+        }
+        if let Some(text) = &done.text {
+            self.as_mut().set_osd(QString::from(text));
+        }
+        self.sync_chrome();
+    }
+
     /// The requests of the Audio menu (M10).
     fn audio_request(mut self: Pin<&mut Self>, request: UiRequest) {
         let Some(core) = self.as_mut().core_mut() else {
@@ -2713,13 +2821,7 @@ impl qobject::Player {
         };
         match request {
             UiRequest::SystemVolume(change) => {
-                #[cfg(target_os = "linux")]
                 crate::system_volume::change_later(self.qt_thread(), change);
-                #[cfg(not(target_os = "linux"))]
-                {
-                    let text = crate::system_volume::change(change).unwrap_or_else(|error| error);
-                    self.set_osd(QString::from(&text));
-                }
             }
             UiRequest::AudioSyncDialog(seconds) => {
                 // Syncs are within ±10 s.
@@ -3637,8 +3739,29 @@ impl qobject::Player {
         self.as_mut().tick_misc_info();
         self.as_mut().tick_taskbar();
         self.as_mut().tick_gpu_power();
+        self.as_mut().tick_system_volume();
         self.as_mut().tick_log(started.elapsed());
         self.check_native_video();
+    }
+
+    /// With the system's master volume as the volume method, the slider
+    /// follows what other programs and the keyboard do to it.
+    fn tick_system_volume(mut self: Pin<&mut Self>) {
+        let follows = self.core().is_some_and(|core| {
+            core.app.settings.audio.volume_method == rvp_app::audio::VolumeMethod::Master
+        });
+        if follows {
+            crate::system_volume::change_later(
+                self.qt_thread(),
+                rvp_app::audio::commands::SystemVolume::MasterRead,
+            );
+        }
+        let Some(core) = self.as_mut().core_mut() else {
+            return;
+        };
+        if core.app.wave_tick(core.engine) {
+            self.sync_chrome();
+        }
     }
 
     /// The log's second of playback: mpv's frame counters with the frames
@@ -3863,6 +3986,14 @@ impl qobject::Player {
                 (core.app.fullscreen_fit() == Some(rvp_app::Fit::Stretch)).to_string(),
             ),
             (
+                "list_divider",
+                core.chrome
+                    .as_ref()
+                    .and_then(|chrome| chrome.layout())
+                    .is_some_and(rvp_skin::Layout::has_list_divider)
+                    .to_string(),
+            ),
+            (
                 "playlist_attached",
                 core.chrome
                     .as_ref()
@@ -4010,6 +4141,13 @@ impl qobject::Player {
                     || "null".to_owned(),
                     |panel| panel.chrome.state.current_page.to_string(),
                 ),
+            ),
+            (
+                "panel_volume",
+                core.panel
+                    .as_ref()
+                    .and_then(|panel| panel.chrome.data.sliders.get("CMD_MASTER_VOLUME"))
+                    .map_or_else(|| "null".to_owned(), |volume| volume.value.to_string()),
             ),
             ("eq_enabled", settings.equalizer.enabled.to_string()),
             ("eq_bands", format!("[{}]", bands.join(","))),

@@ -407,7 +407,8 @@ impl qobject::Player {
             return;
         };
         let limits = Mode::Window.limits(chrome.skin());
-        let (bars_width, bars_height) = chrome.chrome_size();
+        let bars_width = chrome.least_width();
+        let (_, bars_height) = chrome.chrome_size();
         let base = |limit: i32, forced: bool, default: i32| match (limit, forced) {
             (0, false) => default,
             (0, true) => 1,

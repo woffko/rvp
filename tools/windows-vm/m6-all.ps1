@@ -20,8 +20,9 @@ $lines = & "$PSScriptRoot\run.ps1" -Extra (@('--selftest') + $common + @($long, 
     Select-String -NotMatch $filter | ForEach-Object { $_.Line }
 $lines | ForEach-Object { Write-Host $_ }
 $names = 'f7_opens_panel', 'color_slider_applies', 'color_reset_applies', 'equalizer_slider_applies',
-    'equalizer_button_toggles', 'f7_closes_panel', 'shift_p_shaders_on', 'shift_p_shaders_off',
-    'svp_diagnostic_shows', 'svp_mode_off'
+    'equalizer_button_toggles', 'volume_slider_reaches_max', 'panel_volume_follows', 'f7_closes_panel',
+    'playlist_leaves_bar_room', 'playlist_keeps_window_on_screen', 'divider_resizes_playlist',
+    'shift_p_shaders_on', 'shift_p_shaders_off', 'svp_diagnostic_shows', 'svp_mode_off'
 $missing = @($names | Where-Object { -not ($lines -match "^check $_=PASS") })
 Write-Host "m6_missing=$($missing.Count) $($missing -join ',')"
 

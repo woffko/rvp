@@ -34,6 +34,17 @@ pub enum SystemVolume {
     /// The output device's volume at this fraction (0 to 1).
     MasterSet(f64),
     MasterMute,
+    /// Only reads it, for the volume slider.
+    MasterRead,
+}
+
+/// What a [`SystemVolume`] came to.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SystemVolumeDone {
+    /// What the OSD shows.
+    pub text: Option<String>,
+    /// The master volume now (0 to 1), when it is known.
+    pub level: Option<f64>,
 }
 
 /// A recording to start or stop.
@@ -484,8 +495,8 @@ impl App {
             AudioCommand::SystemMasterMute => {
                 Some(UiRequest::SystemVolume(SystemVolume::MasterMute))
             }
-            AudioCommand::SystemWaveUp => change_wave(engine, self.settings.volume_step),
-            AudioCommand::SystemWaveDown => change_wave(engine, -self.settings.volume_step),
+            AudioCommand::SystemWaveUp => self.change_wave(engine, self.settings.volume_step),
+            AudioCommand::SystemWaveDown => self.change_wave(engine, -self.settings.volume_step),
             AudioCommand::SystemWaveMute => {
                 let mute = engine.get_text("ao-mute").as_deref() != Some("yes");
                 engine.set_flag("ao-mute", mute).ok().and_then(|()| {
@@ -1408,16 +1419,6 @@ impl App {
         drop(engine.post_text("audio-spdif", &self.settings.audio.spdif(count)));
         self.audio_chain_changed(engine);
     }
-}
-
-/// The wave volume (mpv's `ao-volume`) by `delta` percent.
-pub(crate) fn change_wave(engine: &Engine, delta: f64) -> Option<UiRequest> {
-    let current = engine.get_double("ao-volume")?;
-    let volume = (current + delta).clamp(0.0, 100.0);
-    engine
-        .set_double("ao-volume", volume)
-        .ok()
-        .map(|()| UiRequest::Osd(format!("Wave volume: {volume:.0} %")))
 }
 
 /// The user's music folder (Linux: `user-dirs.dirs`'s).

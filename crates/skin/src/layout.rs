@@ -21,6 +21,12 @@
 //!   other from its left edge (the codec boxes: a space, the text, a
 //!   space).
 //! * `ConstSize` overrides `Width` (or `Height`) of docked elements.
+//! * The playlist docked right (`Contain='CMD_PLAYLIST_TOGGLE'`) takes the
+//!   width its divider (`IsSplitter`, the same slot) was dragged to
+//!   ([`UiState::list_width`]): at least the divider's `MinSplitterSizeRB`
+//!   less the divider, and at most what leaves `MinSplitterSizeLT` beside it. With RVP's
+//!   `RvpKeepLeft='1'` on the divider the window gets no narrower than that
+//!   while the playlist shows.
 //!   `OffsetLeft`, `OffsetTop`, `OffsetWidth`, `OffsetHeight` adjust the final
 //!   rectangle without changing the free space.
 //! * Hidden elements take no space: paired commands (Play/Pause,
@@ -37,7 +43,9 @@
 //! * An attached playlist fills the `Contain='CMD_PLAYLIST_TOGGLE'` slot with
 //!   the `CMD_PLAYLIST_HOLDER` part of `PlaylistSkinArea`; the playlist
 //!   window's own frame is not drawn. A playlist slot inside that part
-//!   stays empty: the playlist does not hold itself.
+//!   stays empty: the playlist does not hold itself. It begins below the
+//!   slot's own row of tabs when that has one for the playlist
+//!   (`CMD_PLAYLIST_TAB_SELECT`; Default, `WindowFrame`, `TabList`).
 //! * An area's parts lie in its `<Control>`; the `<Logo>` section (M14)
 //!   holds them directly. An element with an `Image` attribute of its own
 //!   draws from that picture, and so do its children (Default.dsf's logo
@@ -217,6 +225,94 @@ pub struct Layout<'a> {
     pub nodes: Vec<Node<'a>>,
 }
 
+impl<'a> Layout<'a> {
+    /// Whether the node is the divider of the playlist docked right.
+    #[must_use]
+    pub fn is_list_divider(&self, node: usize) -> bool {
+        self.list_divider().is_some_and(|divider| {
+            self.nodes
+                .get(node)
+                .is_some_and(|node| std::ptr::eq(node, divider))
+        })
+    }
+
+    /// Whether the docked playlist has a divider.
+    #[must_use]
+    pub fn has_list_divider(&self) -> bool {
+        self.list_divider().is_some()
+    }
+
+    fn docked_list(&self) -> Option<&Node<'a>> {
+        self.nodes.iter().find(|node| {
+            holds_list(node.element) && Align::read(&node.element.attrs) == Align::Right
+        })
+    }
+
+    fn list_divider(&self) -> Option<&Node<'a>> {
+        let list = self.docked_list()?;
+        self.nodes
+            .iter()
+            .find(|node| node.parent == list.parent && divides(node.element, list.element))
+    }
+
+    /// The docked playlist's width as it is laid out.
+    #[must_use]
+    pub fn list_width(&self) -> Option<i32> {
+        self.docked_list().map(|list| list.rect.w)
+    }
+
+    /// The width that puts the divider's left edge at `x`
+    /// ([`UiState::list_width`]; the next layout keeps it within the
+    /// skin's limits).
+    #[must_use]
+    pub fn list_width_at(&self, x: i32) -> Option<i32> {
+        let (list, divider) = (self.docked_list()?, self.list_divider()?);
+        Some((list.rect.right() - divider.rect.w - x).max(1))
+    }
+
+    /// How much narrower the docked playlist gets with the window: a width
+    /// of the user's own gives way down to the skin's least.
+    #[must_use]
+    pub fn list_gives(&self, state: &UiState) -> i32 {
+        match (self.docked_list(), self.list_divider()) {
+            (Some(list), Some(divider)) if state.list_width.is_some() => {
+                (list.rect.w - list_least(divider.element)).max(0)
+            }
+            _ => 0,
+        }
+    }
+
+    /// The window's least width while the playlist is docked, for a skin
+    /// that asks to keep the room beside it (`RvpKeepLeft`).
+    #[must_use]
+    pub fn least_width(&self, state: &UiState) -> Option<i32> {
+        let (list, divider) = (self.docked_list()?, self.list_divider()?);
+        let attrs = &divider.element.attrs;
+        if !attrs.flag("RvpKeepLeft") {
+            return None;
+        }
+        // What the frame takes beside the two and the divider between them.
+        let frame = self
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.parent == divider.parent
+                    && matches!(Align::read(&node.element.attrs), Align::Left | Align::Right)
+                    && !holds_list(node.element)
+            })
+            .map(|node| i64::from(node.element.attrs.int_or("Width", 0).max(0)))
+            .sum::<i64>();
+        let list = if state.list_width.is_some() {
+            list_least(divider.element)
+        } else {
+            skins_width(list.element, divider.element)
+        };
+        Some(bound(
+            frame + i64::from(list.max(0)) + i64::from(attrs.int_or("MinSplitterSizeLT", 0).max(0)),
+        ))
+    }
+}
+
 impl Layout<'_> {
     /// The rectangle of the first visible slot with this `Contain` name.
     #[must_use]
@@ -324,7 +420,9 @@ impl<'a> Builder<'a, '_> {
                 continue;
             }
             let fitted = Fitted {
-                width: self.auto_width(child, rect),
+                width: self
+                    .auto_width(child, rect)
+                    .or_else(|| self.list_width(container, child, free)),
                 left: flow && Align::read(&child.attrs) == Align::None && !child.attrs.has("Left"),
             };
             let placed = place(&child.attrs, rect, &mut free, fitted);
@@ -361,15 +459,12 @@ impl<'a> Builder<'a, '_> {
                 atlas,
                 area,
             });
-            let slot = child.attrs.get("Contain").unwrap_or("");
             // The playlist goes into the container; the splitter next to it
             // shares the slot name.
-            if (slot == "CMD_PLAYLIST_TOGGLE" || slot == "CMD_CHAT_PLAYLIST_BROADCAST_TOGGLE")
-                && !child.attrs.flag("IsSplitter")
-                && !self.attaching
-            {
+            if holds_list(child) && !self.attaching {
                 self.attaching = true;
-                self.attached_playlist(placed, node_clip, index, depth + 1);
+                let list = self.below_own_tabs(child, placed);
+                self.attached_playlist(list, node_clip, index, depth + 1);
                 self.attaching = false;
             }
             // VLC's panels (M9) are boxes for placing, not clips: their
@@ -389,6 +484,27 @@ impl<'a> Builder<'a, '_> {
                 area,
             );
         }
+    }
+
+    /// The part of the playlist's slot below the skin's own row of tabs
+    /// (Playlist, Chat, Browser). A row without a playlist tab
+    /// (BlackSpace's) takes no room.
+    fn below_own_tabs(&self, slot: &Element, rect: Rect) -> Rect {
+        let mut free = rect;
+        for row in &slot.children {
+            let mut has_tab = false;
+            row.walk(&mut |element| {
+                has_tab |= element.attrs.get("CmdID") == Some("CMD_PLAYLIST_TAB_SELECT");
+            });
+            if has_tab
+                && Kind::of(row).is_some()
+                && Align::read(&row.attrs) == Align::Top
+                && self.visible(row, rect)
+            {
+                place(&row.attrs, rect, &mut free, Fitted::default());
+            }
+        }
+        free
     }
 
     fn attached_playlist(&mut self, rect: Rect, clip: Rect, parent: usize, depth: usize) {
@@ -419,6 +535,35 @@ impl<'a> Builder<'a, '_> {
             area,
         });
         self.children(holder, rect, clip, Some(index), depth + 1, atlas, area);
+    }
+
+    /// The docked playlist's width where its divider was dragged to, with
+    /// `free` left of the window; a skin that gives the list no width of
+    /// its own leaves it the divider's least.
+    fn list_width(&self, container: &Element, child: &Element, free: Rect) -> Option<i32> {
+        if !holds_list(child) || Align::read(&child.attrs) != Align::Right {
+            return None;
+        }
+        let divider = container
+            .children
+            .iter()
+            .find(|other| divides(other, child))?;
+        let own = skins_width(child, divider);
+        let wanted = match self.state.list_width {
+            Some(wanted) => wanted,
+            None if own
+                != child
+                    .attrs
+                    .int_or("ConstSize", child.attrs.int_or("Width", 0)) =>
+            {
+                own
+            }
+            None => return None,
+        };
+        let size = |name: &str| i64::from(divider.attrs.int_or(name, 0).max(0));
+        let room = i64::from(free.w) - size("Width") - size("MinSplitterSizeLT");
+        let least = i64::from(list_least(divider));
+        Some(bound(i64::from(wanted).min(room).max(least)))
     }
 
     /// An `AutoSize` element's width: a label's text, another element's
@@ -492,8 +637,47 @@ impl<'a> Builder<'a, '_> {
     }
 }
 
+/// Whether a slot shows and hides with the attached playlist: PotPlayer's
+/// skins name it one way or the other.
+#[must_use]
+pub fn is_list_slot(slot: &str) -> bool {
+    matches!(
+        slot,
+        "CMD_PLAYLIST_TOGGLE" | "CMD_CHAT_PLAYLIST_BROADCAST_TOGGLE"
+    )
+}
+
+/// Whether the attached playlist goes into this element.
+fn holds_list(element: &Element) -> bool {
+    element.attrs.get("Contain").is_some_and(is_list_slot) && !element.attrs.flag("IsSplitter")
+}
+
+/// Whether `element` is the divider beside `list`: they share the slot.
+fn divides(element: &Element, list: &Element) -> bool {
+    element.attrs.flag("IsSplitter")
+        && holds_list(list)
+        && element.attrs.get("Contain") == list.attrs.get("Contain")
+}
+
+/// The least width a divider leaves the list: `MinSplitterSizeRB` counts
+/// the divider too (measured on PotPlayer with its own skins: 314 beside a
+/// divider of 3 for 317, 295 beside one of 5 for 300).
+fn list_least(divider: &Element) -> i32 {
+    let size = |name: &str| i64::from(divider.attrs.int_or(name, 0).max(0));
+    bound((size("MinSplitterSizeRB") - size("Width")).max(0))
+}
+
+/// The width the skin gives the list; one without `ConstSize` that is
+/// narrower than the divider allows has that least (PotPlayer's own
+/// default skin: `Width='1'`).
+fn skins_width(list: &Element, divider: &Element) -> i32 {
+    list.attrs
+        .int("ConstSize")
+        .unwrap_or_else(|| list.attrs.int_or("Width", 0).max(list_least(divider)))
+}
+
 /// What `AutoSize` changes in an element's placement.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Fitted {
     /// The width it takes instead of `Width`.
     width: Option<i32>,

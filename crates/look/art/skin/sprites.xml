@@ -51,13 +51,12 @@
   <color name="page-border" value="#2E3238"/>
   <color name="list" value="#16181B"/>
 
-  <atlas file="Main.png" width="512">
+  <atlas file="Main.png" width="560">
     <sprite name="title" kind="bar" width="32" height="30" top="#2A2E34" bottom="#1E2125" line="#363A41" shade="edge"/>
     <sprite name="title-inactive" kind="bar" width="32" height="30" top="#222529" bottom="#1B1D20" line="#2B2E33" shade="edge"/>
     <sprite name="bottom-bar" kind="bar" width="16" height="76" top="bar-top" bottom="bar-bottom" line="bar-line"/>
     <sprite name="time-cover" kind="cover" width="108" height="26" top="bar-top" bottom="bar-bottom" total="76" offset="45"/>
     <sprite name="clock-cover" kind="cover" width="80" height="22" top="bar-top" bottom="bar-bottom" total="76" offset="47"/>
-    <sprite name="video-page" kind="cover" width="392" height="48" top="bar-top" bottom="bar-bottom" total="76" offset="26" outline="page-border" fill="#1F2226" radius="5"/>
     <sprite name="border-bottom" kind="fill" width="16" height="4" color="frame" bottom="edge"/>
     <sprite name="border-left" kind="fill" width="4" height="16" color="frame" left="edge"/>
     <sprite name="border-right" kind="fill" width="4" height="16" color="frame" right="edge"/>
@@ -83,7 +82,7 @@
     <sprite name="btn-mute" kind="button" style="flat" width="22" height="20" icon="volume" icon-on="mute" icon-size="16"/>
 
     <sprite name="file-types" kind="cells" style="badge" width="30" height="12" size="6" color="text-dim" border="#454A52" items="DVD,CAM,CAP,ATV,DTV,ASF,MKV,REAL,MP4,OGG,AVI,MPG,ETC,UCC,TS"/>
-    <sprite name="audio-codecs" kind="cells" style="badge" width="34" height="12" size="6" color="text-dim" border="#454A52" items="MP3,MP2,AC3,DTS,WMA,OGG,AAC,COOK,TTA,FLAC,WV,PCM,ADPCM"/>
+    <sprite name="audio-codecs" kind="cells" style="badge" width="34" height="12" size="6" color="text-dim" border="#454A52" items="MP3,MP2,AC3,DTS,WMA,OGG,AAC,COOK,TTA,FLAC,WV,PCM,ADPCM,OPUS,ALAC,THD"/>
     <sprite name="digits-tiny" kind="digits" width="7" height="10" size="8" stroke="1" color="#A6A9AF"/>
     <sprite name="cap-kbps" kind="caption" text="KBPS" height="10" size="6" color="text-faint"/>
     <sprite name="cap-ch" kind="caption" text="CH" height="10" size="6" color="text-faint"/>
@@ -106,20 +105,9 @@
     <sprite name="t-repeat" kind="button" style="toggle" width="52" height="16" text="REPEAT" size="7"/>
     <sprite name="t-info" kind="button" style="toggle" width="52" height="16" text="INFO" size="7"/>
     <sprite name="t-eq" kind="button" style="toggle" width="52" height="16" text="EQ" size="7"/>
-    <sprite name="t-video" kind="button" style="toggle" width="52" height="16" text="VIDEO" size="7"/>
+    <sprite name="t-control-panel" kind="button" style="toggle" width="108" height="16" text="CONTROL PANEL" size="7"/>
     <sprite name="t-panel" kind="button" style="toggle" width="52" height="16" text="PANEL" size="7"/>
 
-    <sprite name="cap-brightness" kind="caption" text="BRIGHTNESS" height="10" size="6" color="label"/>
-    <sprite name="cap-contrast" kind="caption" text="CONTRAST" height="10" size="6" color="label"/>
-    <sprite name="cap-saturation" kind="caption" text="SATURATION" height="10" size="6" color="label"/>
-    <sprite name="cap-hue" kind="caption" text="HUE" height="10" size="6" color="label"/>
-    <sprite name="line-back" kind="track" width="16" height="4" thickness="3" color="track"/>
-    <sprite name="line-fill" kind="track" width="16" height="4" thickness="3" color="accent" color2="accent-light"/>
-    <sprite name="line-thumb" kind="thumb" shape="circle" width="10" height="10" color="#F4F1EC" ring="accent"/>
-    <sprite name="btn-reset-small" kind="button" style="flat" width="16" height="16" icon="reset" icon-size="12"/>
-    <sprite name="t-filters" kind="button" style="toggle" width="64" height="16" text="FILTERS" size="7"/>
-    <sprite name="btn-capture-small" kind="button" style="flat" width="30" height="16" icon="camera" icon-size="14"/>
-    <sprite name="btn-close-page" kind="button" style="flat" width="30" height="16" icon="close" icon-size="12"/>
   </atlas>
 
   <atlas file="PlayList.png" width="512">

@@ -29,8 +29,15 @@ foreach ($run in $runs) {
     Set-Content -Path C:\rvp-test\config\settings.json -Value '{ "ipc-server": "" }' -Encoding ascii
     Write-Host "== functional ($($run.Name))"
     $extra = @('--selftest', "--out=$out", '--mpv-options=ao=null') + $run.Skin + @($long, $short)
-    & "$PSScriptRoot\run.ps1" -Exe $Exe -Extra $extra | Select-String -NotMatch $filter |
-        ForEach-Object { Write-Host $_.Line }
+    $lines = & "$PSScriptRoot\run.ps1" -Exe $Exe -Extra $extra
+    $lines | Select-String -NotMatch $filter | ForEach-Object { Write-Host $_.Line }
+    # BlackSpace has no button for the control panel in its window.
+    if ($run.Name -eq 'default') {
+        $missing = @('panel_button_closes', 'panel_button_opens', 'playlist_leaves_bar_room',
+            'playlist_keeps_window_on_screen', 'divider_resizes_playlist' |
+            Where-Object { -not ($lines | Select-String -Quiet "^check $_=PASS") })
+        Write-Host "m7_missing=$($missing.Count) $($missing -join ',')"
+    }
 }
 
 Write-Host '== exe icon'

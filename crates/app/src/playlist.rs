@@ -909,6 +909,16 @@ impl Library {
             .or(target.current)
     }
 
+    /// The first row the list draws with room for `visible`: never past its
+    /// last page (`rvp_skin::playlist::geometry`).
+    #[must_use]
+    pub fn first_row(&self, visible: usize) -> usize {
+        let shown = self.shown();
+        shown
+            .top
+            .min(shown.entries.len().saturating_sub(visible.max(1)))
+    }
+
     /// Scrolls so that `top` is the first row (clamped to the list).
     pub fn scroll_to(&mut self, album: usize, top: usize, visible: usize) -> bool {
         self.update(|lists| {

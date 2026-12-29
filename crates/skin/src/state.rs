@@ -30,6 +30,9 @@ pub struct UiState {
     /// The widths of `AutoSize` labels by element ID, from their texts
     /// (`layout::text_widths`); a change lays the skin out again.
     pub text_widths: BTreeMap<usize, i32>,
+    /// The docked playlist's width once its divider was dragged; `None`:
+    /// the skin's own (`layout::Layout::list_width_at`).
+    pub list_width: Option<i32>,
     /// Element under the mouse pointer.
     pub hover: Option<usize>,
     /// Element held down by the mouse.
@@ -51,6 +54,7 @@ impl Default for UiState {
             flags: BTreeSet::new(),
             values: BTreeMap::new(),
             text_widths: BTreeMap::new(),
+            list_width: None,
             hover: None,
             pressed: None,
             code_page: 0,
@@ -97,8 +101,9 @@ impl UiState {
         match command {
             "CMD_MEDIA_PLAY" => !self.playing,
             "CMD_MEDIA_PAUSE" => self.playing,
-            "CMD_MAX_WINDOW" => !self.maximized,
-            "CMD_RESTORE_WINDOW" => self.maximized,
+            // Fullscreen has no larger size either: its button goes back.
+            "CMD_MAX_WINDOW" => !self.maximized && !self.fullscreen,
+            "CMD_RESTORE_WINDOW" => self.maximized || self.fullscreen,
             "CMD_PLAYLIST_WINDOW_OPEN" | "CMD_ATTACH_WINDOW_OPEN" => !self.playlist_attached,
             "CMD_PLAYLIST_WINDOW_CLOSE" | "CMD_ATTACH_WINDOW_CLOSE" => self.playlist_attached,
             // Daum's pop-up windows, as their slots below.
@@ -112,7 +117,7 @@ impl UiState {
     pub fn slot_visible(&self, slot: &str) -> bool {
         match slot {
             "CMD_VIDEO_WINDOW" | "CMD_PLAYLIST_HOLDER" | "CMD_PLAY_LIST_ALBUM_TAB" => true,
-            "CMD_PLAYLIST_TOGGLE" | "CMD_CHAT_PLAYLIST_BROADCAST_TOGGLE" => self.playlist_attached,
+            slot if crate::layout::is_list_slot(slot) => self.playlist_attached,
             // Broadcast pop-ups and Flash controls belong to closed Daum services.
             "CMD_POPUP_WINDOW" | "CMD_FLASH_CONTROL" => false,
             other => self.flag(other),
@@ -169,6 +174,9 @@ pub struct Playlist {
     /// Album (tab) names; the selected one is `current_album`.
     pub albums: Vec<String>,
     pub current_album: usize,
+    /// The first tab drawn until now, when they do not all fit: it stays
+    /// as long as the shown album's tab is in view.
+    pub first_tab: usize,
     pub entries: Vec<PlaylistEntry>,
     /// Index of the entry being played.
     pub current: Option<usize>,

@@ -479,6 +479,45 @@ impl Chrome {
         (self.width - video.w, self.height - video.h)
     }
 
+    /// The least width of the window with what docks beside the video:
+    /// the bars, and with the playlist the room a skin keeps for its own
+    /// bar (`rvp_skin::Layout::least_width`).
+    #[must_use]
+    pub fn least_width(&self) -> i32 {
+        let bars = self.chrome_size().0;
+        let Some(placed) = self.layout.as_ref() else {
+            return bars;
+        };
+        let bars = bars - placed.list_gives(&self.state);
+        placed
+            .least_width(&self.state)
+            .map_or(bars, |least| least.max(bars))
+    }
+
+    /// Whether the skin's layout of this mode has a place that the
+    /// playlist's button opens and closes: most have none over the video.
+    #[must_use]
+    pub fn has_list_slot(&self) -> bool {
+        let mut found = false;
+        if let Some(area) = self.skin.area(self.mode.area()) {
+            area.walk(&mut |element| {
+                found |= element
+                    .attrs
+                    .get("Contain")
+                    .is_some_and(rvp_skin::layout::is_list_slot);
+            });
+        }
+        found
+    }
+
+    /// The first tab drawn now, for the next data ([`rvp_skin`]'s
+    /// `Playlist::first_tab`).
+    #[must_use]
+    pub fn first_tab(&self) -> usize {
+        self.list_geometry()
+            .map_or(self.data.playlist.first_tab, |geometry| geometry.first_tab)
+    }
+
     /// The playlist panel's list geometry, when the panel shows.
     #[must_use]
     pub fn list_geometry(&self) -> Option<rvp_skin::playlist::Geometry> {

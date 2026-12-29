@@ -193,6 +193,8 @@ const WINDOW_ANSWERS: Duration = Duration::from_secs(5);
 const PRELOADED_HOOK: u64 = u64::MAX;
 /// The `reply_userdata` of [`Engine::ask`]'s question.
 const QUESTION: u64 = u64::MAX - 1;
+/// The `reply_userdata` of [`Engine::ask_wave_volume`]'s question.
+const WAVE_VOLUME: u64 = u64::MAX - 2;
 /// The value RVP sets behind each move, and the `reply_userdata` of its
 /// observation (`crate::queue`).
 const MARK: &str = "user-data/rvp-moves";
@@ -303,6 +305,8 @@ pub struct Engine {
     released: AtomicBool,
     /// mpv answered [`Engine::ask`]'s question.
     answered: AtomicBool,
+    /// The answer to [`Engine::ask_wave_volume`].
+    wave_volume: Mutex<Option<f64>>,
     /// The events taken from mpv and the requests without an answer.
     queue: Mutex<Queue>,
     /// The thread that drains: it alone takes events from mpv.
@@ -380,6 +384,7 @@ impl Engine {
             mpv,
             released: AtomicBool::new(false),
             answered: AtomicBool::new(false),
+            wave_volume: Mutex::new(None),
             queue: Mutex::default(),
             window: OnceLock::new(),
         })
@@ -502,6 +507,20 @@ impl Engine {
                 reply_userdata: QUESTION,
                 ..
             } => self.answered.store(true, Ordering::Release),
+            Event::GetPropertyReply {
+                result,
+                reply_userdata: WAVE_VOLUME,
+                ..
+            } => {
+                if let Value::Text(text) = owned(&result) {
+                    *self.wave_answer() = text.parse().ok();
+                }
+            }
+            // No output is open.
+            Event::RequestFailed {
+                reply_userdata: WAVE_VOLUME,
+                ..
+            } => {}
             Event::GetPropertyReply {
                 result,
                 reply_userdata,
@@ -925,6 +944,25 @@ impl Engine {
         self.mpv
             .request_flag(PropertyId::Pause.name(), QUESTION)
             .is_ok()
+    }
+
+    /// Asks for the wave volume (`ao-volume`, 0 to 100) without waiting:
+    /// mpv reports no change of it by itself. False when mpv did not take
+    /// the question.
+    pub fn ask_wave_volume(&self) -> bool {
+        self.mpv.request_text("ao-volume", WAVE_VOLUME).is_ok()
+    }
+
+    /// The answer to [`Engine::ask_wave_volume`], once; it comes with the
+    /// events ([`Engine::drain`]).
+    pub fn take_wave_volume(&self) -> Option<f64> {
+        self.wave_answer().take()
+    }
+
+    fn wave_answer(&self) -> std::sync::MutexGuard<'_, Option<f64>> {
+        self.wave_volume
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Whether mpv answered since the last call; the answer comes with the
@@ -1431,15 +1469,6 @@ impl Engine {
         self.settle()
             .command("vf", &["pre", entry])
             .map_err(|e| error("vf pre", &e))
-    }
-
-    /// Shows or hides subtitles (`sub-visibility`). Posted
-    /// ([`Engine::post`]).
-    ///
-    /// # Errors
-    /// Fails when libmpv does not take the command.
-    pub fn toggle_subtitles(&self) -> Result<(), EngineError> {
-        self.post("cycle", &["sub-visibility"])
     }
 
     /// Next (`1`) or previous (`-1`) entry of mpv's playlist.

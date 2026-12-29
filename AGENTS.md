@@ -142,6 +142,25 @@ smoothing for users without SVP, after a study of the engines.
   rvp-look --test default_skin` rewrites them after a deliberate change,
   and `RVP_BLESS=1 cargo test -p rvp-app --test coverage` rewrites
   `docs/coverage/rvp-default.md`.
+- What each control of RVP Default says (tooltip, both clicks, the value
+  beside it) was checked against what it does on 2026-12-29: a new or
+  changed control keeps that. The digits' boxes are 7 px a digit and cut
+  on the left, so a box takes the longest value there is (192000 Hz, 4608
+  kbit/s, 119.88 fps), and `default_skin.rs`'s
+  `the_bars_controls_keep_apart` checks the bar at every width. The one
+  way to the control panel is the bar's CONTROL PANEL button (PANEL where
+  there is no room; pressed again it closes the panel).
+- The docked playlist has the width its divider (`IsSplitter`) was dragged
+  to (`UiState::list_width`), within `MinSplitterSizeLT` beside it and
+  `MinSplitterSizeRB` for the list and the divider together (measured in
+  PotPlayer's skins, `Layout::is_list_divider`); a list with no width of
+  the skin's takes the least. `state.json` keeps the width, and whether
+  the list was open. The slot has two names, `CMD_PLAYLIST_TOGGLE` and
+  `CMD_CHAT_PLAYLIST_BROADCAST_TOGGLE` (`layout::is_list_slot`), and the
+  list lies below the skin's own row with a Playlist tab. RVP Default's
+  `RvpKeepLeft` also keeps the window wide enough for its bar beside the
+  open list (`Layout::least_width`, `sync_limits`); third-party skins do
+  not ask for that, and stay as narrow as before.
 - With no skin set (or `--skin=` with no path) RVP shows RVP Default. In
   other skins RVP draws its logo on title-bar `CMD_POPUPMENU_ETC` buttons
   (D10, `Skin::replace_sprite`); RVP Default marks its own `RvpLogo='1'`.

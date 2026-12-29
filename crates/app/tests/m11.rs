@@ -225,7 +225,7 @@ fn subtitle_lines_and_marked_sections_repeat() {
         .dispatch(&h.engine, Action::AbRepeat(AbRepeat::CurrentSubtitle));
     assert_eq!(
         notice,
-        Some(UiRequest::Osd("A-B Repeat: A 0:00:11 B 0:00:13".to_owned()))
+        Some(UiRequest::Osd("A-B Repeat: A 0:00:11 B 0:00:12".to_owned()))
     );
     let session = h.app.session();
     assert_eq!((session.point_a, session.point_b), (Some(11.0), Some(12.5)));

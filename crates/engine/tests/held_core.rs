@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use rvp_engine::{Changes, Engine, EngineEvent, EngineOptions, PlayerModel, PropertyId, Seek};
+use rvp_engine::{
+    Changes, Engine, EngineEvent, EngineOptions, PlayerModel, PropertyId, Seek, Value,
+};
 
 /// 96x72 at 10 fps, 60 s long.
 const LONG: &str = concat!(
@@ -177,7 +179,9 @@ fn a_players_calls_return_while_the_core_is_busy() {
         engine.step_keyframe(0.05).expect("a keyframe");
         engine.step_frame(false).expect("a frame");
         engine.step_frame(true).expect("a frame");
-        engine.toggle_subtitles().expect("subtitles");
+        engine
+            .post_known(model, PropertyId::SubVisibility, Value::Flag(false))
+            .expect("subtitles");
         engine.set_pause(true).expect("pause");
         engine.set_pause(false).expect("pause");
         engine.set_volume(40.0).expect("volume");

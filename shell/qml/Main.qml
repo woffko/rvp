@@ -59,6 +59,7 @@ Window {
     readonly property int requestSystemInfo: 40
     readonly property int requestDropMenu: 41
     readonly property int requestUpdate: 44
+    readonly property int requestGrew: 45
     readonly property int requestExtraMove: 42
     readonly property int requestExtraResize: 43
     readonly property int requestRecordAs: 27
@@ -73,9 +74,8 @@ Window {
     readonly property int requestSlide: 36
 
     property bool wasMaximized: false
-    // The window state RVP last asked for and when (see applyVisibility).
+    // The window state RVP last asked for (see applyVisibility).
     property int desiredVisibility: Window.Windowed
-    property real stateRequested: 0
     // --log-pointer and --log-geometry: report pointer positions, window
     // sizes and the menu's windows for the kit's input check.
     property bool logPointer: false
@@ -464,14 +464,14 @@ Window {
         if (selftest.mode === "")
             player.window_attention(0, root.shownState === Window.Minimized)
         player.window_state(root.shownState === Window.Maximized, root.active)
-        if (Date.now() - root.stateRequested < 2000)
+        if (stateSettles.running)
             stateCheck.restart()
         else if (root.isFullscreen !== player.fullscreen && root.shownState !== Window.Minimized
                  && root.shownState !== Window.Hidden)
             player.window_fullscreen(root.isFullscreen)
         // Windows maximized the window that covers the screen: that ends
         // fullscreen, and the window has the place it had before.
-        if (root.covering && root.visibility === Window.Maximized && Date.now() - root.stateRequested >= 2000)
+        if (root.covering && root.visibility === Window.Maximized && !stateSettles.running)
             root.leaveScreen()
     }
     // The screen changed under the window that covers it (another
@@ -786,6 +786,17 @@ Window {
         case requestWindow:
             root.windowRequest(JSON.parse(player.dialog))
             break
+        case requestGrew: {
+            // The playlist's opening made the window wider, at its right
+            // edge: it stays on the screen where it was on it.
+            const area = root.screenArea()
+            const right = area.x + area.width
+            const width = Math.max(root.width, root.minimumWidth)
+            if (root.shownState === Window.Windowed && width > argument && root.x + argument <= right
+                    && root.x + width > right)
+                root.placeInArea(root.x, root.y, width, root.height, area)
+            break
+        }
         case requestSlide:
             if (slideshowLoader.item)
                 slideshowLoader.item.move(argument)
@@ -1009,7 +1020,7 @@ Window {
     // system and are followed (onVisibilityChanged).
     function requestVisibility(state) {
         root.desiredVisibility = state
-        root.stateRequested = Date.now()
+        stateSettles.restart()
         root.applyVisibility()
         stateCheck.restart()
     }
@@ -1042,11 +1053,17 @@ Window {
         Tools.cover_screen(root, false)
         root.covering = false
     }
+    // Those two seconds; not by the system's time, which may be set
+    // meanwhile.
+    Timer {
+        id: stateSettles
+        interval: 2000
+    }
     Timer {
         id: stateCheck
         interval: 300
         onTriggered: {
-            if (Date.now() - root.stateRequested < 2000 && root.shownState !== root.desiredVisibility) {
+            if (stateSettles.running && root.shownState !== root.desiredVisibility) {
                 root.applyVisibility()
                 restart()
                 return
@@ -2150,6 +2167,8 @@ Window {
         property real roomAsked: 0
         property int failures: 0
         property var before: ({})
+        property int panelRound: 0
+        property int listRound: 0
         property var dragTo: ({})
         property bool nextSent: false
         // The orientation check saw video in the window's grab.
@@ -3256,8 +3275,14 @@ Window {
             t.next()
             break
         case 28:
-            if (t.waitFor("playlist_toggles", () => s.playlist_attached === false || !player.has_skin, 2000))
-                player.run_action("toggle-playlist")
+            if (t.listRound === 0) {
+                if (t.waitFor("playlist_toggles", () => s.playlist_attached === false || !player.has_skin, 2000)) {
+                    t.step = 28
+                    t.listRound = 1
+                }
+            } else if (!player.has_skin || root.playlistRound(s)) {
+                t.next()
+            }
             break
         case 29:
             // The menus, dialogs and tooltip load on first use.
@@ -3797,14 +3822,57 @@ Window {
         case 312:
             if (t.waitFor("volume_slider_reaches_max", () => s.volume !== null && s.volume_max !== null
                               && Math.abs(s.volume - s.volume_max) < 0.5
+                              && s.panel_volume > 0.99
                               && String(s.osd).indexOf("Volume") >= 0, 2000,
-                          () => "volume " + s.volume + " max " + s.volume_max + " osd " + s.osd))
+                          () => "volume " + s.volume + " max " + s.volume_max + " osd " + s.osd
+                              + " slider at " + s.panel_volume))
                 root.panelSlide("CMD_MASTER_VOLUME", t.before.volume / s.volume_max, true)
             break
-        case 313:
-            player.key(Qt.Key_F7, 0)
+        case 313: {
+            const waited = Date.now() - t.stepStarted
+            const button = JSON.parse(player.control_point("ID_CONTROL_BOX_WINDOW"))
+            const press = () => {
+                root.clickAt(Qt.point(button.x, button.y), 0)
+                t.panelRound += 1
+                t.stepStarted = Date.now()
+            }
+            if (t.panelRound === 0) {
+                if (waited < 1500)
+                    break
+                t.check("panel_volume_follows", Math.abs(s.panel_volume - s.volume / s.volume_max) < 0.01,
+                        "volume " + s.volume + " slider at " + s.panel_volume)
+                // The skin's own button closes the panel and opens it again,
+                // in a window whose bar has room for one.
+                t.panelRound = 1
+                t.stepStarted = Date.now()
+                t.before = { width: root.width, height: root.height }
+                root.setGeometry(root.x, root.y, Math.max(root.width, 1200), Math.max(root.height, 600))
+                break
+            } else if (t.panelRound === 1) {
+                if (button.window !== undefined) {
+                    press()
+                    break
+                }
+                if (waited < 2000)
+                    break
+                // A skin may have none.
+                Tools.log("check panel_button=SKIPPED no button in a window of " + root.width)
+            } else if (s.panel_shown === (t.panelRound === 3) || waited > 2000) {
+                t.check(t.panelRound === 2 ? "panel_button_closes" : "panel_button_opens",
+                        s.panel_shown === (t.panelRound === 3), "at " + JSON.stringify(button))
+                if (t.panelRound === 2) {
+                    press()
+                    break
+                }
+            } else {
+                break
+            }
+            root.setGeometry(root.x, root.y, t.before.width, t.before.height)
+            if (t.status().panel_shown)
+                player.key(Qt.Key_F7, 0)
             t.next()
             break
+        }
         case 314:
             t.waitFor("f7_closes_panel", () => !s.panel_shown
                           && (panelLoader.item === null || !panelLoader.item.visible), 2000)
@@ -4147,6 +4215,87 @@ Window {
     // After a step that may cost frames: once 1.5 s passed, logs the drops
     // so far as `check settled_NAME=PASS [drops N]` and goes on; returns
     // true at that tick.
+    // The playlist in a narrow window, which grows for it where the skin
+    // keeps room for its bar, and the divider beside it. True once done.
+    function playlistRound(s) {
+        const t = selftest
+        const waited = Date.now() - t.stepStarted
+        const round = () => {
+            t.listRound += 1
+            t.stepStarted = Date.now()
+        }
+        const video = player.video_rect
+        switch (t.listRound) {
+        case 1:
+            // As narrow as it gets, at the screen's right edge.
+            t.before = { least: player.min_width, area: root.screenArea() }
+            root.setGeometry(t.before.area.x + t.before.area.width - player.min_width, root.y,
+                             player.min_width, 500)
+            round()
+            break
+        case 2:
+            if (waited < 500)
+                break
+            player.run_action("toggle-playlist")
+            round()
+            break
+        case 3: {
+            const keeps = player.min_width > t.before.least
+            const button = JSON.parse(player.control_point("ID_PLAYLIST_WINDOW"))
+            const done = s.playlist_attached && root.width >= player.min_width
+                && (!keeps || button.window !== undefined)
+            if (!done && waited < 3000)
+                break
+            t.check("playlist_leaves_bar_room", done, (keeps ? "" : "SKIPPED the skin asks for none; ")
+                    + "window " + root.width + " least " + t.before.least + " then " + player.min_width
+                    + " button " + JSON.stringify(button))
+            const right = t.before.area.x + t.before.area.width
+            t.check("playlist_keeps_window_on_screen",
+                    (root.x + root.width <= right || Qt.platform.pluginName.startsWith("wayland"))
+                    && !subtitleSyncLoader.active,
+                    "x " + root.x + " width " + root.width + " screen to " + right
+                    + (subtitleSyncLoader.active ? " a dialog opened" : ""))
+            root.setGeometry(t.before.area.x, root.y, 900, 500)
+            round()
+            break
+        }
+        case 4: {
+            if (waited < 500)
+                break
+            const x = video.x + video.width + 2
+            const y = video.y + 20
+            player.mouse_move(x, y)
+            if (!s.list_divider || player.cursor_shape !== Qt.SizeHorCursor) {
+                t.check("divider_resizes_playlist", !s.list_divider,
+                        s.list_divider ? "cursor " + player.cursor_shape + " at " + x
+                                       : "SKIPPED the skin's playlist has no divider")
+                return true
+            }
+            t.before = { width: video.width, window: root.width }
+            player.mouse_press(x, y, Qt.LeftButton, 0)
+            player.mouse_move(x - 20, y)
+            player.mouse_move(x - 40, y)
+            player.mouse_release(x - 40, y, Qt.LeftButton)
+            round()
+            break
+        }
+        case 5: {
+            const moved = Math.abs(t.before.width - 40 - video.width) <= 1
+            if (!moved && waited < 2000)
+                break
+            t.check("divider_resizes_playlist", moved && root.width === t.before.window,
+                    "video " + t.before.width + " then " + video.width + " window " + root.width)
+            const x = video.x + video.width + 2
+            const y = video.y + 20
+            player.mouse_press(x, y, Qt.LeftButton, 0)
+            player.mouse_move(x + 40, y)
+            player.mouse_release(x + 40, y, Qt.LeftButton)
+            return true
+        }
+        }
+        return false
+    }
+
     function settled(name) {
         const t = selftest
         if (Date.now() - t.stepStarted < 1500)

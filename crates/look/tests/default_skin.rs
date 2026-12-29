@@ -12,8 +12,10 @@ use std::path::PathBuf;
 use rvp_look::skin;
 use rvp_skin::compare::flatten;
 use rvp_skin::demo::{self, Demo};
+use rvp_skin::hit::{Hit, hit_test};
+use rvp_skin::layout::{Kind, Node};
 use rvp_skin::theme::Tint;
-use rvp_skin::{Fonts, Image, Skin, SkinArchive, layout, render_area};
+use rvp_skin::{Fonts, Image, Skin, SkinArchive, UiState, layout, render_area};
 
 const SIZES: [(i32, i32); 3] = [(960, 540), (1280, 720), (1920, 1080)];
 const PANEL: (i32, i32) = (320, 178);
@@ -54,13 +56,6 @@ fn views() -> Vec<(String, &'static str, i32, i32, i32)> {
         1280,
         720,
         0,
-    ));
-    views.push((
-        "main-video-page-1280x720".to_owned(),
-        "MainSkinArea",
-        1280,
-        720,
-        4,
     ));
     for page in 0..5 {
         views.push((
@@ -189,4 +184,101 @@ fn colour_themes_match_the_golden_images() {
         .expect("MainSkinArea");
         matches_golden(name, &image);
     }
+}
+
+/// Every width of the bar: the playlist leaves it 165 pixels in the
+/// smallest window; below 260 the playback buttons take all of it.
+const BAR_WIDTHS: std::ops::RangeInclusive<i32> = 260..=2000;
+
+/// The bar at the bottom of a window without a playlist, whose frame takes
+/// `FRAME` pixels.
+const FRAME: i32 = 8;
+
+fn bar_state(page: i32) -> UiState {
+    UiState {
+        playlist_attached: false,
+        current_page: page,
+        ..preview().state
+    }
+}
+
+/// Whether the pointer finds the node itself all over its place.
+fn found_everywhere(placed: &rvp_skin::Layout<'_>, index: usize) -> bool {
+    let rect = placed.nodes[index].rect;
+    let (right, bottom) = (rect.right() - 1, rect.bottom() - 1);
+    [
+        (rect.x, rect.y),
+        (right, rect.y),
+        (rect.x, bottom),
+        (right, bottom),
+        (rect.x + rect.w / 2, rect.y + rect.h / 2),
+    ]
+    .iter()
+    .all(|&(x, y)| {
+        matches!(hit_test(placed, x, y), Some(Hit::Control { node, .. }) if node == index)
+    })
+}
+
+fn is_control(node: &Node<'_>) -> bool {
+    matches!(node.kind, Kind::Button | Kind::Slider)
+        || node.kind == Kind::Image && node.element.attrs.flag("Enabled")
+}
+
+/// No control of the bar lies over another at any width, with the time
+/// played, the time left, the clock and both; those three cover the two
+/// buttons below them on purpose.
+#[test]
+fn the_bars_controls_keep_apart() {
+    let skin = built();
+    for (width, page) in BAR_WIDTHS
+        .into_iter()
+        .flat_map(|width| [0, 1, 10, 11].map(|page| (width, page)))
+    {
+        let state = bar_state(page);
+        let placed = layout(&skin, "MainSkinArea", width + FRAME, 300, &state).expect("layout");
+        for (index, node) in placed.nodes.iter().enumerate() {
+            let below = page != 0 && node.command() == Some("CMD_SELECT_PAGE");
+            if is_control(node) && !below {
+                assert!(
+                    found_everywhere(&placed, index),
+                    "{:?} at a bar of {width}, page {page}",
+                    node.command()
+                );
+            }
+        }
+    }
+}
+
+/// The control panel's button is there from a bar of 560 pixels on, once.
+#[test]
+fn the_control_panel_has_its_button() {
+    let skin = built();
+    for width in BAR_WIDTHS {
+        let state = bar_state(0);
+        let placed = layout(&skin, "MainSkinArea", width + FRAME, 300, &state).expect("layout");
+        let buttons = placed
+            .nodes
+            .iter()
+            .filter(|node| node.command() == Some("ID_CONTROL_BOX_WINDOW"))
+            .count();
+        assert_eq!(buttons, usize::from(width >= 560), "at a bar of {width}");
+    }
+}
+
+/// With the playlist open the window still fits half of a screen of 1280
+/// pixels (1920 at 150 %), with the playlist button on its bar.
+#[test]
+fn the_open_playlist_fits_half_a_screen() {
+    let skin = built();
+    let state = UiState {
+        playlist_attached: true,
+        ..bar_state(0)
+    };
+    let least = layout(&skin, "MainSkinArea", 1280, 720, &state)
+        .expect("layout")
+        .least_width(&state)
+        .expect("the room beside the list");
+    assert_eq!(least, 640);
+    let placed = layout(&skin, "MainSkinArea", least, 480, &state).expect("layout");
+    assert!(placed.find_command("ID_PLAYLIST_WINDOW").is_some());
 }
