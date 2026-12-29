@@ -96,8 +96,13 @@ fn it_names_nothing_of_the_users() {
     app.start(&engine, &[movie.display().to_string()])
         .expect("start");
     assert_eq!(app.log_file(), file);
-    pump(&mut app, &engine, 1500);
+    // A busy machine takes longer to start it.
+    let since = Instant::now();
+    while app.model.double(PropertyId::TimePos).is_none() && since.elapsed().as_secs() < 20 {
+        pump(&mut app, &engine, 100);
+    }
     assert!(app.model.double(PropertyId::TimePos).is_some(), "it plays");
+    pump(&mut app, &engine, 1500);
     let mut settings = app.settings.clone();
     settings.audio.passthrough_device = "Geheim headphones".to_owned();
     settings.log.folder = Some(films.clone());
