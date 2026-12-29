@@ -134,14 +134,37 @@ mpv cannot draw; searching for subtitles online is put off for later.
   settings do not push the card to its limit.
 - **Other players' skins.** Classic Winamp skins, VLC skins, and mpv's
   on-screen controllers.
-- **Remote control.** A small built-in control service (off by default)
-  and a ready-made remote for Unified Remote on your phone (its Full app,
-  which custom remotes need).
+- **Remote control.** From your phone, with a ready-made remote for
+  Unified Remote ([below](#remote-control-from-your-phone)).
 
 Some things cannot work everywhere. On Linux, a Wayland desktop does not
 let programs place their windows or keep them on top, and Direct3D's HDR
 output and NVIDIA's RTX Video are Windows-only. Such limits are listed in
 [docs/coverage/linux.md](docs/coverage/linux.md).
+
+### Remote control from your phone
+
+![RVP and its remote in Unified Remote: the same film, position and volume](docs/images/remote.webp)
+
+RVP brings its own remote for [Unified Remote](https://www.unifiedremote.com),
+on Windows and Linux. It plays and pauses, seeks, sets the volume, goes to
+the next or previous file and to fullscreen, chooses the audio track and
+the subtitles, changes the speed and plays any entry of your albums.
+
+1. Install Unified Remote's server on the computer and its app on the
+   phone, both on the same network. Remotes such as RVP's need the app's
+   paid Full version.
+2. In RVP open Preferences > Remote Control, turn the remote control on
+   and press **Add to Unified Remote**.
+3. Choose RVP among the remotes on the phone.
+
+![Preferences: Remote Control](docs/images/settings-remote.webp)
+
+The remote control is off until you turn it on. RVP itself listens on your
+computer only and refuses requests without its secret token; the phone
+talks to Unified Remote's server. The picture above shows the remote in
+Unified Remote's browser client, which leaves out the picture on the mute
+button; the phone's app looks different.
 
 ## How it was made
 
@@ -232,7 +255,8 @@ The screenshots show frames from *Sintel* and *Big Buck Bunny*,
 © Blender Foundation, under the Creative Commons Attribution 3.0 licence
 ([durian.blender.org](https://durian.blender.org),
 [peach.blender.org](https://peach.blender.org)); the subtitle text is
-RVP's own. `tools/screenshots/tour.sh` takes them.
+RVP's own. `tools/screenshots/tour.sh` takes them, except the two of the
+remote control.
 
 ## License
 
