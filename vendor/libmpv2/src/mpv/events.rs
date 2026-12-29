@@ -91,6 +91,14 @@ pub enum Event<'a> {
     SetPropertyReply(u64),
     /// Received when using command_async
     CommandReply(u64),
+    /// RVP patch: a request sent without waiting (`command_async`,
+    /// `set_property_async`, `request_flag`, `request_text`) failed.
+    /// Upstream returns the error alone from `wait_event`, which does not
+    /// say whose it is.
+    RequestFailed {
+        reply_userdata: u64,
+        error: Error,
+    },
     /// Event received when a new file is playing
     StartFile,
     /// Event received when the file being played currently has stopped, for an error or not
@@ -195,14 +203,23 @@ impl Mpv {
     ///
     /// This function is intended to be called repeatedly in a wait-event loop.
     ///
-    /// Returns `Some(Err(...))` if there was invalid utf-8, or if either an
-    /// `MPV_EVENT_GET_PROPERTY_REPLY`, `MPV_EVENT_SET_PROPERTY_REPLY`, `MPV_EVENT_COMMAND_REPLY`,
-    /// or `MPV_EVENT_PROPERTY_CHANGE` event failed, or if `MPV_EVENT_END_FILE` reported an error.
+    /// Returns `Some(Err(...))` if there was invalid utf-8 outside a property's value, or if
+    /// `MPV_EVENT_END_FILE` reported an error. RVP patch: a failed `MPV_EVENT_GET_PROPERTY_REPLY`,
+    /// `MPV_EVENT_SET_PROPERTY_REPLY` or `MPV_EVENT_COMMAND_REPLY` is an `Event::RequestFailed`.
     pub fn wait_event(&self, timeout: f64) -> Option<Result<Event<'_>>> {
         let event = unsafe { *libmpv2_sys::mpv_wait_event(self.ctx.as_ptr(), timeout) };
         if event.event_id != mpv_event_id::None {
             if let Err(e) = mpv_err((), event.error) {
-                return Some(Err(e));
+                // RVP patch: a reply names its request.
+                return Some(match event.event_id {
+                    mpv_event_id::GetPropertyReply
+                    | mpv_event_id::SetPropertyReply
+                    | mpv_event_id::CommandReply => Ok(Event::RequestFailed {
+                        reply_userdata: event.reply_userdata,
+                        error: e,
+                    }),
+                    _ => Err(e),
+                });
             }
         }
 
@@ -227,7 +244,7 @@ impl Mpv {
                 let property = unsafe { *(event.data as *mut libmpv2_sys::mpv_event_property) };
 
                 let name = unsafe { mpv_cstr_to_str!(property.name) };
-                Some(name.and_then(|name| {
+                let reply = name.and_then(|name| {
                     // SAFETY: safe because we are passing format + data from an mpv_event_property
                     let result = unsafe { PropertyData::from_raw(property.format, property.data) }?;
 
@@ -236,7 +253,12 @@ impl Mpv {
                         result,
                         reply_userdata: event.reply_userdata,
                     })
-                }))
+                });
+                // RVP patch: a text that is not UTF-8 names its request too.
+                Some(Ok(reply.unwrap_or_else(|error| Event::RequestFailed {
+                    reply_userdata: event.reply_userdata,
+                    error,
+                })))
             }
             mpv_event_id::SetPropertyReply => Some(mpv_err(
                 Event::SetPropertyReply(event.reply_userdata),
@@ -299,13 +321,22 @@ impl Mpv {
                     let name = unsafe { mpv_cstr_to_str!(property.name) };
                     Some(name.and_then(|name| {
                         // SAFETY: safe because we are passing format + data from an mpv_event_property
-                        let change =
-                            unsafe { PropertyData::from_raw(property.format, property.data) }?;
+                        let change = unsafe { PropertyData::from_raw(property.format, property.data) };
 
-                        Ok(Event::PropertyChange {
-                            name,
-                            change,
-                            reply_userdata: event.reply_userdata,
+                        // RVP patch: a text that is not UTF-8 (a track's
+                        // title in `track-list`) is no value, as
+                        // `get_property` has none for it, and not an error
+                        // without a name.
+                        Ok(match change {
+                            Ok(change) => Event::PropertyChange {
+                                name,
+                                change,
+                                reply_userdata: event.reply_userdata,
+                            },
+                            Err(_) => Event::PropertyUnavailable {
+                                name,
+                                reply_userdata: event.reply_userdata,
+                            },
                         })
                     }))
                 }

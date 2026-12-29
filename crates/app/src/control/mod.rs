@@ -961,7 +961,7 @@ impl App {
             return Err((409, "nothing is open".to_owned()));
         }
         let known = id.is_none_or(|id| {
-            engine
+            self.model
                 .tracks()
                 .iter()
                 .any(|track| track.kind == kind && track.id == id)
@@ -1003,7 +1003,7 @@ impl App {
                     request = self.set_volume(engine, percent);
                 }
                 if let Some(mute) = mute
-                    && let Err(failure) = engine.set_flag("mute", mute)
+                    && let Err(failure) = self.set_mute(engine, mute)
                 {
                     return (Err((409, failure.to_string())), request);
                 }

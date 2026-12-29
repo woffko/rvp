@@ -25,12 +25,12 @@
 //!   chapters in Chapter/Bookmark, and deleted after their jump when "Auto
 //!   delete the selected bookmarks" is on.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 use rvp_engine::{Engine, EngineError, PropertyId, Seek};
 use serde::{Deserialize, Serialize};
 
-use crate::action::{AbRepeat, AfterPlayback, BookmarkCommand, PowerAction, Skip};
+use crate::action::{AbRepeat, Action, AfterPlayback, BookmarkCommand, Jump, PowerAction, Skip};
 use crate::app::{App, UiRequest};
 
 /// What happens after a file fails to open.
@@ -447,6 +447,115 @@ pub(crate) struct PlayState {
     /// switches), and whether they set its start.
     pub next_options: Vec<(String, String)>,
     pub start_given: bool,
+    /// What the user asked for and must wait for mpv, in its order
+    /// ([`App::comes_later`]).
+    pub later: VecDeque<Later>,
+}
+
+/// See [`PlayState::later`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Later {
+    /// The file it is for (`App::media_track`).
+    file: u64,
+    wish: Wish,
+}
+
+/// What the user asks of playback.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Wish {
+    Action(Action),
+    Seek(Seek),
+    Pause,
+}
+
+/// What an action on the file that plays counts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Base {
+    /// The file: nothing but its start comes before it.
+    File,
+    /// The model's place.
+    Place,
+    /// mpv's place.
+    Core,
+    /// The frame mpv shows.
+    Frame,
+    /// The chapter mpv plays or goes to.
+    Chapter,
+}
+
+/// `None`: the action does not depend on the file that plays.
+const fn base(action: Action) -> Option<Base> {
+    match action {
+        Action::SeekBackward(_)
+        | Action::SeekForward(_)
+        | Action::Bookmark(BookmarkCommand::Add)
+        | Action::AbRepeat(
+            AbRepeat::SetA
+            | AbRepeat::SetB
+            | AbRepeat::CurrentSubtitle
+            | AbRepeat::CurrentSection
+            | AbRepeat::PreviousSection
+            | AbRepeat::NextSection
+            | AbRepeat::Behind,
+        ) => Some(Base::Place),
+        Action::FrameBack => Some(Base::Frame),
+        // mpv turns round where it plays, not where a seek that waits goes.
+        Action::DvdSpeed(_)
+        | Action::FrameForward
+        | Action::JumpTo(
+            Jump::PreviousSubtitle
+            | Jump::NextSubtitle
+            | Jump::CurrentSubtitle
+            | Jump::PreviousKeyframe
+            | Jump::NextKeyframe,
+        )
+        | Action::AbRepeat(AbRepeat::PreviousSubtitle | AbRepeat::NextSubtitle) => Some(Base::Core),
+        Action::JumpTo(Jump::PreviousChapter | Jump::NextChapter) => Some(Base::Chapter),
+        Action::PlayPause
+        | Action::Play
+        | Action::Speed(_)
+        | Action::AbRepeat(_)
+        | Action::JumpTo(Jump::Start | Jump::Middle | Jump::BeforeEnd) => Some(Base::File),
+        _ => None,
+    }
+}
+
+impl Wish {
+    /// `None`: it waits for nothing.
+    const fn base(self) -> Option<Base> {
+        match self {
+            Self::Action(action) => base(action),
+            Self::Seek(Seek::Relative(_)) => Some(Base::Place),
+            Self::Seek(_) | Self::Pause => Some(Base::File),
+        }
+    }
+
+    /// Moves playback to a place that does not depend on the one now.
+    const fn to_a_place(self) -> bool {
+        matches!(
+            self,
+            Self::Seek(Seek::Absolute(_) | Seek::Fraction(_))
+                | Self::Action(Action::JumpTo(Jump::Start | Jump::Middle | Jump::BeforeEnd))
+        )
+    }
+
+    /// Keeps the place now: a bookmark, a point of the repeated part.
+    const fn notes_the_place(self) -> bool {
+        matches!(self, Self::Action(_))
+            && matches!(self.base(), Some(Base::Place))
+            && !self.only_moves()
+    }
+
+    /// Does nothing but move playback: a move to a place undoes it.
+    const fn only_moves(self) -> bool {
+        matches!(
+            self,
+            Self::Seek(_)
+                | Self::Action(
+                    Action::SeekBackward(_) | Action::SeekForward(_) | Action::JumpTo(_)
+                )
+        )
+    }
 }
 
 /// Splits `h:mm:ss.ms`, `m:ss`, or seconds into seconds; a leading `+` or
@@ -644,17 +753,116 @@ impl App {
         marks
     }
 
-    /// Re-reads the file's chapters (when it loads or their number
-    /// changes).
-    pub(crate) fn read_chapters(&mut self, engine: &Engine) {
+    /// Takes the file's chapters over (when it loads or mpv reports
+    /// others).
+    pub(crate) fn read_chapters(&mut self) {
         self.play.chapters = if self.model.media_loaded() {
-            engine.chapters()
+            self.model.chapters().to_vec()
         } else {
             Vec::new()
         };
     }
 
     // Jumps.
+
+    // What must wait for mpv.
+
+    /// Whether mpv must first open the file, or first end the move the wish
+    /// counts from.
+    fn must_wait(&self, engine: &Engine, wish: Wish) -> bool {
+        if engine.opening() {
+            return true;
+        }
+        match wish.base() {
+            None => false,
+            Some(Base::Place) => !engine.place_known(),
+            Some(Base::Core) => engine.seek_waits(),
+            Some(Base::Frame) => engine.seeking(),
+            Some(Base::Chapter) => !engine.chapter_known(),
+            // Play starts a file again that is at its end.
+            Some(Base::File) => {
+                matches!(wish, Wish::Action(Action::PlayPause | Action::Play))
+                    && self.model.flag(PropertyId::EofReached) == Some(true)
+                    && !engine.place_known()
+            }
+        }
+    }
+
+    /// Keeps a wish that must wait, or that follows one that does, until
+    /// [`App::go_on`]; false when it can be done now.
+    pub(crate) fn comes_later(&mut self, engine: &Engine, wish: Wish) -> bool {
+        if wish.base().is_none() {
+            return false;
+        }
+        let opening = engine.opening();
+        if wish.to_a_place() && !opening {
+            self.forget_moves();
+        }
+        // A step to the frame before waits until mpv shows the one of its
+        // seek, which a source that stalls puts off for as long as it does:
+        // nothing else waits behind it, only what notes the place it goes to.
+        if !matches!(wish.base(), Some(Base::Frame)) && !wish.notes_the_place() {
+            self.play
+                .later
+                .retain(|later| later.wish.base() != Some(Base::Frame));
+        }
+        if self.play.later.is_empty() && !self.must_wait(engine, wish) {
+            return false;
+        }
+        // mpv takes a step of its own only after the last one has begun: a
+        // held key would go on long after it is let go.
+        let steps = matches!(wish.base(), Some(Base::Core | Base::Frame | Base::Chapter));
+        let mut last = self.play.later.iter().rev().take(2);
+        if !(steps && last.len() == 2 && last.all(|later| later.wish == wish)) {
+            self.play.later.push_back(Later {
+                file: self.media_track + u64::from(opening),
+                wish,
+            });
+        }
+        true
+    }
+
+    /// Goes to a place of a list (a section, a line), exactly; the moves
+    /// that wait no longer matter.
+    pub(crate) fn go_to(&mut self, engine: &Engine, seconds: f64) -> Result<(), EngineError> {
+        self.forget_moves();
+        engine.seek_known(&mut self.model, Seek::Absolute(seconds), true)
+    }
+
+    /// Playback goes to a place: the moves that wait no longer matter.
+    pub(crate) fn forget_moves(&mut self) {
+        while self
+            .play
+            .later
+            .pop_back_if(|later| later.wish.only_moves())
+            .is_some()
+        {}
+    }
+
+    /// Does what waited, as far as it can be done now: called after each
+    /// drain, since only a drain ends a move or a file's opening.
+    pub(crate) fn go_on(&mut self, engine: &Engine) -> Vec<UiRequest> {
+        let mut requests = Vec::new();
+        let mut later = std::mem::take(&mut self.play.later);
+        while let Some(&Later { file, wish }) = later.front() {
+            let current = file == self.media_track && self.model.loaded_path().is_some();
+            if file > self.media_track || (current && self.must_wait(engine, wish)) {
+                break;
+            }
+            later.pop_front();
+            if !current {
+                continue;
+            }
+            match wish {
+                Wish::Action(action) => requests.extend(self.dispatch(engine, action)),
+                Wish::Seek(target) => drop(self.seek_to(engine, target)),
+                Wish::Pause => drop(engine.pause(&mut self.model, true)),
+            }
+        }
+        later.append(&mut self.play.later);
+        self.play.later = later;
+        requests
+    }
 
     /// The previous or next keyframe: a relative keyframe seek of half a
     /// frame (mpv seeks forward to the next keyframe, or back to the
@@ -674,7 +882,7 @@ impl App {
             .unwrap_or(25.0);
         let delta = 0.5 / fps;
         let delta = if forward { delta } else { -delta };
-        engine.command("seek", &[&format!("{delta:.4}"), "relative+keyframes"])
+        engine.step_keyframe(delta)
     }
 
     /// The Jump to Time/Frame dialog's answer: a time (`1:23:45.5`, `90`,
@@ -749,11 +957,11 @@ impl App {
             }
             AbRepeat::PreviousSubtitle | AbRepeat::NextSubtitle => {
                 let skip = if change == AbRepeat::NextSubtitle {
-                    "1"
+                    1
                 } else {
-                    "-1"
+                    -1
                 };
-                if self.model.media_loaded() && engine.command("sub-seek", &[skip]).is_ok() {
+                if self.model.loaded_path().is_some() && engine.step_subtitle(skip).is_ok() {
                     self.play.subtitle_section = true;
                     self.play.line_before = self.model.double(PropertyId::SubStart);
                 }
@@ -870,7 +1078,7 @@ impl App {
                 .double(PropertyId::TimePos)
                 .is_some_and(|time| time < start || time > end)
         {
-            drop(engine.seek(Seek::Absolute(start)));
+            drop(engine.seek_known(&mut self.model, Seek::Absolute(start), true));
         }
         self.ab_notice()
     }
@@ -901,7 +1109,7 @@ impl App {
         let current = change == AbRepeat::CurrentSection;
         let (start, end) = (section.start, section.end);
         if !current {
-            drop(engine.seek(Seek::Absolute(start)));
+            drop(engine.seek_known(&mut self.model, Seek::Absolute(start), true));
         }
         Some(self.repeat_section(engine, start, end, current))
     }
@@ -931,7 +1139,7 @@ impl App {
             }
             "repeat" => {
                 let section = self.marks().file(&path).sections.get(index?)?.clone();
-                drop(engine.seek(Seek::Absolute(section.start)));
+                drop(self.go_to(engine, section.start));
                 Some(self.repeat_section(engine, section.start, section.end, false))
             }
             "rename" => {
@@ -969,7 +1177,7 @@ impl App {
             loops.to_string()
         };
         // Older libmpv builds lack the option; the repeat stays endless.
-        drop(engine.set_text("ab-loop-count", &value));
+        drop(engine.post_text("ab-loop-count", &value));
     }
 
     /// A seek target moved to point A when "Prevent backward navigation
@@ -1099,7 +1307,7 @@ impl App {
         }
         self.play.skipped_chapter = Some(chapter);
         if index + 1 < self.play.chapters.len() {
-            drop(engine.set_text("chapter", &(index + 1).to_string()));
+            drop(engine.seek_chapter(index + 1));
             false
         } else {
             true

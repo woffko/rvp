@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use rvp_engine::{
     Changes, EndReason, Engine, EngineError, EngineEvent, EngineOptions, PlayerModel, PropertyId,
-    Seek,
+    Seek, Value,
 };
 
 use crate::action::{Action, ListAction};
@@ -25,6 +25,7 @@ use crate::commands::Session;
 use crate::dpl::{self, DriveMap};
 use crate::input::{Bindings, KeyChord};
 use crate::instance::{Mode, Request};
+use crate::playback::Wish;
 use crate::playlist::{Library, Move, Order, Select};
 use crate::pointer::ListEffect;
 use crate::resume::{EDGE_SECONDS, ResumeStore, WindowGeometry};
@@ -444,6 +445,9 @@ pub struct App {
     /// subtitle options mpv has now (`App::apply_subtitles`).
     pub(crate) subtitle_defaults: crate::subtitles::MpvDefaults,
     pub(crate) applied_subtitle_options: std::collections::BTreeMap<&'static str, String>,
+    /// The name each of them has in this libmpv, if it has it.
+    pub(crate) subtitle_option_names:
+        std::collections::BTreeMap<&'static str, Option<&'static str>>,
     /// The rate the playing file's subtitles were made for (Convert
     /// Subtitle FPS), until the next file.
     pub(crate) subtitle_fps: Option<f64>,
@@ -609,6 +613,7 @@ impl App {
             log: crate::log::LogState::default(),
             subtitle_defaults: crate::subtitles::MpvDefaults::default(),
             applied_subtitle_options: std::collections::BTreeMap::new(),
+            subtitle_option_names: std::collections::BTreeMap::new(),
             subtitle_fps: None,
             subtitle_files: Vec::new(),
             subtitle_editor: None,
@@ -1089,6 +1094,7 @@ impl App {
         };
         // A page still resolving was for the entry before.
         self.cancel_resolution();
+        self.play.later.clear();
         if self.library.lists().playing != Some(album) {
             self.reset_shuffle();
         }
@@ -1100,7 +1106,7 @@ impl App {
         if !paused {
             self.reopen_idle_output(engine, Instant::now());
         }
-        engine.set_pause(paused)?;
+        engine.pause(&mut self.model, paused)?;
         // This entry's options (the command line's), whichever way it
         // plays. The visualization's graph names the old file's track, and
         // a stream recording ends with its file (M12).
@@ -1311,6 +1317,9 @@ impl App {
 
     /// Carries out an action; window-level actions come back as requests.
     pub fn dispatch(&mut self, engine: &Engine, action: Action) -> Option<UiRequest> {
+        if self.comes_later(engine, Wish::Action(action)) {
+            return None;
+        }
         let result = match action {
             Action::OpenFiles => return Some(UiRequest::OpenFileDialog),
             Action::Exit => return Some(UiRequest::Exit),
@@ -1356,11 +1365,10 @@ impl App {
                 self.reopen_paused_output(engine, Instant::now());
                 if self.model.flag(PropertyId::EofReached) == Some(true) {
                     // At the end (keep-open), Play starts the file again.
-                    engine
-                        .seek(Seek::Absolute(0.0))
-                        .and_then(|()| engine.set_pause(false))
+                    self.play_again(engine)
                 } else {
-                    engine.toggle_pause()
+                    let paused = self.model.flag(PropertyId::Pause) == Some(true);
+                    engine.pause(&mut self.model, !paused)
                 }
             }
             Action::Play => {
@@ -1373,15 +1381,14 @@ impl App {
                 }
                 self.reopen_paused_output(engine, Instant::now());
                 if self.model.flag(PropertyId::EofReached) == Some(true) {
-                    engine
-                        .seek(Seek::Absolute(0.0))
-                        .and_then(|()| engine.set_pause(false))
+                    self.play_again(engine)
                 } else {
-                    engine.set_pause(false)
+                    engine.pause(&mut self.model, false)
                 }
             }
             Action::CloseMedia => {
                 self.cancel_resolution();
+                self.play.later.clear();
                 engine.stop()
             }
             Action::Previous => self.step(engine, -1),
@@ -1401,19 +1408,19 @@ impl App {
                 let step = self.volume_step_now();
                 return self.change_volume(engine, -step);
             }
-            Action::ToggleMute => {
-                let mute = self.model.flag(PropertyId::Mute) != Some(true);
-                return engine
-                    .set_mute(mute)
-                    .ok()
-                    .map(|()| UiRequest::Osd(if mute { "Mute" } else { "Sound on" }.to_owned()));
-            }
+            Action::ToggleMute => return self.toggle_mute(engine),
             other => return self.command(engine, other),
         };
         // Commands that do not apply (nothing to seek) are ignored, as
         // PotPlayer does.
         drop(result);
         None
+    }
+
+    /// The file that ended plays from its start.
+    fn play_again(&mut self, engine: &Engine) -> Result<(), EngineError> {
+        engine.seek_known(&mut self.model, Seek::Absolute(0.0), true)?;
+        engine.pause(&mut self.model, false)
     }
 
     /// Play with nothing loaded: the entry that played last, from where
@@ -1662,7 +1669,14 @@ impl App {
             spectrum: self.spectrum.is_some(),
         };
         let (front, back) = crate::audio::chain::build(&inputs);
-        let current = engine.get_text("af").unwrap_or_default();
+        // Read only for the user's own filters. mpv has reported the chain
+        // but at the start.
+        let current = self
+            .model
+            .text(PropertyId::AudioFilters)
+            .map(str::to_owned)
+            .or_else(|| engine.get_text("af"))
+            .unwrap_or_default();
         let text = crate::audio::chain::assemble(&current, &front, &back);
         if let Some(second) = self.second.as_mut() {
             // The second device: the gain from the main core's normalizer,
@@ -1692,7 +1706,8 @@ impl App {
         if self.applied_chain.as_deref() == Some(text.as_str()) {
             return;
         }
-        match engine.set_text("af", &text) {
+        match engine.post_text("af", &text) {
+            // Until mpv refuses it (`EngineEvent::Refused`).
             Ok(()) => self.applied_chain = Some(text),
             Err(error) => crate::log::report(
                 crate::log::Level::Warning,
@@ -1894,8 +1909,8 @@ impl App {
     /// the audio mpv had filtered ahead with the old one would put audio and
     /// video out of step. Never near the end (`App::defer_chain_change`).
     pub(crate) fn resync_audio(&self, engine: &Engine) {
-        if self.model.media_loaded() && !self.near_end() {
-            drop(engine.seek(Seek::Relative(0.0)));
+        if self.model.loaded_path().is_some() && !self.near_end() {
+            drop(engine.seek_here());
         }
     }
 
@@ -1946,6 +1961,13 @@ impl App {
         if !self.model.media_loaded() {
             return Ok(());
         }
+        if self.comes_later(engine, Wish::Seek(target)) {
+            return Ok(());
+        }
+        // mpv would refuse it, and be waited for (`Engine::seek_known`).
+        if self.model.loaded_path().is_none() {
+            return Err(EngineError("seek: the file is not open yet".to_owned()));
+        }
         // A user seek ends any pending resume.
         if matches!(self.tracking, Tracking::Resuming(_)) {
             self.tracking = Tracking::On;
@@ -1953,8 +1975,8 @@ impl App {
         let target = self.keep_after_a(self.seek_from_held(target));
         self.move_held(target);
         let exact = !self.settings.keyframe_seeks;
-        engine.seek_with(target, exact)?;
-        self.request_seek_picture(target, exact, Instant::now());
+        engine.seek_known(&mut self.model, target, exact)?;
+        self.request_seek_picture(exact, Instant::now());
         Ok(())
     }
 
@@ -1984,10 +2006,44 @@ impl App {
     /// sliders do.
     pub(crate) fn set_volume(&mut self, engine: &Engine, percent: f64) -> Option<UiRequest> {
         let percent = percent.clamp(0.0, self.settings.volume_max.max(100.0));
-        engine
-            .set_volume(crate::volume::mpv_volume(percent))
+        self.set_mpv_volume(engine, crate::volume::mpv_volume(percent))
             .ok()
             .map(|()| UiRequest::Osd(format!("Volume: {percent:.0} %")))
+    }
+
+    /// Sets mpv's own volume. The model and the state file have it at once
+    /// (`Engine::post_known`): mpv's report of it is then no change.
+    pub(crate) fn set_mpv_volume(
+        &mut self,
+        engine: &Engine,
+        volume: f64,
+    ) -> Result<(), EngineError> {
+        engine.post_known(&mut self.model, PropertyId::Volume, Value::Double(volume))?;
+        if self.started {
+            self.store.set_volume(volume);
+        }
+        Ok(())
+    }
+
+    fn toggle_mute(&mut self, engine: &Engine) -> Option<UiRequest> {
+        let mute = self.model.flag(PropertyId::Mute) != Some(true);
+        self.set_mute(engine, mute)
+            .ok()
+            .map(|()| UiRequest::Osd(if mute { "Mute" } else { "Sound on" }.to_owned()))
+    }
+
+    /// Mutes or unmutes, as [`App::set_mpv_volume`].
+    pub(crate) fn set_mute(&mut self, engine: &Engine, mute: bool) -> Result<(), EngineError> {
+        engine.post_known(&mut self.model, PropertyId::Mute, Value::Flag(mute))?;
+        if self.started {
+            self.store.set_mute(mute);
+        }
+        Ok(())
+    }
+
+    /// Sets the playback speed; the model has it at once.
+    pub(crate) fn set_speed(&mut self, engine: &Engine, speed: f64) -> Result<(), EngineError> {
+        engine.post_known(&mut self.model, PropertyId::Speed, Value::Double(speed))
     }
 
     /// Seeks to `fraction` (0.0 to 1.0) of the file.
@@ -2006,7 +2062,7 @@ impl App {
         if self.seek_bar.is_none_or(|hold| hold.released.is_some())
             && self.settings.playback.pause_while_seeking
             && self.model.flag(PropertyId::Pause) == Some(false)
-            && engine.set_pause(true).is_ok()
+            && engine.pause(&mut self.model, true).is_ok()
         {
             self.play.paused_for_seek = true;
         }
@@ -2018,8 +2074,17 @@ impl App {
             self.tracking = Tracking::On;
         }
         self.move_held(Seek::Fraction(fraction));
-        if engine.seek_with(Seek::Fraction(fraction), false).is_ok() {
-            self.request_seek_picture(Seek::Fraction(fraction), false, Instant::now());
+        // The file is not open yet, or something waits: the release seeks.
+        if engine.opening() || self.model.loaded_path().is_none() {
+            return;
+        }
+        self.forget_moves();
+        if self.play.later.is_empty()
+            && engine
+                .seek_known(&mut self.model, Seek::Fraction(fraction), false)
+                .is_ok()
+        {
+            self.request_seek_picture(false, Instant::now());
         }
     }
 
@@ -2036,7 +2101,7 @@ impl App {
         });
         drop(self.seek_to(engine, Seek::Fraction(fraction)));
         if std::mem::take(&mut self.play.paused_for_seek) {
-            drop(engine.set_pause(false));
+            drop(engine.pause(&mut self.model, false));
         }
     }
 
@@ -2157,11 +2222,50 @@ impl App {
                     failed = true;
                     save_now = true;
                 }
-                EngineEvent::EndFile { .. } => save_now = true,
+                EngineEvent::EndFile { path, .. } => {
+                    if path.is_none() {
+                        // It ended before RVP heard that it was open.
+                        self.play.later.clear();
+                    }
+                    save_now = true;
+                }
+                EngineEvent::Refused {
+                    request,
+                    seek,
+                    error,
+                } => {
+                    if *seek && matches!(self.tracking, Tracking::Resuming(_)) {
+                        self.tracking = Tracking::On;
+                    }
+                    if request == "af" {
+                        self.applied_chain = None;
+                    }
+                    // Options older libmpv builds lack, and a seek in a file
+                    // that has just ended.
+                    let expected = *seek
+                        || ["video-scale-x", "video-scale-y", "ab-loop-count"]
+                            .contains(&request.as_str());
+                    crate::log::report(
+                        if expected {
+                            crate::log::Level::Debug
+                        } else {
+                            crate::log::Level::Warning
+                        },
+                        &format!("mpv refused {request}: {error}"),
+                    );
+                }
                 EngineEvent::Error(message) => {
                     requests.push(UiRequest::Message(format!("Cannot play: {message}")));
                 }
-                EngineEvent::Seek => self.smoothing_seek(engine),
+                EngineEvent::Seek => {
+                    // Playback left the end: one the model has now is new,
+                    // unless a song waits at it.
+                    if self.held.is_none() {
+                        self.end_handled = false;
+                        self.false_end = false;
+                    }
+                    self.smoothing_seek(engine);
+                }
                 EngineEvent::Preloaded { hook, video } => {
                     self.smoothing_preloaded(engine, *hook, *video, now);
                 }
@@ -2188,7 +2292,10 @@ impl App {
         let mut requests = Vec::new();
         self.log_events(&events);
         let (mut save_now, failed) = self.handle_events(engine, &events, now, &mut requests);
-        self.smoothing_sign_tick(now);
+        // A posted seek is one mpv does not report yet (`Seeking`).
+        if !engine.seek_waits() {
+            self.smoothing_sign_tick(now);
+        }
         requests.extend(self.seek_picture_tick(&events, now));
         if failed {
             // `<Can't open>`, then the next playable entry (or stop).
@@ -2197,8 +2304,8 @@ impl App {
                 drop(self.step(engine, 1));
             }
         }
-        if changes.contains(PropertyId::Chapters) {
-            self.read_chapters(engine);
+        if changes.contains(PropertyId::ChapterList) {
+            self.read_chapters();
         }
         self.picture_changed(engine, changes);
         self.log_video(changes);
@@ -2211,7 +2318,9 @@ impl App {
             self.apply_smoothing(engine);
         }
         // The file's stereo metadata comes with its first frame.
-        if changes.contains(PropertyId::VideoWidth) && self.model.media_loaded() {
+        if changes.any(&[PropertyId::VideoWidth, PropertyId::VideoStereo])
+            && self.model.media_loaded()
+        {
             self.stereo_file_loaded(engine);
         }
         if changes.any(&[PropertyId::SubStart, PropertyId::SubEnd]) {
@@ -2236,7 +2345,7 @@ impl App {
         self.follow_second(engine, &events, now);
         requests.extend(self.watch_audio_output(engine, changes, &events, now));
         self.track_position(engine, now, &mut requests);
-        if changes.contains(PropertyId::TimePos) {
+        if changes.contains(PropertyId::TimePos) && !engine.seek_waits() {
             self.capture_tick(&mut requests);
             if let Some(time) = self.model.double(PropertyId::TimePos) {
                 self.visual_tick(engine, time);
@@ -2248,6 +2357,7 @@ impl App {
         }
         requests.extend(self.svp_tick(engine, now));
         requests.extend(self.speech_tick(engine, now));
+        requests.extend(self.go_on(engine));
         if self.started
             && changes.contains(PropertyId::Volume)
             && let Some(volume) = self.model.double(PropertyId::Volume)
@@ -2286,11 +2396,14 @@ impl App {
     }
 
     /// A file is open: A-B points, SVP's watch, the last file, and the
-    /// resume position.
+    /// resume position. What it needs of mpv came with the event
+    /// (`PlayerModel::first_value`, `tracks`), and what it sets is posted:
+    /// mpv loads the smoothing's script about now, and nothing here waits
+    /// for that.
     fn file_loaded(&mut self, engine: &Engine, path: &str, now: Instant) {
         self.leave_disc(path);
         if std::mem::take(&mut self.play_on_load) {
-            drop(engine.set_pause(false));
+            drop(engine.pause(&mut self.model, false));
         }
         // First: the smoothing waits for SVP from here on, and the last
         // file's dropped frames count no longer.
@@ -2314,20 +2427,23 @@ impl App {
         if !crate::disc::play::is_segment(path) {
             self.store.set_last_file(path);
         }
-        self.read_chapters(engine);
+        self.read_chapters();
         self.apply_loop_count(engine);
         if !self.settings.playback.keep_speed {
-            drop(engine.set_double("speed", 1.0));
+            drop(self.set_speed(engine, 1.0));
         }
-        drop(engine.set_text("play-direction", "forward"));
+        drop(engine.post_text("play-direction", "forward"));
         if self.settings.playback.retitle
-            && let Some(title) = engine.get_text("metadata/by-key/title")
+            && let Some(title) = self
+                .model
+                .first_value("metadata/by-key/title")
+                .map(str::to_owned)
             && !title.trim().is_empty()
             && let Some((album, index)) = self.playing_position()
         {
             self.library.set_title(album, &[index], Some(&title));
         }
-        let tracks = engine.tracks();
+        let tracks = self.model.tracks();
         let audio_only = self.model.int(PropertyId::VideoWidth).is_none()
             && !tracks
                 .iter()
@@ -2347,15 +2463,24 @@ impl App {
         let start = if given {
             None
         } else {
-            self.intro_skip(resume, engine.get_double("duration"))
-                .or(resume)
+            let duration = self
+                .model
+                .first_value("duration")
+                .and_then(|text| text.parse().ok());
+            self.intro_skip(resume, duration).or(resume)
         };
-        self.tracking = match start {
-            Some(position) if engine.seek(Seek::Absolute(position)).is_ok() => {
-                Tracking::Resuming(position)
-            }
-            _ => Tracking::On,
-        };
+        self.tracking = self.resume_at(engine, start);
+    }
+
+    /// Seeks to where a file goes on, if to anywhere.
+    fn resume_at(&mut self, engine: &Engine, place: Option<f64>) -> Tracking {
+        place
+            .filter(|&at| {
+                engine
+                    .seek_known(&mut self.model, Seek::Absolute(at), true)
+                    .is_ok()
+            })
+            .map_or(Tracking::On, Tracking::Resuming)
     }
 
     /// The album and index of the entry that plays.
@@ -2373,6 +2498,10 @@ impl App {
         now: Instant,
         requests: &mut Vec<UiRequest>,
     ) {
+        // The place and the end are not mpv's word yet.
+        if engine.seek_waits() {
+            return;
+        }
         let time = self.model.double(PropertyId::TimePos);
         if let (Tracking::Resuming(target), Some(time)) = (self.tracking, time)
             && (time - target).abs() < 2.0
@@ -2464,11 +2593,8 @@ impl App {
     /// The song that waited for its sound plays on from its place, or is
     /// paused there as it was.
     fn play_on_from(&mut self, engine: &Engine, place: Place) {
-        self.tracking = match place.at {
-            Some(at) if engine.seek(Seek::Absolute(at)).is_ok() => Tracking::Resuming(at),
-            _ => Tracking::On,
-        };
-        drop(engine.set_pause(!place.playing));
+        self.tracking = self.resume_at(engine, place.at);
+        drop(engine.pause(&mut self.model, !place.playing));
         self.place = place;
     }
 
@@ -2504,12 +2630,8 @@ impl App {
             _ => {}
         }
         if self.settings.repeat == Repeat::Item {
-            drop(
-                engine
-                    .seek(Seek::Absolute(0.0))
-                    .and_then(|()| engine.set_pause(false)),
-            );
-            self.end_handled = false;
+            // The end stays handled until mpv has left it (`handle_events`).
+            drop(self.play_again(engine));
             return;
         }
         let next = self.next_entry(1, true).or_else(|| {

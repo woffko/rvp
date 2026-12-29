@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use rvp_engine::thumbnail::{
     FrameRequest, Group, Outcome, Picture, ThumbnailOptions, Thumbnailer, Ticket,
 };
-use rvp_engine::{EngineEvent, PropertyId, Seek};
+use rvp_engine::{EngineEvent, PropertyId};
 
 use crate::app::{App, UiRequest};
 
@@ -108,9 +108,6 @@ fn plain_filters(vf: &str) -> bool {
 #[derive(Debug, Clone, Copy)]
 struct SeekAsk {
     ticket: Ticket,
-    /// The target in seconds: a relative seek before the restart counts
-    /// from here, as mpv's does.
-    time: f64,
     asked: Instant,
     /// The window shows the picture.
     shown: bool,
@@ -189,31 +186,19 @@ impl App {
         }
     }
 
-    /// After a seek to `target` while a smoothing engine's filter runs:
-    /// asks the core for the target's frame (exactly, or at a keyframe
-    /// for a keyframe seek), when the window can show it.
-    pub(crate) fn request_seek_picture(&mut self, target: Seek, exact: bool, now: Instant) {
+    /// After a seek while a smoothing engine's filter runs: asks the core
+    /// for the frame of its target, the model's place now (exactly, or at a
+    /// keyframe for a keyframe seek), when the window can show it.
+    pub(crate) fn request_seek_picture(&mut self, exact: bool, now: Instant) {
         let Some(core) = &self.thumbs.core else {
             return;
         };
         let Some(path) = self.seek_picture_source() else {
             return;
         };
-        let Some(duration) = self.model.double(PropertyId::Duration).filter(|d| *d > 0.0) else {
+        let Some(time) = self.model.double(PropertyId::TimePos) else {
             return;
         };
-        let from = self
-            .thumbs
-            .seek
-            .map(|ask| ask.time)
-            .or_else(|| self.model.double(PropertyId::TimePos))
-            .unwrap_or(0.0);
-        let time = match target {
-            Seek::Absolute(seconds) => seconds,
-            Seek::Relative(seconds) => from + seconds,
-            Seek::Fraction(fraction) => fraction.clamp(0.0, 1.0) * duration,
-        }
-        .clamp(0.0, duration);
         let Some([_, _, width, height]) = self.video_place_pixels() else {
             return;
         };
@@ -235,7 +220,6 @@ impl App {
         let shown = self.thumbs.seek.is_some_and(|ask| ask.shown);
         self.thumbs.seek = Some(SeekAsk {
             ticket,
-            time,
             asked: now,
             shown,
         });
@@ -652,7 +636,6 @@ mod tests {
         let now = Instant::now();
         let ask = |shown| SeekAsk {
             ticket: 7,
-            time: 10.0,
             asked: now,
             shown,
         };

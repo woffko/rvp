@@ -1055,7 +1055,8 @@ impl App {
     /// start theirs.
     pub(crate) fn speech_file_loaded(&mut self, engine: &Engine) -> Vec<UiRequest> {
         self.stop_speech(true, true);
-        let subtitles = engine
+        let subtitles = self
+            .model
             .tracks()
             .iter()
             .any(|track| track.kind == rvp_engine::TrackKind::Subtitle);

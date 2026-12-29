@@ -10,6 +10,7 @@ pub mod calibrate;
 pub mod encode;
 mod engine;
 mod model;
+mod queue;
 pub mod thumbnail;
 
 pub use engine::{

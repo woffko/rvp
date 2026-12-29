@@ -663,7 +663,7 @@ impl App {
         let changed = match (op, index, cue) {
             ("jump", _, Some(cue)) => {
                 let at = seconds(cue.start_ms) * speed + delay / 1000.0;
-                drop(engine.seek(rvp_engine::Seek::Absolute(at.max(0.0))));
+                drop(self.go_to(engine, at.max(0.0)));
                 return None;
             }
             ("text", Some(at), _) => editor.set_text(at, text),

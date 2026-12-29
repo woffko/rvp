@@ -543,7 +543,7 @@ impl App {
 
     /// A file loaded: the first preset whose conditions it meets.
     pub(crate) fn auto_preset(&mut self, engine: &rvp_engine::Engine) -> Option<UiRequest> {
-        let facts = self.file_facts(engine);
+        let facts = self.file_facts();
         let found = self
             .settings
             .presets
@@ -571,7 +571,7 @@ impl App {
     }
 
     /// The loaded file's facts.
-    fn file_facts(&self, engine: &rvp_engine::Engine) -> Facts {
+    fn file_facts(&self) -> Facts {
         use rvp_engine::PropertyId;
         let model = &self.model;
         let lists = self.library().lists();
@@ -604,7 +604,7 @@ impl App {
             sample_rate: int(PropertyId::AudioSampleRate),
             channels: int(PropertyId::AudioChannels),
             audio_only: self.audio_only,
-            subtitles: engine
+            subtitles: model
                 .tracks()
                 .iter()
                 .any(|track| track.kind == rvp_engine::TrackKind::Subtitle),

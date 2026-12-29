@@ -424,6 +424,21 @@ impl Mpv {
         })
     }
 
+    /// RVP patch: ask for a property's text without waiting; mpv sends it as
+    /// `Event::GetPropertyReply` with `reply_userdata`, or
+    /// `Event::RequestFailed` (`mpv_get_property_async`).
+    pub fn request_text(&self, name: &str, reply_userdata: u64) -> Result<()> {
+        let name = CString::new(name)?;
+        mpv_err((), unsafe {
+            libmpv2_sys::mpv_get_property_async(
+                self.ctx.as_ptr(),
+                reply_userdata,
+                name.as_ptr(),
+                mpv_format::String,
+            )
+        })
+    }
+
     /// RVP patch: receive log messages of `min_level` and more severe as
     /// `Event::LogMessage` on this handle (`mpv_request_log_messages`).
     /// `"no"` turns them off again.
@@ -452,6 +467,26 @@ impl Mpv {
         })
     }
 
+    /// RVP patch: [`Mpv::command`] without waiting for mpv's core
+    /// (`mpv_command_async`): the core runs the commands and property changes
+    /// sent this way in their order, and answers each with
+    /// `Event::CommandReply` or `Event::RequestFailed` and `reply_userdata`.
+    /// A call that waits (`command`, `set_property`, `get_property`) goes
+    /// before those the core has not come to yet.
+    pub fn command_async(&self, name: &str, args: &[&str], reply_userdata: u64) -> Result<()> {
+        let mut cstr_args: Vec<CString> = Vec::with_capacity(args.len() + 1);
+        cstr_args.push(CString::new(name)?);
+        for arg in args {
+            cstr_args.push(CString::new(*arg)?);
+        }
+        let mut ptrs: Vec<_> = cstr_args.iter().map(|cstr| cstr.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        // mpv parses the arguments before it returns: they may go then.
+        mpv_err((), unsafe {
+            libmpv2_sys::mpv_command_async(self.ctx.as_ptr(), reply_userdata, ptrs.as_mut_ptr())
+        })
+    }
+
     /// RVP patch: run a line of input.conf (`mpv_command_string`). The commands of
     /// a line (separated by `;`) run one right after the other: mpv's core does
     /// nothing else in between, which two calls of [`Mpv::command`] cannot promise.
@@ -474,6 +509,31 @@ impl Mpv {
         data.call_as_c_void(|ptr| {
             mpv_err((), unsafe {
                 libmpv2_sys::mpv_set_property(self.ctx.as_ptr(), name.as_ptr(), format, ptr)
+            })
+        })
+    }
+
+    /// RVP patch: [`Mpv::set_property`] without waiting for mpv's core
+    /// (`mpv_set_property_async`), in one order with [`Mpv::command_async`];
+    /// answered by `Event::SetPropertyReply` or `Event::RequestFailed`.
+    pub fn set_property_async<T: SetData>(
+        &self,
+        name: &str,
+        data: T,
+        reply_userdata: u64,
+    ) -> Result<()> {
+        let name = CString::new(name)?;
+        let format = T::get_format().as_mpv_format() as _;
+        // mpv copies the name and the value before it returns.
+        data.call_as_c_void(|ptr| {
+            mpv_err((), unsafe {
+                libmpv2_sys::mpv_set_property_async(
+                    self.ctx.as_ptr(),
+                    reply_userdata,
+                    name.as_ptr(),
+                    format,
+                    ptr,
+                )
             })
         })
     }

@@ -997,7 +997,7 @@ impl App {
             Action::VideoEffect(effect) => Some(self.toggle_effect(engine, effect)),
             Action::ToggleDeband => {
                 self.settings.deband = !self.settings.deband;
-                drop(engine.set_flag("deband", self.settings.deband));
+                drop(engine.post_flag("deband", self.settings.deband));
                 self.save_settings();
                 Some(on_off("Deband", self.settings.deband))
             }
@@ -1043,7 +1043,7 @@ impl App {
             }
         };
         for kind in ColorKind::ALL {
-            drop(engine.set_double(
+            drop(engine.post_double(
                 kind.property(),
                 f64::from(self.settings.color.applied(kind)),
             ));
@@ -1057,7 +1057,7 @@ impl App {
         self.settings.color.set(kind, value);
         self.settings.color.enabled = true;
         for kind in ColorKind::ALL {
-            drop(engine.set_double(
+            drop(engine.post_double(
                 kind.property(),
                 f64::from(self.settings.color.applied(kind)),
             ));
@@ -1067,7 +1067,10 @@ impl App {
 
     fn set_deinterlace(&mut self, engine: &Engine, mode: Deinterlace) -> UiRequest {
         self.settings.deinterlace = mode;
-        if engine.set_text("deinterlace", mode.mpv_value()).is_err() {
+        // mpv before 0.38 refuses `auto` alone.
+        if mode != Deinterlace::Auto {
+            drop(engine.post_text("deinterlace", mode.mpv_value()));
+        } else if engine.set_text("deinterlace", mode.mpv_value()).is_err() {
             drop(engine.set_text("deinterlace", "no"));
         }
         self.save_settings();
@@ -1096,7 +1099,7 @@ impl App {
         };
         self.session.rotation = next;
         // An integer choice: mpv takes it as text, not as a double.
-        drop(engine.set_text("video-rotate", &next.to_string()));
+        drop(engine.post_text("video-rotate", &next.to_string()));
         UiRequest::Osd(format!("Rotation: {next}°"))
     }
 

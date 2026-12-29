@@ -1679,10 +1679,10 @@ impl App {
         let blend = plan == Plan::Blend;
         if blend != self.smoothing.blend {
             self.smoothing.blend = blend;
-            drop(engine.set_text("interpolation", if blend { "yes" } else { "no" }));
-            drop(engine.set_text("video-sync", self.effective_video_sync()));
+            drop(engine.post_text("interpolation", if blend { "yes" } else { "no" }));
+            drop(engine.post_text("video-sync", self.effective_video_sync()));
             if blend {
-                drop(engine.set_text("tscale", "oversample"));
+                drop(engine.post_text("tscale", "oversample"));
             }
             // mpv knows the display's rate only when it owns the window.
             let refresh = self.picture.screen.refresh;
@@ -1691,7 +1691,7 @@ impl App {
             } else {
                 "0".to_owned()
             };
-            drop(engine.set_text("display-fps-override", &fps));
+            drop(engine.post_text("display-fps-override", &fps));
         }
         let filter_before = matches!(self.smoothing.applied, Some(Plan::Filter { .. }));
         let filter_now = matches!(plan, Plan::Filter { .. });
@@ -1767,7 +1767,7 @@ impl App {
         let skip = self.settings.playback.seek_skip_before_target && !counted;
         if self.smoothing.framedrop.unwrap_or(false) != skip {
             self.smoothing.framedrop = Some(skip);
-            drop(engine.set_text("hr-seek-framedrop", if skip { "yes" } else { "no" }));
+            drop(engine.post_text("hr-seek-framedrop", if skip { "yes" } else { "no" }));
         }
     }
 

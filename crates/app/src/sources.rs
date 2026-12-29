@@ -995,7 +995,7 @@ impl App {
         engine.set_text("play-direction", direction)?;
         engine.set_double("speed", f64::from(speed.unsigned_abs()))?;
         if self.model.flag(PropertyId::Pause) == Some(true) {
-            engine.set_pause(false)?;
+            engine.pause(&mut self.model, false)?;
         }
         Ok(true)
     }

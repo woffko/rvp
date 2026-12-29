@@ -187,7 +187,12 @@ impl Harness {
             .unwrap_or_default()
     }
 
+    /// What a move of the last action's holds back would come later.
     fn dispatch(&mut self, action: Action) -> Option<UiRequest> {
+        while self.engine.seek_waits() {
+            std::thread::sleep(Duration::from_millis(1));
+            self.app.drain(&self.engine, Instant::now());
+        }
         self.app.dispatch(&self.engine, action)
     }
 

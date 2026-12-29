@@ -1595,6 +1595,7 @@ impl qobject::Player {
         let Some(core) = self.as_mut().core_mut() else {
             return;
         };
+        core.engine.look_again(Instant::now());
         if !core.throttle.pending {
             return;
         }
@@ -2936,17 +2937,7 @@ impl qobject::Player {
             return QString::from("[]");
         };
         let started = Instant::now();
-        // Tracks and chapters are read from mpv now, once per menu.
-        let live = if core.app.model.media_loaded() {
-            Live {
-                tracks: core.engine.tracks(),
-                chapters: core.engine.chapters(),
-                chapter: core.app.model.int(PropertyId::Chapter),
-            }
-        } else {
-            Live::default()
-        };
-        let listing = Instant::now();
+        let live = Live::of(&core.app.model);
         let items = match kind.to_string().as_str() {
             "context" => Some(core.app.context_menu(&live)),
             // Context Menu Items (M14): RVP's whole menu.
@@ -2980,12 +2971,11 @@ impl qobject::Player {
             rvp_app::log::write_plain(
                 rvp_app::log::Level::Debug,
                 &format!(
-                    "menu {kind}: {} items made in {} ms; {} audio and {} subtitle tracks read in {} ms{}",
+                    "menu {kind}: {} items made in {} ms; {} audio and {} subtitle tracks{}",
                     items.len(),
-                    listing.elapsed().as_millis(),
+                    started.elapsed().as_millis(),
                     count(rvp_engine::TrackKind::Audio),
                     count(rvp_engine::TrackKind::Subtitle),
-                    listing.duration_since(started).as_millis(),
                     if core.app.model.media_loaded() {
                         ""
                     } else {
@@ -3779,8 +3769,7 @@ impl qobject::Player {
         {
             return;
         }
-        let video = core
-            .engine
+        let video = model
             .tracks()
             .iter()
             .any(|track| track.kind == rvp_engine::TrackKind::Video && !track.album_art);
@@ -4055,7 +4044,7 @@ impl qobject::Player {
         let Some(core) = self.core() else {
             return QString::from("{}");
         };
-        let mpv = core.engine.mpv();
+        let mpv = core.engine.settle();
         let count = |name: &str| {
             mpv.get_property::<i64>(name)
                 .map_or_else(|_| "null".to_owned(), |value| value.to_string())

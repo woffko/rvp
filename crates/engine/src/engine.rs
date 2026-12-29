@@ -3,17 +3,23 @@
 //! Threading (docs/PLAN.md section 5): libmpv runs its own threads. The
 //! wakeup callback must only queue work for the owner's thread; that thread
 //! calls [`Engine::drain`], which never blocks. The render context for the
-//! video item is created from [`Engine::mpv`] on the render thread.
+//! video item is created from [`Engine::mpv`] on the render thread. Seeks,
+//! pauses and what else the user does while a file plays are posted and do
+//! not wait for mpv's core; every other call does (`crate::queue`).
 //!
 //! libmpv reads no `mpv.conf` and loads no scripts here: every option RVP
 //! relies on is set through the API.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread::ThreadId;
+use std::time::{Duration, Instant};
 
 use libmpv2::events::{Event, PropertyData};
-use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason};
+use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason, mpv_error};
 
 use crate::model::{Changes, Kind, PlayerModel, PropertyId, Value};
+use crate::queue::{FIRST_VALUES, Move, Queue, Received, Request};
 
 /// Where video goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +154,13 @@ pub enum EngineEvent {
     VideoReconfig,
     /// An error reported by libmpv, for example a file that cannot be opened.
     Error(String),
+    /// mpv refused a posted command or property (`request`); `seek` when it
+    /// was to move playback.
+    Refused {
+        request: String,
+        seek: bool,
+        error: String,
+    },
     /// A message to RVP's client (`script-message-to main ...`, or
     /// `key-binding` from `script-binding main/...`; M9).
     ClientMessage(Vec<String>),
@@ -172,10 +185,18 @@ pub struct DemuxVideo {
     pub fps: f64,
 }
 
+/// How long a call from another thread than the window's waits for the
+/// answers the window's takes: it goes ahead when that one has stopped.
+const WINDOW_ANSWERS: Duration = Duration::from_secs(5);
+
 /// The `reply_userdata` of RVP's `on_preloaded` hook.
 const PRELOADED_HOOK: u64 = u64::MAX;
 /// The `reply_userdata` of [`Engine::ask`]'s question.
 const QUESTION: u64 = u64::MAX - 1;
+/// The value RVP sets behind each move, and the `reply_userdata` of its
+/// observation (`crate::queue`).
+const MARK: &str = "user-data/rvp-moves";
+const MARKED: u64 = u64::MAX - 2;
 
 /// An engine failure.
 /// A frame from [`Engine::screenshot_raw`]: `stride` bytes a row in mpv's
@@ -256,6 +277,8 @@ pub struct Track {
     pub main_selection: Option<i64>,
     /// Loaded from a separate file (a subtitle added later).
     pub external: bool,
+    /// That file (`external-filename`).
+    pub external_file: Option<String>,
     /// An audio track's channels, sample rate (Hz) and bitrate (bit/s),
     /// as the demuxer reports them.
     pub channels: Option<i64>,
@@ -280,6 +303,10 @@ pub struct Engine {
     released: AtomicBool,
     /// mpv answered [`Engine::ask`]'s question.
     answered: AtomicBool,
+    /// The events taken from mpv and the requests without an answer.
+    queue: Mutex<Queue>,
+    /// The thread that drains: it alone takes events from mpv.
+    window: OnceLock<ThreadId>,
 }
 
 impl Engine {
@@ -347,10 +374,14 @@ impl Engine {
             mpv.observe_property(id.name(), format, id as u64)
                 .map_err(|e| error(id.name(), &e))?;
         }
+        mpv.observe_property(MARK, Format::Int64, MARKED)
+            .map_err(|e| error(MARK, &e))?;
         Ok(Self {
             mpv,
             released: AtomicBool::new(false),
             answered: AtomicBool::new(false),
+            queue: Mutex::default(),
+            window: OnceLock::new(),
         })
     }
 
@@ -370,7 +401,7 @@ impl Engine {
     /// `model` and are returned as a change set, other events are appended to
     /// `events`.
     pub fn drain(&self, model: &mut PlayerModel, events: &mut Vec<EngineEvent>) -> Changes {
-        let mut changes = Changes::default();
+        let mut changes = std::mem::take(&mut self.queue().touched);
         while self.handle_next(0.0, model, events, &mut changes) {}
         changes
     }
@@ -383,14 +414,182 @@ impl Engine {
         model: &mut PlayerModel,
         events: &mut Vec<EngineEvent>,
     ) -> Changes {
-        let mut changes = Changes::default();
+        let mut changes = std::mem::take(&mut self.queue().touched);
         if self.handle_next(timeout, model, events, &mut changes) {
             while self.handle_next(0.0, model, events, &mut changes) {}
         }
         changes
     }
 
-    /// Handles one event; false when the queue was empty.
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// mpv for a call that waits, once it has answered everything posted:
+    /// such a call would go before that. [`Engine::mpv`] does not wait.
+    pub fn settle(&self) -> &Mpv {
+        let here = std::thread::current().id();
+        if self.window.get().is_some_and(|window| *window != here) {
+            self.await_window();
+            return &self.mpv;
+        }
+        let mut queue = self.queue();
+        while !queue.ended && queue.waits() {
+            self.receive(&mut queue, -1.0);
+        }
+        &self.mpv
+    }
+
+    /// [`Engine::settle`] on another thread (a capture's): the window's
+    /// takes the answers, and must not find the queue locked meanwhile.
+    fn await_window(&self) {
+        let deadline = Instant::now() + WINDOW_ANSWERS;
+        while Instant::now() < deadline {
+            {
+                let queue = self.queue();
+                if queue.ended || !queue.waits() {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Takes one event from mpv into the queue; false when none came within
+    /// `timeout` seconds (negative: without a limit).
+    fn receive(&self, queue: &mut Queue, timeout: f64) -> bool {
+        match self.mpv.wait_event(timeout) {
+            None => return false,
+            Some(Ok(event)) => self.take(queue, event),
+            // libmpv2 reports an end-file with an error code (an unplayable
+            // file) this way.
+            Some(Err(e)) => {
+                queue.open = false;
+                queue.file(false);
+                queue.push(Received::Other(EngineEvent::Error(e.to_string())));
+            }
+        }
+        true
+    }
+
+    /// Observed values and answers; the rest is [`Engine::take_news`].
+    fn take(&self, queue: &mut Queue, event: Event<'_>) {
+        match event {
+            Event::PropertyChange {
+                change: PropertyData::Int64(number),
+                reply_userdata: MARKED,
+                ..
+            } => queue.marked(number),
+            Event::PropertyChange {
+                change,
+                reply_userdata,
+                ..
+            } => {
+                if let Some(id) = PropertyId::from_userdata(reply_userdata) {
+                    queue.report(id, Some(owned(&change)));
+                }
+            }
+            Event::PropertyUnavailable { reply_userdata, .. } => {
+                if let Some(id) = PropertyId::from_userdata(reply_userdata) {
+                    queue.report(id, None);
+                }
+            }
+            Event::GetPropertyReply {
+                reply_userdata: QUESTION,
+                ..
+            }
+            | Event::RequestFailed {
+                reply_userdata: QUESTION,
+                ..
+            } => self.answered.store(true, Ordering::Release),
+            Event::GetPropertyReply {
+                result,
+                reply_userdata,
+                ..
+            } => {
+                let text = match owned(&result) {
+                    Value::Text(text) => Some(text),
+                    _ => None,
+                };
+                queue.answer(reply_userdata, Ok(text));
+            }
+            Event::SetPropertyReply(id) | Event::CommandReply(id) => {
+                queue.answer(id, Ok(None));
+            }
+            Event::RequestFailed {
+                reply_userdata,
+                error,
+            } => queue.answer(reply_userdata, Err(error.to_string())),
+            event => self.take_news(queue, event),
+        }
+    }
+
+    /// What happens in mpv.
+    fn take_news(&self, queue: &mut Queue, event: Event<'_>) {
+        match event {
+            Event::StartFile => {
+                queue.file(true);
+                queue.push(Received::Other(EngineEvent::StartFile));
+            }
+            Event::FileLoaded => {
+                queue.open = true;
+                let file = queue.loaded();
+                for name in FIRST_VALUES {
+                    let id = queue.register(Request::First { file, name });
+                    if self.mpv.request_text(name, id).is_err() {
+                        queue.forget(id);
+                    }
+                }
+            }
+            Event::EndFile(reason) => {
+                queue.open = false;
+                queue.file(false);
+                queue.push(Received::Ended(end_reason(reason)));
+            }
+            Event::Seek => {
+                if queue.sought() {
+                    self.mark(queue);
+                }
+                queue.push(Received::Other(EngineEvent::Seek));
+            }
+            Event::PlaybackRestart => {
+                if queue.restarted() {
+                    self.mark(queue);
+                }
+                queue.push(Received::Other(EngineEvent::PlaybackRestart));
+            }
+            // The restart may be among what was lost.
+            Event::QueueOverflow => {
+                if queue.restarted() {
+                    self.mark(queue);
+                }
+            }
+            Event::VideoReconfig => {
+                queue.push(Received::Other(EngineEvent::VideoReconfig));
+            }
+            Event::Shutdown => {
+                queue.end();
+                queue.push(Received::Other(EngineEvent::Shutdown));
+            }
+            Event::ClientMessage(args) => {
+                queue.push(Received::Other(EngineEvent::ClientMessage(
+                    args.into_iter().map(str::to_owned).collect(),
+                )));
+            }
+            Event::Hook {
+                id, reply_userdata, ..
+            } => {
+                if reply_userdata == PRELOADED_HOOK {
+                    queue.push(Received::Hook(id));
+                } else {
+                    drop(self.mpv.hook_continue(id));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Handles one event; false when there was none.
     fn handle_next(
         &self,
         timeout: f64,
@@ -398,85 +597,324 @@ impl Engine {
         events: &mut Vec<EngineEvent>,
         changes: &mut Changes,
     ) -> bool {
-        let Some(event) = self.mpv.wait_event(timeout) else {
-            return false;
+        self.window.get_or_init(|| std::thread::current().id());
+        let deadline = Instant::now() + Duration::from_secs_f64(timeout.max(0.0));
+        let event = loop {
+            let mut queue = self.queue();
+            if let Some(event) = queue.pop() {
+                break event;
+            }
+            if self.receive(&mut queue, 0.0) {
+                continue;
+            }
+            if queue.arrive() {
+                // Also where the model had it already: whoever waited for
+                // mpv's word looks at the place now.
+                changes.insert(PropertyId::TimePos);
+                continue;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if !self.receive(&mut queue, left.as_secs_f64()) && left.is_zero() {
+                return false;
+            }
         };
         match event {
-            Ok(Event::PropertyChange {
-                change,
-                reply_userdata,
-                ..
-            }) => {
-                if let Some(id) = PropertyId::from_userdata(reply_userdata) {
-                    let value = match change {
-                        PropertyData::Flag(value) => Value::Flag(value),
-                        PropertyData::Int64(value) => Value::Int(value),
-                        PropertyData::Double(value) => Value::Double(value),
-                        PropertyData::Str(value) | PropertyData::OsdStr(value) => {
-                            Value::Text(value.to_owned())
-                        }
-                    };
-                    if model.set(id, Some(value)) {
-                        changes.insert(id);
-                    }
-                }
-            }
-            Ok(Event::PropertyUnavailable { reply_userdata, .. }) => {
-                if let Some(id) = PropertyId::from_userdata(reply_userdata)
-                    && model.set(id, None)
-                {
+            Received::Property(id, value) => {
+                if model.set(id, value) {
                     changes.insert(id);
                 }
             }
-            Ok(Event::GetPropertyReply {
-                reply_userdata: QUESTION,
-                ..
-            }) => self.answered.store(true, Ordering::Release),
-            Ok(Event::StartFile) => events.push(EngineEvent::StartFile),
-            Ok(Event::FileLoaded) => {
-                // Asked directly: the observed `path` may arrive in a later
-                // batch than this event.
-                let path = self
-                    .mpv
-                    .get_property::<String>("path")
-                    .ok()
+            Received::Loaded(file) => {
+                let values = self.queue().values(file);
+                // The observed values may arrive in a later batch than this
+                // event.
+                for (id, name) in [
+                    (PropertyId::TrackList, "track-list"),
+                    (PropertyId::ChapterList, "chapter-list"),
+                ] {
+                    if let Some(text) = values.get(name)
+                        && model.set(id, Some(Value::Text(text.clone())))
+                    {
+                        changes.insert(id);
+                    }
+                }
+                let path = values
+                    .get("path")
+                    .cloned()
                     .or_else(|| model.text(PropertyId::Path).map(str::to_owned))
                     .unwrap_or_default();
+                model.set_first_values(values);
                 model.set_loaded_path(Some(path.clone()));
                 events.push(EngineEvent::FileLoaded { path });
             }
-            Ok(Event::EndFile(reason)) => {
+            Received::Ended(reason) => {
                 let path = model.set_loaded_path(None);
-                events.push(EngineEvent::EndFile {
-                    reason: end_reason(reason),
-                    path,
-                });
+                events.push(EngineEvent::EndFile { reason, path });
             }
-            Ok(Event::Seek) => events.push(EngineEvent::Seek),
-            Ok(Event::PlaybackRestart) => events.push(EngineEvent::PlaybackRestart),
-            Ok(Event::VideoReconfig) => events.push(EngineEvent::VideoReconfig),
-            Ok(Event::Shutdown) => events.push(EngineEvent::Shutdown),
-            Ok(Event::ClientMessage(args)) => events.push(EngineEvent::ClientMessage(
-                args.into_iter().map(str::to_owned).collect(),
-            )),
-            Ok(Event::Hook {
-                id, reply_userdata, ..
-            }) => {
-                if reply_userdata == PRELOADED_HOOK && !self.released.load(Ordering::Acquire) {
+            Received::Hook(id) => {
+                if self.released.load(Ordering::Acquire) {
+                    drop(self.mpv.hook_continue(id));
+                } else {
                     events.push(EngineEvent::Preloaded {
                         hook: id,
                         video: self.demux_video(),
                     });
-                } else {
-                    drop(self.mpv.hook_continue(id));
                 }
             }
-            Ok(_) => {}
-            // libmpv2 reports an end-file with an error code (an unplayable
-            // file) and failed asynchronous replies this way.
-            Err(e) => events.push(EngineEvent::Error(e.to_string())),
+            Received::Refused {
+                request,
+                seek,
+                sets,
+                error,
+            } => {
+                if let Some(id) = sets
+                    && model.set(id, self.read(id))
+                {
+                    changes.insert(id);
+                }
+                events.push(EngineEvent::Refused {
+                    request,
+                    seek,
+                    error,
+                });
+            }
+            Received::Other(event) => events.push(event),
         }
         true
+    }
+
+    /// Whether mpv has a file open that is not reported yet: its first
+    /// values are on their way (`crate::queue`).
+    #[must_use]
+    pub fn opening(&self) -> bool {
+        self.queue().opening()
+    }
+
+    /// Whether a posted move is under way: mpv has not said yet where it
+    /// goes, and the model's place and end are not mpv's word
+    /// (`crate::queue`). It ends in a drain that mpv wakes RVP for, which
+    /// reports `TimePos` as changed.
+    #[must_use]
+    pub fn seek_waits(&self) -> bool {
+        self.queue().under_way().is_some()
+    }
+
+    /// Whether a move is under way or mpv has not finished its seek: it takes
+    /// no step to the frame before meanwhile.
+    #[must_use]
+    pub fn seeking(&self) -> bool {
+        let queue = self.queue();
+        queue.seeking || queue.under_way().is_some()
+    }
+
+    /// About ten times a second: a move that only waits for mpv's word that
+    /// no seek of its own is left, behind one a stalled source never ends,
+    /// is over soon all the same (`crate::queue`).
+    pub fn look_again(&self, now: Instant) {
+        let mut queue = self.queue();
+        if queue.look_again(now) {
+            self.mark(&mut queue);
+        }
+    }
+
+    /// Whether the model's place is the one the next step counts from: not
+    /// behind a move whose target only mpv knows, until that is over.
+    #[must_use]
+    pub fn place_known(&self) -> bool {
+        matches!(
+            self.queue().under_way(),
+            None | Some(Move::Known | Move::Fraction)
+        )
+    }
+
+    /// Whether mpv counts a chapter step from the right chapter: it adds
+    /// them up, but behind another move it counts from the old place.
+    #[must_use]
+    pub fn chapter_known(&self) -> bool {
+        matches!(self.queue().under_way(), None | Some(Move::Chapters))
+    }
+
+    /// Posts a command: it runs behind everything posted before, and the
+    /// caller does not wait for mpv. mpv's refusal comes as
+    /// [`EngineEvent::Refused`].
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take the command.
+    pub fn post(&self, name: &str, args: &[&str]) -> Result<(), EngineError> {
+        self.post_move(name, args, None)
+    }
+
+    fn post_move(&self, name: &str, args: &[&str], moves: Option<Move>) -> Result<(), EngineError> {
+        let request = Request::Posted {
+            name: name.to_owned(),
+            moves,
+            sets: None,
+        };
+        self.posted(name, request, |id| self.mpv.command_async(name, args, id))
+            .unwrap_or_else(|| self.command(name, args))
+    }
+
+    /// Sets a new mark behind the moves under way.
+    fn mark(&self, queue: &mut Queue) {
+        let number = queue.mark();
+        let id = queue.register(Request::Mark);
+        if self.mpv.set_property_async(MARK, number, id).is_err() {
+            queue.forget(id);
+            queue.marked(number);
+        }
+    }
+
+    /// Posts a change of an mpv property or option, in one order with
+    /// [`Engine::post`].
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take it.
+    pub fn post_text(&self, name: &str, value: &str) -> Result<(), EngineError> {
+        self.posted(name, setting(name), |id| {
+            self.mpv.set_property_async(name, value, id)
+        })
+        .unwrap_or_else(|| self.set_text(name, value))
+    }
+
+    /// As [`Engine::post_text`].
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take it.
+    pub fn post_double(&self, name: &str, value: f64) -> Result<(), EngineError> {
+        self.posted(name, setting(name), |id| {
+            self.mpv.set_property_async(name, value, id)
+        })
+        .unwrap_or_else(|| self.set_double(name, value))
+    }
+
+    /// As [`Engine::post_text`].
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take it.
+    pub fn post_flag(&self, name: &str, value: bool) -> Result<(), EngineError> {
+        self.posted(name, setting(name), |id| {
+            self.mpv.set_property_async(name, value, id)
+        })
+        .unwrap_or_else(|| self.set_flag(name, value))
+    }
+
+    /// Posts a change of an observed property and puts the value into the
+    /// model at once: the next step of a held key or of the wheel counts from
+    /// it before mpv has come to this one. Refused, the model gets mpv's.
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take it.
+    pub fn post_known(
+        &self,
+        model: &mut PlayerModel,
+        id: PropertyId,
+        value: Value,
+    ) -> Result<(), EngineError> {
+        let name = id.name();
+        let request = Request::Posted {
+            name: name.to_owned(),
+            moves: None,
+            sets: Some(id),
+        };
+        self.posted(name, request, |reply| match &value {
+            Value::Flag(value) => self.mpv.set_property_async(name, *value, reply),
+            Value::Int(value) => self.mpv.set_property_async(name, *value, reply),
+            Value::Double(value) => self.mpv.set_property_async(name, *value, reply),
+            Value::Text(value) => self.mpv.set_property_async(name, value.as_str(), reply),
+        })
+        .unwrap_or_else(|| match &value {
+            Value::Flag(value) => self.set_flag(name, *value),
+            Value::Int(value) => self.set_text(name, &value.to_string()),
+            Value::Double(value) => self.set_double(name, *value),
+            Value::Text(value) => self.set_text(name, value),
+        })?;
+        self.touch(model, id, Some(value));
+        Ok(())
+    }
+
+    /// Chooses a track (`aid`, `sid`; `None`: none), as
+    /// [`Engine::post_known`] does: the next step through the tracks counts
+    /// from it.
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take it.
+    pub fn post_track(
+        &self,
+        model: &mut PlayerModel,
+        id: PropertyId,
+        track: Option<i64>,
+    ) -> Result<(), EngineError> {
+        let name = id.name();
+        let value = track.map_or_else(|| "no".to_owned(), |track| track.to_string());
+        let request = Request::Posted {
+            name: name.to_owned(),
+            moves: None,
+            sets: Some(id),
+        };
+        self.posted(name, request, |reply| {
+            self.mpv.set_property_async(name, value.as_str(), reply)
+        })
+        .unwrap_or_else(|| self.set_text(name, &value))?;
+        self.touch(model, id, track.map(Value::Int));
+        Ok(())
+    }
+
+    /// Puts a value of RVP's own into the model; the next drain reports the
+    /// change, since mpv's report of the same value is none.
+    fn touch(&self, model: &mut PlayerModel, id: PropertyId, value: Option<Value>) {
+        if model.set(id, value) {
+            self.queue().touched.insert(id);
+        }
+    }
+
+    /// An observed property's value now.
+    fn read(&self, id: PropertyId) -> Option<Value> {
+        match id.kind() {
+            Kind::Flag => self
+                .settle()
+                .get_property::<bool>(id.name())
+                .ok()
+                .map(Value::Flag),
+            Kind::Int => self.get_int(id.name()).map(Value::Int),
+            Kind::Double => self.get_double(id.name()).map(Value::Double),
+            Kind::Text => self.get_text(id.name()).map(Value::Text),
+        }
+    }
+
+    /// Sends a request; `None` when mpv holds no more of them (1000 events),
+    /// so the caller waits after all.
+    fn posted(
+        &self,
+        name: &str,
+        request: Request,
+        send: impl FnOnce(u64) -> libmpv2::Result<()>,
+    ) -> Option<Result<(), EngineError>> {
+        let mut queue = self.queue();
+        let moves = match &request {
+            Request::Posted { moves, .. } => *moves,
+            _ => None,
+        };
+        let id = queue.register(request);
+        let result = send(id);
+        if result.is_err() {
+            queue.forget(id);
+        } else if let Some(moves) = moves {
+            queue.moves(moves);
+            self.mark(&mut queue);
+        }
+        match result {
+            Err(libmpv2::Error::Raw(mpv_error::EventQueueFull)) => None,
+            result => Some(result.map_err(|e| error(name, &e))),
+        }
+    }
+
+    /// A file that loaded and is not reported yet is no longer the one asked
+    /// for: what follows its start (its resume position) would meet the next
+    /// file.
+    fn pass_over(&self) {
+        let mut queue = self.queue();
+        while self.receive(&mut queue, 0.0) {}
+        queue.pass_over();
     }
 
     /// Puts a question to mpv's core that it answers when its turn comes,
@@ -503,7 +941,10 @@ impl Engine {
     /// Fails when libmpv rejects the command.
     pub fn load(&self, target: &str, append: bool) -> Result<(), EngineError> {
         let mode = if append { "append-play" } else { "replace" };
-        self.mpv
+        if !append {
+            self.pass_over();
+        }
+        self.settle()
             .command("loadfile", &[target, mode])
             .map_err(|e| error("loadfile", &e))
     }
@@ -522,6 +963,7 @@ impl Engine {
         if options.is_empty() {
             return self.load(target, false);
         }
+        self.pass_over();
         // Commas inside a value would split it: mpv takes `%N%` lengths.
         let options = options
             .iter()
@@ -530,10 +972,11 @@ impl Engine {
             .join(",");
         // mpv 0.38 put an index before the options.
         let result = if self.version() >= (0, 38) {
-            self.mpv
+            self.settle()
                 .command("loadfile", &[target, "replace", "-1", &options])
         } else {
-            self.mpv.command("loadfile", &[target, "replace", &options])
+            self.settle()
+                .command("loadfile", &[target, "replace", &options])
         };
         result.map_err(|e| error("loadfile", &e))
     }
@@ -561,48 +1004,165 @@ impl Engine {
             .collect()
     }
 
-    /// # Errors
-    /// Fails when libmpv rejects the command.
-    pub fn set_pause(&self, pause: bool) -> Result<(), EngineError> {
-        self.mpv
-            .set_property("pause", pause)
-            .map_err(|e| error("pause", &e))
-    }
-
-    /// # Errors
-    /// Fails when libmpv rejects the command.
-    pub fn toggle_pause(&self) -> Result<(), EngineError> {
-        self.mpv
-            .command("cycle", &["pause"])
-            .map_err(|e| error("cycle pause", &e))
-    }
-
-    /// Seeks exactly (SVP needs exact seeks).
+    /// Posted ([`Engine::post`]), without a model: for a core nobody
+    /// presses keys for.
     ///
     /// # Errors
-    /// Fails when libmpv rejects the command (for example with nothing loaded).
+    /// Fails when libmpv does not take the change.
+    pub fn set_pause(&self, pause: bool) -> Result<(), EngineError> {
+        self.post_flag("pause", pause)
+    }
+
+    /// Pauses or plays, as [`Engine::post_known`] does: what is pressed next
+    /// goes by it.
+    ///
+    /// # Errors
+    /// Fails when libmpv does not take the change.
+    pub fn pause(&self, model: &mut PlayerModel, pause: bool) -> Result<(), EngineError> {
+        self.post_known(model, PropertyId::Pause, Value::Flag(pause))
+    }
+
+    /// Seeks exactly (SVP needs exact seeks), without a model: for a core
+    /// nobody steps through.
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
     pub fn seek(&self, target: Seek) -> Result<(), EngineError> {
-        self.seek_with(target, true)
+        self.send_seek(target, true, Move::Unknown)
     }
 
     /// Seeks exactly, or to a keyframe near the target (fast, but up to a
-    /// few seconds off).
+    /// few seconds off). Posted while a file is open: mpv's refusal comes as
+    /// [`EngineEvent::Refused`]. The model is there at once, so that the
+    /// next step counts from the target; mpv's own place follows. Relative
+    /// targets count from the model's place: only while
+    /// [`Engine::place_known`].
     ///
     /// # Errors
-    /// Fails when libmpv rejects the command (for example with nothing loaded).
-    pub fn seek_with(&self, target: Seek, exact: bool) -> Result<(), EngineError> {
+    /// Fails when libmpv rejects the command: with nothing loaded, as far as
+    /// the events taken from mpv say, it is asked and waited for.
+    pub fn seek_known(
+        &self,
+        model: &mut PlayerModel,
+        target: Seek,
+        exact: bool,
+    ) -> Result<(), EngineError> {
+        let under_way = self.queue().under_way();
+        let duration = model
+            .double(PropertyId::Duration)
+            .filter(|seconds| *seconds > 0.0);
+        let place = match target {
+            Seek::Absolute(seconds) => Some(seconds),
+            Seek::Relative(_) if !self.place_known() => None,
+            Seek::Relative(seconds) => model.double(PropertyId::TimePos).map(|time| time + seconds),
+            Seek::Fraction(fraction) => duration.map(|seconds| fraction * seconds),
+        }
+        .map(|place| place.clamp(0.0, duration.unwrap_or(f64::MAX)));
+        let target = match (target, place) {
+            (Seek::Relative(_), Some(place)) if under_way == Some(Move::Fraction) => {
+                Seek::Absolute(place)
+            }
+            _ => target,
+        };
+        let moves = match (target, place) {
+            (_, None) => Move::Unknown,
+            (Seek::Fraction(_), _) => Move::Fraction,
+            _ => Move::Known,
+        };
+        self.send_seek(target, exact, moves)?;
+        if let Some(place) = place
+            && self.seek_waits()
+        {
+            self.touch(model, PropertyId::TimePos, Some(Value::Double(place)));
+            self.touch(model, PropertyId::EofReached, Some(Value::Flag(false)));
+        }
+        Ok(())
+    }
+
+    /// Plays on from the place that plays or is asked for already: what mpv
+    /// had ready is made anew.
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
+    pub fn seek_here(&self) -> Result<(), EngineError> {
+        let moves = self.queue().under_way().unwrap_or(Move::Known);
+        self.send_seek(Seek::Relative(0.0), true, moves)
+    }
+
+    fn send_seek(&self, target: Seek, exact: bool, moves: Move) -> Result<(), EngineError> {
         let precision = if exact { "exact" } else { "keyframes" };
         let (amount, mode) = match target {
             Seek::Absolute(seconds) => (seconds, "absolute"),
             Seek::Relative(seconds) => (seconds, "relative"),
             Seek::Fraction(fraction) => (fraction.clamp(0.0, 1.0) * 100.0, "absolute-percent"),
         };
-        self.mpv
-            .command(
-                "seek",
-                &[&format!("{amount:.3}"), &format!("{mode}+{precision}")],
-            )
-            .map_err(|e| error("seek", &e))
+        self.move_playback(
+            "seek",
+            &[&format!("{amount:.3}"), &format!("{mode}+{precision}")],
+            moves,
+        )
+    }
+
+    // The steps below count from where mpv plays: only once no other move
+    // is under way ([`Engine::seek_waits`]).
+
+    /// A keyframe seek by `seconds`, however short.
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
+    pub fn step_keyframe(&self, seconds: f64) -> Result<(), EngineError> {
+        self.move_playback(
+            "seek",
+            &[&format!("{seconds:.4}"), "relative+keyframes"],
+            Move::Unknown,
+        )
+    }
+
+    /// Seeks to a subtitle line, counted from the one now.
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
+    pub fn step_subtitle(&self, lines: i32) -> Result<(), EngineError> {
+        self.move_playback("sub-seek", &[&lines.to_string()], Move::Unknown)
+    }
+
+    /// Seeks by chapters; also behind another such step
+    /// ([`Engine::chapter_known`]).
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
+    pub fn step_chapter(&self, chapters: i32) -> Result<(), EngineError> {
+        self.move_playback("add", &["chapter", &chapters.to_string()], Move::Chapters)
+    }
+
+    /// Seeks to a chapter, counted from 0.
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
+    pub fn seek_chapter(&self, index: usize) -> Result<(), EngineError> {
+        self.move_playback("set", &["chapter", &index.to_string()], Move::Chapters)
+    }
+
+    /// Shows the next frame, or the one before, and pauses there. mpv
+    /// leaves a step back out while it seeks ([`Engine::seeking`]).
+    ///
+    /// # Errors
+    /// See [`Engine::seek_known`].
+    pub fn step_frame(&self, forward: bool) -> Result<(), EngineError> {
+        if forward {
+            // mpv plays on until the frame shows: no seek.
+            self.post("frame-step", &[])
+        } else {
+            self.move_playback("frame-back-step", &[], Move::Unknown)
+        }
+    }
+
+    fn move_playback(&self, name: &str, args: &[&str], moves: Move) -> Result<(), EngineError> {
+        if self.queue().open {
+            self.post_move(name, args, Some(moves))
+        } else {
+            self.command(name, args)
+        }
     }
 
     /// Runs an mpv command (`frame-step`, `sub-seek -1`, ...).
@@ -610,7 +1170,9 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the command.
     pub fn command(&self, name: &str, args: &[&str]) -> Result<(), EngineError> {
-        self.mpv.command(name, args).map_err(|e| error(name, &e))
+        self.settle()
+            .command(name, args)
+            .map_err(|e| error(name, &e))
     }
 
     /// Turns audio off and audio track `track` on in one step, which closes
@@ -621,7 +1183,7 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the command.
     pub fn reselect_audio(&self, track: i64) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .command_string(&format!("no-osd set aid no; no-osd set aid {track}"))
             .map_err(|e| error("aid", &e))
     }
@@ -631,7 +1193,7 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the value.
     pub fn set_double(&self, name: &str, value: f64) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .set_property(name, value)
             .map_err(|e| error(name, &e))
     }
@@ -641,7 +1203,7 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the value.
     pub fn set_text(&self, name: &str, value: &str) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .set_property(name, value)
             .map_err(|e| error(name, &e))
     }
@@ -651,7 +1213,7 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the value.
     pub fn set_flag(&self, name: &str, value: bool) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .set_property(name, value)
             .map_err(|e| error(name, &e))
     }
@@ -660,56 +1222,29 @@ impl Engine {
     /// dialogs, never in a loop during playback.
     #[must_use]
     pub fn get_double(&self, name: &str) -> Option<f64> {
-        self.mpv.get_property::<f64>(name).ok()
+        self.settle().get_property::<f64>(name).ok()
     }
 
     /// Reads a property now (see [`Engine::get_double`]).
     #[must_use]
     pub fn get_int(&self, name: &str) -> Option<i64> {
-        self.mpv.get_property::<i64>(name).ok()
+        self.settle().get_property::<i64>(name).ok()
     }
 
     /// Reads a property now (see [`Engine::get_double`]).
     #[must_use]
     pub fn get_text(&self, name: &str) -> Option<String> {
-        self.mpv.get_property::<String>(name).ok()
+        self.settle().get_property::<String>(name).ok()
     }
 
-    /// The file's audio, video and subtitle tracks (read now, for menus):
-    /// `track-list` in one read, which mpv gives as JSON text.
+    /// The file's audio, video and subtitle tracks, read now: this waits for
+    /// mpv's core. [`PlayerModel::tracks`] has them as mpv last reported
+    /// them, for menus and what else must not wait.
     #[must_use]
     pub fn tracks(&self) -> Vec<Track> {
-        let Some(list) = self.get_json("track-list") else {
-            return Vec::new();
-        };
-        let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
-        list.as_array()
-            .map(Vec::as_slice)
+        self.get_text("track-list")
+            .map(|text| parse_tracks(&text))
             .unwrap_or_default()
-            .iter()
-            .filter_map(|track| {
-                let kind = match track["type"].as_str()? {
-                    "audio" => TrackKind::Audio,
-                    "video" => TrackKind::Video,
-                    "sub" => TrackKind::Subtitle,
-                    _ => return None,
-                };
-                Some(Track {
-                    id: track["id"].as_i64()?,
-                    kind,
-                    title: text(&track["title"]),
-                    language: text(&track["lang"]),
-                    codec: text(&track["codec"]),
-                    selected: track["selected"].as_bool().unwrap_or(false),
-                    main_selection: track["main-selection"].as_i64(),
-                    external: track["external"].as_bool().unwrap_or(false),
-                    channels: track["demux-channel-count"].as_i64(),
-                    sample_rate: track["demux-samplerate"].as_i64(),
-                    bitrate: track["demux-bitrate"].as_i64(),
-                    album_art: track["albumart"].as_bool().unwrap_or(false),
-                })
-            })
-            .collect()
     }
 
     /// Holds each file after it is opened, before its streams are
@@ -780,21 +1315,13 @@ impl Engine {
         })
     }
 
-    /// The file's chapters (read now, for menus), in one read.
+    /// The file's chapters, read now, as [`Engine::tracks`];
+    /// [`PlayerModel::chapters`] has them without waiting.
     #[must_use]
     pub fn chapters(&self) -> Vec<Chapter> {
-        let Some(list) = self.get_json("chapter-list") else {
-            return Vec::new();
-        };
-        list.as_array()
-            .map(Vec::as_slice)
+        self.get_text("chapter-list")
+            .map(|text| parse_chapters(&text))
             .unwrap_or_default()
-            .iter()
-            .map(|chapter| Chapter {
-                title: chapter["title"].as_str().map(str::to_owned),
-                time: chapter["time"].as_f64().unwrap_or(0.0),
-            })
-            .collect()
     }
 
     /// A node property (lists, maps) as JSON, which mpv gives for them as
@@ -812,7 +1339,7 @@ impl Engine {
     /// Fails without a frame, or when libmpv refuses.
     pub fn screenshot_raw(&self, flags: &str) -> Result<Image, EngineError> {
         let raw = self
-            .mpv
+            .settle()
             .screenshot_raw(flags)
             .map_err(|e| error("screenshot-raw", &e))?;
         Ok(Image {
@@ -824,22 +1351,21 @@ impl Engine {
         })
     }
 
-    /// Sets the volume in percent (100 is unchanged).
+    /// Sets the volume in percent (100 is unchanged). Posted
+    /// ([`Engine::post`]).
     ///
     /// # Errors
-    /// Fails when libmpv rejects the value.
+    /// Fails when libmpv does not take the change.
     pub fn set_volume(&self, percent: f64) -> Result<(), EngineError> {
-        self.mpv
-            .set_property("volume", percent)
-            .map_err(|e| error("volume", &e))
+        self.post_double("volume", percent)
     }
 
+    /// Posted ([`Engine::post`]).
+    ///
     /// # Errors
-    /// Fails when libmpv rejects the value.
+    /// Fails when libmpv does not take the change.
     pub fn set_mute(&self, mute: bool) -> Result<(), EngineError> {
-        self.mpv
-            .set_property("mute", mute)
-            .map_err(|e| error("mute", &e))
+        self.post_flag("mute", mute)
     }
 
     /// Sets RVP's audio filter with this label (`Some("@label:filter")`) or
@@ -849,10 +1375,13 @@ impl Engine {
     /// Fails when libmpv rejects the filter.
     pub fn set_audio_filter(&self, label: &str, entry: Option<&str>) -> Result<(), EngineError> {
         // Removing a filter that is not there fails; that is fine.
-        drop(self.mpv.command("af", &["remove", &format!("@{label}")]));
+        drop(
+            self.settle()
+                .command("af", &["remove", &format!("@{label}")]),
+        );
         match entry {
             Some(entry) => self
-                .mpv
+                .settle()
                 .command("af", &["add", entry])
                 .map_err(|e| error("af add", &e)),
             None => Ok(()),
@@ -870,10 +1399,13 @@ impl Engine {
         label: &str,
         entry: Option<&str>,
     ) -> Result<(), EngineError> {
-        drop(self.mpv.command("af", &["remove", &format!("@{label}")]));
+        drop(
+            self.settle()
+                .command("af", &["remove", &format!("@{label}")]),
+        );
         match entry {
             Some(entry) => self
-                .mpv
+                .settle()
                 .command("af", &["pre", entry])
                 .map_err(|e| error("af pre", &e)),
             None => Ok(()),
@@ -886,7 +1418,7 @@ impl Engine {
     /// # Errors
     /// Fails when no filter has the label.
     pub fn remove_video_filter(&self, label: &str) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .command("vf", &["remove", &format!("@{label}")])
             .map_err(|e| error("vf remove", &e))
     }
@@ -896,19 +1428,18 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the filter.
     pub fn prepend_video_filter(&self, entry: &str) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .command("vf", &["pre", entry])
             .map_err(|e| error("vf pre", &e))
     }
 
-    /// Shows or hides subtitles (`sub-visibility`).
+    /// Shows or hides subtitles (`sub-visibility`). Posted
+    /// ([`Engine::post`]).
     ///
     /// # Errors
-    /// Fails when libmpv rejects the command.
+    /// Fails when libmpv does not take the command.
     pub fn toggle_subtitles(&self) -> Result<(), EngineError> {
-        self.mpv
-            .command("cycle", &["sub-visibility"])
-            .map_err(|e| error("cycle sub-visibility", &e))
+        self.post("cycle", &["sub-visibility"])
     }
 
     /// Next (`1`) or previous (`-1`) entry of mpv's playlist.
@@ -921,7 +1452,7 @@ impl Engine {
         } else {
             "playlist-prev"
         };
-        self.mpv
+        self.settle()
             .command(command, &["weak"])
             .map_err(|e| error(command, &e))
     }
@@ -930,10 +1461,13 @@ impl Engine {
     /// order. Entries that disappear while reading are skipped.
     #[must_use]
     pub fn playlist(&self) -> Vec<String> {
-        let count = self.mpv.get_property::<i64>("playlist-count").unwrap_or(0);
+        let count = self
+            .settle()
+            .get_property::<i64>("playlist-count")
+            .unwrap_or(0);
         (0..count)
             .filter_map(|index| {
-                self.mpv
+                self.settle()
                     .get_property::<String>(&format!("playlist/{index}/filename"))
                     .ok()
             })
@@ -946,7 +1480,7 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the value.
     pub fn set_keep_aspect(&self, keep: bool) -> Result<(), EngineError> {
-        self.mpv
+        self.settle()
             .set_property("keepaspect", keep)
             .map_err(|e| error("keepaspect", &e))
     }
@@ -956,7 +1490,10 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the command.
     pub fn stop(&self) -> Result<(), EngineError> {
-        self.mpv.command("stop", &[]).map_err(|e| error("stop", &e))
+        self.pass_over();
+        self.settle()
+            .command("stop", &[])
+            .map_err(|e| error("stop", &e))
     }
 
     /// Asks the core to shut down; a [`EngineEvent::Shutdown`] follows. Stop
@@ -965,7 +1502,9 @@ impl Engine {
     /// # Errors
     /// Fails when libmpv rejects the command.
     pub fn quit(&self) -> Result<(), EngineError> {
-        self.mpv.command("quit", &[]).map_err(|e| error("quit", &e))
+        self.settle()
+            .command("quit", &[])
+            .map_err(|e| error("quit", &e))
     }
 }
 
@@ -980,6 +1519,67 @@ fn parse_version(text: &str) -> (u32, u32) {
         .filter(|part| !part.is_empty())
         .map(|part| part.parse::<u32>().unwrap_or(0));
     (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+}
+
+/// An event's value, whose text is mpv's.
+fn owned(data: &PropertyData<'_>) -> Value {
+    match data {
+        PropertyData::Flag(value) => Value::Flag(*value),
+        PropertyData::Int64(value) => Value::Int(*value),
+        PropertyData::Double(value) => Value::Double(*value),
+        PropertyData::Str(value) | PropertyData::OsdStr(value) => Value::Text((*value).to_owned()),
+    }
+}
+
+/// A posted change of a property.
+fn setting(name: &str) -> Request {
+    Request::Posted {
+        name: name.to_owned(),
+        moves: None,
+        sets: None,
+    }
+}
+
+/// The tracks in mpv's `track-list`, which it gives as JSON text.
+pub(crate) fn parse_tracks(text: &str) -> Vec<Track> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(text).unwrap_or_default();
+    let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
+    list.iter()
+        .filter_map(|track| {
+            let kind = match track["type"].as_str()? {
+                "audio" => TrackKind::Audio,
+                "video" => TrackKind::Video,
+                "sub" => TrackKind::Subtitle,
+                _ => return None,
+            };
+            Some(Track {
+                id: track["id"].as_i64()?,
+                kind,
+                title: text(&track["title"]),
+                language: text(&track["lang"]),
+                codec: text(&track["codec"]),
+                selected: track["selected"].as_bool().unwrap_or(false),
+                main_selection: track["main-selection"].as_i64(),
+                external: track["external"].as_bool().unwrap_or(false),
+                external_file: text(&track["external-filename"]),
+                channels: track["demux-channel-count"].as_i64(),
+                sample_rate: track["demux-samplerate"].as_i64(),
+                bitrate: track["demux-bitrate"].as_i64(),
+                album_art: track["albumart"].as_bool().unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
+/// The chapters in mpv's `chapter-list`, as [`parse_tracks`].
+pub(crate) fn parse_chapters(text: &str) -> Vec<Chapter> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(text).unwrap_or_default();
+    list.iter()
+        .map(|chapter| Chapter {
+            title: chapter["title"].as_str().map(str::to_owned),
+            time: chapter["time"].as_f64().unwrap_or(0.0),
+        })
+        .collect()
 }
 
 fn end_reason(reason: EndFileReason) -> EndReason {

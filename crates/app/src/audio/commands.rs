@@ -15,7 +15,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use rvp_engine::{Engine, EngineEvent, PropertyId, Seek};
+use rvp_engine::{Engine, EngineEvent, PropertyId, Seek, Value};
 
 use crate::action::AfterPlayback;
 use crate::app::Place;
@@ -195,24 +195,25 @@ impl App {
     /// A file loaded: what the chain needs to know about its audio, the
     /// options that depend on it, and the sync it starts with.
     pub(crate) fn audio_file_loaded(&mut self, engine: &Engine) {
-        let codec = engine.get_text("current-tracks/audio/codec");
-        let layout = engine.get_text("current-tracks/audio/demux-channels");
-        let count = engine
-            .get_int("current-tracks/audio/demux-channel-count")
-            .and_then(|count| u32::try_from(count).ok());
-        let video = engine.get_text("current-tracks/video/codec").is_some()
-            && engine.get_text("current-tracks/video/albumart").as_deref() != Some("yes");
+        let first = |name: &str| self.model.first_value(name);
+        let codec = first("current-tracks/audio/codec").map(str::to_owned);
+        let layout = first("current-tracks/audio/demux-channels");
+        let count = first("current-tracks/audio/demux-channel-count")
+            .and_then(|count| count.parse::<u32>().ok());
+        let rate = first("current-tracks/audio/demux-samplerate")
+            .and_then(|rate| rate.parse::<u32>().ok());
+        let video = first("current-tracks/video/codec").is_some()
+            && first("current-tracks/video/albumart") != Some("yes");
         let source = crate::audio::chain::Source {
             codec,
             channels: layout
-                .as_deref()
                 .map(crate::speakers::layout_channels)
                 .unwrap_or_default(),
             video,
         };
         let audio = &self.settings.audio;
         let set = |name: &str, value: &str| {
-            if let Err(error) = engine.set_text(name, value) {
+            if let Err(error) = engine.post_text(name, value) {
                 crate::log::report(
                     crate::log::Level::Warning,
                     &format!("cannot set {name}: {error}"),
@@ -221,10 +222,7 @@ impl App {
         };
         set("audio-spdif", &audio.spdif(count));
         if audio.sample_rate != 0 {
-            set(
-                "audio-samplerate",
-                &audio.output_rate(source_rate(engine)).to_string(),
-            );
+            set("audio-samplerate", &audio.output_rate(rate).to_string());
         }
         // Pass-through goes to its own device when one is chosen.
         let passes = audio.output_mode == OutputMode::Passthrough
@@ -264,20 +262,18 @@ impl App {
     /// settings name.
     fn choose_audio_track(&mut self, engine: &Engine) {
         let audio = &self.settings.audio;
-        let tracks: Vec<rvp_engine::Track> = engine
-            .tracks()
-            .into_iter()
-            .filter(|track| track.kind == rvp_engine::TrackKind::Audio)
-            .collect();
-        let path = self
+        let tracks: Vec<rvp_engine::Track> = self
             .model
-            .loaded_path()
-            .map(str::to_owned)
-            .or_else(|| engine.get_text("path"));
+            .tracks()
+            .iter()
+            .filter(|track| track.kind == rvp_engine::TrackKind::Audio)
+            .cloned()
+            .collect();
         let remembered = audio
             .remember_tracks
             .then(|| {
-                path.as_deref()
+                self.model
+                    .loaded_path()
                     .and_then(|path| self.store().audio_track(path))
             })
             .flatten()
@@ -306,7 +302,7 @@ impl App {
         let chosen = remembered.or(rule);
         if let Some(id) = chosen {
             self.audio_output.chosen(id);
-            drop(engine.set_text("aid", &id.to_string()));
+            drop(engine.post_text("aid", &id.to_string()));
         }
         let off: Vec<String> = audio
             .subtitles_off
@@ -322,7 +318,7 @@ impl App {
                 .and_then(|track| track.language.as_deref())
                 .is_some_and(|language| off.contains(&language.to_ascii_lowercase()))
             {
-                drop(engine.set_text("sid", "no"));
+                drop(engine.post_text("sid", "no"));
             }
         }
     }
@@ -521,7 +517,7 @@ impl App {
             }
             AudioCommand::Stretch(stretch) => {
                 self.settings.audio.stretch = stretch;
-                drop(engine.set_flag("audio-pitch-correction", stretch != Stretch::Pitch));
+                drop(engine.post_flag("audio-pitch-correction", stretch != Stretch::Pitch));
                 self.audio_chain_changed(engine);
                 self.save_settings();
                 UiRequest::Osd(
@@ -722,7 +718,13 @@ impl App {
     /// Sets the audio sync from the Adjust Audio Sync dialog (seconds).
     pub fn set_audio_delay(&mut self, engine: &Engine, seconds: f64) -> Option<UiRequest> {
         let seconds = seconds.clamp(-10.0, 10.0);
-        engine.set_double("audio-delay", seconds).ok()?;
+        engine
+            .post_known(
+                &mut self.model,
+                PropertyId::AudioDelay,
+                Value::Double(seconds),
+            )
+            .ok()?;
         self.audio_delay_changed(seconds);
         Some(UiRequest::Osd(format!(
             "Audio sync: {}",
@@ -875,7 +877,7 @@ impl App {
                 let (name, description) =
                     device(index).unwrap_or_else(|| ("auto".to_owned(), "Auto select".to_owned()));
                 self.settings.audio_device.clone_from(&name);
-                drop(engine.set_text("audio-device", &name));
+                drop(engine.post_text("audio-device", &name));
                 format!("Audio Renderer: {description}")
             }
             AudioChoice::PassthroughDevice(index) => {
@@ -894,9 +896,9 @@ impl App {
                 let (format, label) = crate::menu::FORMATS.get(index)?;
                 self.settings.audio.sample_format = *format;
                 if *format != SampleFormat::Same {
-                    drop(engine.set_text("audio-format", format.mpv()));
+                    drop(engine.post_text("audio-format", format.mpv()));
                 }
-                drop(engine.set_text(
+                drop(engine.post_text(
                     "audio-swresample-o",
                     if *format == SampleFormat::S16Dither {
                         "dither_method=triangular"
@@ -909,7 +911,7 @@ impl App {
             AudioChoice::Rate(index) => {
                 let rate = *crate::audio::SAMPLE_RATES.get(index)?;
                 self.settings.audio.sample_rate = rate;
-                drop(engine.set_text("audio-samplerate", &rate.to_string()));
+                drop(engine.post_text("audio-samplerate", &rate.to_string()));
                 if rate == 0 {
                     "Sample rate: same as input".to_owned()
                 } else {
@@ -920,8 +922,8 @@ impl App {
                 let (quality, label) = crate::menu::QUALITIES.get(index)?;
                 self.settings.audio.resample_quality = *quality;
                 let (size, shift) = quality.mpv();
-                drop(engine.set_text("audio-resample-filter-size", &size.to_string()));
-                drop(engine.set_text("audio-resample-phase-shift", &shift.to_string()));
+                drop(engine.post_text("audio-resample-filter-size", &size.to_string()));
+                drop(engine.post_text("audio-resample-phase-shift", &shift.to_string()));
                 format!("Resample: {label}")
             }
             AudioChoice::Mode(index) => {
@@ -1298,6 +1300,7 @@ impl App {
                 PropertyId::CurrentAudio,
                 PropertyId::Aid,
                 PropertyId::CurrentAo,
+                PropertyId::TrackList,
             ])
         {
             let audio = Audio {
@@ -1307,14 +1310,22 @@ impl App {
                 path: self.model.loaded_path(),
             };
             // Asked of mpv now: the observed values may be older. The
-            // file's tracks go with it, as its audio does.
+            // file's tracks go with it, as its audio does. But not while
+            // the file has no sound or a track is still selected, as when
+            // it starts and mpv has not named the track yet: the question
+            // would wait for the smoothing's script. A track given up
+            // changes the list.
+            let sound = |tracks: &[rvp_engine::Track], selected: bool| {
+                tracks.iter().any(|track| {
+                    track.kind == rvp_engine::TrackKind::Audio && (track.selected || !selected)
+                })
+            };
             let gave_up = || {
-                !turned_off()
+                sound(self.model.tracks(), false)
+                    && !sound(self.model.tracks(), true)
+                    && !turned_off()
                     && engine.get_text("current-tracks/audio/id").is_none()
-                    && engine
-                        .tracks()
-                        .iter()
-                        .any(|track| track.kind == rvp_engine::TrackKind::Audio)
+                    && sound(&engine.tracks(), false)
             };
             found.extend(self.audio_output.audio(audio, gave_up, now));
         }
@@ -1394,7 +1405,7 @@ impl App {
         let count = u32::try_from(self.audio_source.channels.len())
             .ok()
             .filter(|count| *count > 0);
-        drop(engine.set_text("audio-spdif", &self.settings.audio.spdif(count)));
+        drop(engine.post_text("audio-spdif", &self.settings.audio.spdif(count)));
         self.audio_chain_changed(engine);
     }
 }
@@ -1451,7 +1462,7 @@ fn act_on_output(engine: &Engine, output: crate::audio::output::Output) -> Optio
                      (try {attempt})"
                 ),
             );
-            drop(engine.set_text("aid", &track.to_string()));
+            drop(engine.post_text("aid", &track.to_string()));
         }
         Output::Stuck { track } => {
             crate::log::report(
@@ -1481,6 +1492,7 @@ mod tests {
             selected: id == 1,
             main_selection: None,
             external: false,
+            external_file: None,
             channels: Some(channels),
             sample_rate: Some(sample_rate),
             bitrate: Some(bitrate),

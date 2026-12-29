@@ -758,7 +758,7 @@ impl qobject::Player {
         let Some(core) = self.core() else {
             return QString::from("[]");
         };
-        let mpv = core.engine.mpv();
+        let mpv = core.engine.settle();
         let text = |name: &str| {
             mpv.get_property::<String>(name)
                 .ok()

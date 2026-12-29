@@ -18,6 +18,7 @@ use rvp_engine::{Engine, PropertyId, Seek};
 
 use crate::action::Action;
 use crate::app::{App, UiRequest};
+use crate::playback::Wish;
 
 /// Whether something plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,7 +153,8 @@ impl App {
             MediaCommand::Pause if loaded && self.held.is_some() => {
                 self.set_held_playing(false, Instant::now());
             }
-            MediaCommand::Pause if loaded && !paused => drop(engine.set_pause(true)),
+            MediaCommand::Pause if loaded && self.comes_later(engine, Wish::Pause) => {}
+            MediaCommand::Pause if loaded && !paused => drop(engine.pause(&mut self.model, true)),
             MediaCommand::PlayPause => return self.dispatch(engine, Action::PlayPause),
             MediaCommand::Stop => return self.dispatch(engine, Action::CloseMedia),
             MediaCommand::Next => return self.dispatch(engine, Action::Next),
@@ -167,10 +169,10 @@ impl App {
             }
             MediaCommand::SetVolume(volume) => {
                 let percent = (volume * 100.0).clamp(0.0, self.settings.volume_max.max(100.0));
-                drop(engine.set_volume(crate::volume::mpv_volume(percent)));
+                drop(self.set_mpv_volume(engine, crate::volume::mpv_volume(percent)));
             }
             MediaCommand::SetRate(rate) => {
-                drop(engine.set_double("speed", rate.clamp(RATE_RANGE.0, RATE_RANGE.1)));
+                drop(self.set_speed(engine, rate.clamp(RATE_RANGE.0, RATE_RANGE.1)));
             }
             MediaCommand::OpenUri(uri) => {
                 return match opened_uri(&uri) {

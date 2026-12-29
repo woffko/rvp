@@ -43,26 +43,19 @@ impl Remote {
                     event,
                     EngineEvent::FileLoaded { .. } | EngineEvent::EndFile { .. }
                 )
-            }) || changes.contains(PropertyId::Aid)
-                || changes.contains(PropertyId::Sid))
+            }) || changes.any(&[PropertyId::Aid, PropertyId::Sid, PropertyId::TrackList]))
         {
             self.tracks_stale = true;
         }
     }
 
     /// Shows the status to the API's clients.
-    pub(super) fn publish(
-        &mut self,
-        core_app: &rvp_app::App,
-        engine: &rvp_engine::Engine,
-        fullscreen: bool,
-    ) {
+    pub(super) fn publish(&mut self, core_app: &rvp_app::App, fullscreen: bool) {
         let Some(server) = self.server.as_ref() else {
             return;
         };
         if self.tracks_stale {
-            // One read of mpv's track list, only when it changed.
-            (self.audio, self.subtitles) = control::tracks(&engine.tracks());
+            (self.audio, self.subtitles) = control::tracks(core_app.model.tracks());
             self.tracks_stale = false;
         }
         let state = core_app.control_state(fullscreen, &self.audio, &self.subtitles);
@@ -132,13 +125,8 @@ impl qobject::Player {
         let Some(core) = self.as_mut().core_mut() else {
             return;
         };
-        let Core {
-            remote,
-            app,
-            engine,
-            ..
-        } = core;
-        remote.publish(app, engine, fullscreen);
+        let Core { remote, app, .. } = core;
+        remote.publish(app, fullscreen);
     }
 
     /// A command from the control API, on the window's thread: actions run

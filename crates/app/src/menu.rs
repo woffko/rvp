@@ -700,13 +700,29 @@ pub fn to_json(items: &[MenuItem]) -> String {
     value(items).to_string()
 }
 
-/// What RVP knows about the playing file and its albums when a menu opens
-/// (read by the shell at that moment).
+/// What RVP knows about the playing file and its albums when a menu opens.
 #[derive(Debug, Clone, Default)]
 pub struct Live {
     pub tracks: Vec<Track>,
     pub chapters: Vec<Chapter>,
     pub chapter: Option<i64>,
+}
+
+impl Live {
+    /// As mpv last reported it. mpv is not asked: while it opens a file or
+    /// loads a filter's script the menu would wait for it (2.7 s once,
+    /// 2026-12-29).
+    #[must_use]
+    pub fn of(model: &rvp_engine::PlayerModel) -> Self {
+        if !model.media_loaded() {
+            return Self::default();
+        }
+        Self {
+            tracks: model.tracks().to_vec(),
+            chapters: model.chapters().to_vec(),
+            chapter: model.int(PropertyId::Chapter),
+        }
+    }
 }
 
 impl App {
@@ -853,7 +869,8 @@ impl App {
                 None
             }
             Command::Chapter(index) => {
-                drop(engine.set_text("chapter", &index.to_string()));
+                self.forget_moves();
+                drop(engine.seek_chapter(index));
                 None
             }
             Command::Album(index) => {

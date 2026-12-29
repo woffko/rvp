@@ -13,7 +13,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use rvp_engine::{Engine, PropertyId, Seek, Track, TrackKind};
+use rvp_engine::{Engine, EngineError, PropertyId, Seek, Track, TrackKind, Value};
 
 use crate::action::{
     AbRepeat, Action, AfterPlayback, Aspect, Delay, Fit, ImageFormat, Jump, OnTop, Repeat, Speed,
@@ -151,8 +151,12 @@ impl App {
             Action::OpenUrl => Some(UiRequest::OpenUrlDialog),
             Action::OpenSubtitle => Some(UiRequest::OpenSubtitleDialog),
             Action::Reopen => self.reopen(engine),
-            Action::FrameBack => self.loaded_command(engine, "frame-back-step", &[]),
-            Action::FrameForward => self.loaded_command(engine, "frame-step", &[]),
+            Action::FrameBack | Action::FrameForward => {
+                if self.model.media_loaded() {
+                    drop(engine.step_frame(action == Action::FrameForward));
+                }
+                None
+            }
             Action::JumpTo(jump) => self.jump(engine, jump),
             Action::Speed(speed) => self.speed(engine, speed),
             Action::AbRepeat(change) => self.ab_repeat(engine, change),
@@ -210,8 +214,7 @@ impl App {
             }
             Action::AudioDelay(delay) => {
                 let step = self.settings.audio_delay_step;
-                let value =
-                    self.delay(engine, "audio-delay", PropertyId::AudioDelay, delay, step)?;
+                let value = self.delay(engine, PropertyId::AudioDelay, delay, step)?;
                 self.audio_delay_changed(value);
                 Some(UiRequest::Osd(format!(
                     "Audio sync: {}",
@@ -253,7 +256,7 @@ impl App {
                 duration: self.model.double(PropertyId::Duration).unwrap_or(0.0),
                 fps: self.model.double(PropertyId::ContainerFps).unwrap_or(0.0),
             }),
-            Action::Scenes(kind) => self.open_scenes(engine, kind),
+            Action::Scenes(kind) => self.open_scenes(kind),
             Action::Skip(skip) => Some(self.skip_command(skip)),
             Action::Bookmark(command) => self.bookmark_command(engine, command),
             Action::ToggleShuffle
@@ -307,7 +310,7 @@ impl App {
             Action::EditFavorites => Some(UiRequest::Favorites),
             Action::ChapterMenu => {
                 if self.settings.playback.bookmarks.thumbnails {
-                    self.open_scenes(engine, crate::action::Scenes::Markers)
+                    self.open_scenes(crate::action::Scenes::Markers)
                 } else {
                     Some(UiRequest::PopupMenu("CMD_POPUPMENU_PLAY_BOOKMARK"))
                 }
@@ -416,13 +419,6 @@ impl App {
         }
     }
 
-    fn loaded_command(&self, engine: &Engine, name: &str, args: &[&str]) -> Option<UiRequest> {
-        if self.model.media_loaded() {
-            drop(engine.command(name, args));
-        }
-        None
-    }
-
     fn reopen(&mut self, engine: &Engine) -> Option<UiRequest> {
         let lists = self.library().lists();
         let target = lists
@@ -449,13 +445,13 @@ impl App {
             Jump::Start => self.seek_to(engine, Seek::Absolute(0.0)),
             Jump::Middle => self.seek_to(engine, Seek::Fraction(0.5)),
             Jump::BeforeEnd => self.seek_to(engine, Seek::Absolute((duration - 30.0).max(0.0))),
-            Jump::PreviousSubtitle => engine.command("sub-seek", &["-1"]),
-            Jump::NextSubtitle => engine.command("sub-seek", &["1"]),
-            Jump::PreviousChapter => engine.command("add", &["chapter", "-1"]),
-            Jump::NextChapter => engine.command("add", &["chapter", "1"]),
+            Jump::PreviousSubtitle => engine.step_subtitle(-1),
+            Jump::NextSubtitle => engine.step_subtitle(1),
+            Jump::PreviousChapter => engine.step_chapter(-1),
+            Jump::NextChapter => engine.step_chapter(1),
             Jump::PreviousKeyframe => self.keyframe_step(engine, false),
             Jump::NextKeyframe => self.keyframe_step(engine, true),
-            Jump::CurrentSubtitle => engine.command("sub-seek", &["0"]),
+            Jump::CurrentSubtitle => engine.step_subtitle(0),
         };
         drop(result);
         None
@@ -475,7 +471,7 @@ impl App {
         let next = ((next * 100.0).round() / 100.0).clamp(0.01, 16.0);
         // With the normalizer on, the tempo filter after it takes the speed
         // (`crate::normalizer`): no seek is needed.
-        engine.set_double("speed", next).ok()?;
+        self.set_speed(engine, next).ok()?;
         Some(UiRequest::Osd(if (next * 10.0).fract().abs() < 1e-9 {
             format!("Speed: {next:.1}x")
         } else {
@@ -527,8 +523,8 @@ impl App {
         let session = &self.session;
         let set = |name: &str, point: Option<f64>| {
             drop(match point.filter(|_| session.ab_active) {
-                Some(seconds) => engine.set_double(name, seconds),
-                None => engine.set_text(name, "no"),
+                Some(seconds) => engine.post_double(name, seconds),
+                None => engine.post_text(name, "no"),
             });
         };
         let both = session.point_a.is_some() && session.point_b.is_some();
@@ -573,16 +569,14 @@ impl App {
         if !self.model.media_loaded() {
             return None;
         }
-        let tracks: Vec<Track> = engine
+        // The second subtitles' track is taken: mpv leaves it out too.
+        let tracks: Vec<Track> = self
+            .model
             .tracks()
-            .into_iter()
-            .filter(|track| track.kind == kind)
+            .iter()
+            .filter(|track| track.kind == kind && track.main_selection != Some(1))
+            .cloned()
             .collect();
-        let property = match kind {
-            TrackKind::Audio => "aid",
-            TrackKind::Video => "vid",
-            TrackKind::Subtitle => "sid",
-        };
         let noun = match kind {
             TrackKind::Audio => "Audio",
             TrackKind::Video => "Video",
@@ -596,53 +590,67 @@ impl App {
         if choices.is_empty() {
             return Some(UiRequest::Osd(format!("{noun}: none")));
         }
-        // The second subtitle is selected too: the first is the one shown.
+        // The one asked for last, which mpv may not have come to yet.
+        let chosen = match kind {
+            TrackKind::Audio => self.model.int(PropertyId::Aid),
+            TrackKind::Subtitle => self.model.int(PropertyId::Sid),
+            TrackKind::Video => tracks
+                .iter()
+                .find(|track| track.selected)
+                .map(|track| track.id),
+        };
         let current = choices
             .iter()
-            .position(|choice| {
-                choice.is_some_and(|track| track.selected && track.main_selection != Some(1))
-            })
+            .position(|choice| choice.map(|track| track.id) == chosen)
             .unwrap_or(choices.len() - 1);
         let next = choices[(current + 1) % choices.len()];
-        let result = match next {
-            Some(track) => engine.set_text(property, &track.id.to_string()),
-            None => engine.set_text(property, "no"),
-        };
-        if kind == TrackKind::Audio
-            && let Some(track) = next
-        {
-            self.audio_track_chosen(track.id);
-        }
-        if kind == TrackKind::Subtitle {
-            self.subtitle_tracks_chosen(engine);
-        }
-        result.ok().map(|()| {
-            UiRequest::Osd(format!(
-                "{noun}: {}",
-                next.map_or_else(|| "off".to_owned(), track_label)
-            ))
-        })
+        self.choose_track(engine, kind, next.map(|track| track.id))
+            .ok()
+            .map(|()| {
+                UiRequest::Osd(format!(
+                    "{noun}: {}",
+                    next.map_or_else(|| "off".to_owned(), track_label)
+                ))
+            })
     }
 
     /// Selects a track by mpv's ID (`None`: subtitles off).
     pub fn select_track(&mut self, engine: &Engine, kind: TrackKind, id: Option<i64>) {
-        let property = match kind {
-            TrackKind::Audio => "aid",
-            TrackKind::Video => "vid",
-            TrackKind::Subtitle => "sid",
-        };
-        drop(match id {
-            Some(id) => engine.set_text(property, &id.to_string()),
-            None => engine.set_text(property, "no"),
-        });
+        drop(self.choose_track(engine, kind, id));
+    }
+
+    /// Posts the choice of a track and remembers it for the file.
+    fn choose_track(
+        &mut self,
+        engine: &Engine,
+        kind: TrackKind,
+        id: Option<i64>,
+    ) -> Result<(), EngineError> {
+        let second = self
+            .model
+            .tracks()
+            .iter()
+            .find(|track| track.kind == kind && track.main_selection == Some(1))
+            .map(|track| track.id);
+        let text = id.map_or_else(|| "no".to_owned(), |id| id.to_string());
+        match kind {
+            TrackKind::Video => engine.post_text("vid", &text)?,
+            TrackKind::Audio => engine.post_track(&mut self.model, PropertyId::Aid, id)?,
+            // mpv keeps the track it has.
+            TrackKind::Subtitle if id.is_some() && id == second => {
+                engine.post_text("sid", &text)?;
+            }
+            TrackKind::Subtitle => {
+                engine.post_track(&mut self.model, PropertyId::Sid, id)?;
+                self.remember_subtitle_tracks(id, second);
+            }
+        }
         if kind == TrackKind::Audio
             && let Some(id) = id
         {
             self.audio_track_chosen(id);
         }
-        if kind == TrackKind::Subtitle {
-            self.subtitle_tracks_chosen(engine);
-        }
+        Ok(())
     }
 
     /// The first sync step (< and >): the whole track, or with "Apply sync
@@ -657,14 +665,13 @@ impl App {
         if let Some(request) = signed.and_then(|signed| self.sync_from_next(engine, signed)) {
             return Some(request);
         }
-        self.delay(engine, "sub-delay", PropertyId::SubDelay, delay, step)
+        self.delay(engine, PropertyId::SubDelay, delay, step)
             .map(|value| UiRequest::Osd(format!("Subtitle sync: {}", signed_seconds(value))))
     }
 
     pub(crate) fn delay(
-        &self,
+        &mut self,
         engine: &Engine,
-        name: &str,
         property: PropertyId,
         delay: Delay,
         step: f64,
@@ -676,7 +683,10 @@ impl App {
             Delay::Reset => 0.0,
         };
         let next = (next * 1000.0).round() / 1000.0;
-        engine.set_double(name, next).ok().map(|()| next)
+        engine
+            .post_known(&mut self.model, property, Value::Double(next))
+            .ok()
+            .map(|()| next)
     }
 
     /// Size, position and alignment, kept in the settings as PotPlayer
@@ -691,7 +701,7 @@ impl App {
                 };
                 let next = ((self.settings.subtitle_scale + step) * 10.0).round() / 10.0;
                 let next = next.clamp(0.3, 3.0);
-                engine.set_double("sub-scale", next).ok()?;
+                engine.post_double("sub-scale", next).ok()?;
                 self.settings.subtitle_scale = next;
                 format!("Subtitle size: {:.0} %", next * 100.0)
             }

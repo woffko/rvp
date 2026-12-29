@@ -166,6 +166,38 @@ smoothing for users without SVP, after a study of the engines.
 - Keep the GUI thread free during playback: no blocking mpv calls in loops
   (`Player::diagnostics` is for rare reads), no disk flushes (use
   `storage::Writer`), and chrome updates through `Player::damaged` only.
+- mpv's core answers nobody while it loads a smoothing script, at each
+  start and after each seek (50 to 234 ms, 2.7 s once; 2026-12-29). So
+  what the keys of a playing film ask for (seeks, steps, pause, volume,
+  speed, tracks, sync, style, colours) and what a file's start sets is
+  posted (`Engine::post*`, `seek*`, `step*`,
+  `crates/engine/src/queue.rs`): it returns at once, keeps its order, and
+  mpv's refusal comes as `EngineEvent::Refused`. Every other call of
+  `Engine` waits, first for the answers to what was posted (mpv would let
+  it go before that): never call one from a drain, a tick, a menu or a
+  seek. What they need comes from the model: `PlayerModel::tracks` and
+  `chapters`, and `first_value` for a file's start (`FileLoaded` comes
+  once mpv has answered `queue::FIRST_VALUES`). `Engine::mpv` skips the
+  wait: only for handles and contexts, `Engine::settle` for calls.
+- A seek has not happened when the call returns. `Engine::seek_known` puts
+  the target into the model (`TimePos`, and `EofReached` false) at once,
+  and mpv's older reports of both are held back until the move is over:
+  so `TimePos` is the asked-for place, and whatever counts from the place
+  (steps, point A, sections, the control API) uses it, without a base of
+  its own. A move only mpv can count (a subtitle line, a frame back, a
+  keyframe step) gives no place until it is over: an action that counts
+  from the place, the chapter or the shown frame waits for that in
+  `PlayState::later` and goes on after the drain that ends the move
+  (`playback::base` says what each action counts from, `App::go_on`); a
+  new such action joins `base`. When a move is over is in `queue.rs`'s
+  module comment: never by a time limit. Nothing may wait for mpv to
+  finish a seek, which a stalled source puts off for as long as it does:
+  a frame back does, so any other key drops it, and the shell's 100 ms
+  tick calls `Engine::look_again`. Pause is `Engine::pause` (the model
+  has it at once), a place from a list `App::go_to`. What a file's end sets off is
+  done once (`App`'s `end_handled`) and again only after mpv began a
+  seek or a file. Both crates' `tests/held_core.rs` hold the core on
+  purpose and drain only when mpv wakes them, as the shell does.
 - The video never waits for the window's thread (OpenGL,
   `shell/src/video.rs` `frame_ready`): mpv's new frame goes to the main
   window's render thread as a job (`rvp_video_draw`). mpv holds its core

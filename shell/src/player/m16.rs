@@ -265,7 +265,7 @@ impl qobject::Player {
             .engine
             .load_with_options(&playing.address, &segment_options(playing.kind))
             // keep-open paused at the last segment's end.
-            .and_then(|()| core.engine.set_pause(false));
+            .and_then(|()| core.engine.pause(&mut core.app.model, false));
         match loaded {
             Ok(()) => self.draw_disc_menu(),
             Err(error) => {

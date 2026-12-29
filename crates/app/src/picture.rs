@@ -895,25 +895,25 @@ impl App {
         let session = &self.session;
         let picture = &self.settings.picture;
         let (aspect, method) = self.aspect_values();
-        engine.set_text("video-aspect-override", &aspect)?;
-        engine.set_text("video-aspect-method", method)?;
+        engine.post_text("video-aspect-override", &aspect)?;
+        engine.post_text("video-aspect-method", method)?;
         let fit = self.effective_fit();
         let stretched =
             fit == Fit::Stretch || (picture.adjust_to_window && !self.picture.fullscreen);
-        engine.set_flag("keepaspect", !stretched)?;
+        engine.post_flag("keepaspect", !stretched)?;
         let panscan = if fit == Fit::Crop { 1.0 } else { 0.0 };
-        engine.set_double("panscan", panscan)?;
+        engine.post_double("panscan", panscan)?;
         let frame = frame_factor(fit);
-        engine.set_text("video-unscaled", if frame.is_some() { "yes" } else { "no" })?;
+        engine.post_text("video-unscaled", if frame.is_some() { "yes" } else { "no" })?;
         let zoom = session.zoom + frame.map_or(0.0, f64::log2);
-        engine.set_double("video-zoom", zoom)?;
+        engine.post_double("video-zoom", zoom)?;
         // Older libmpv builds (Ubuntu 24.04's 0.37) have no video-scale-x/y.
-        drop(engine.set_double("video-scale-x", session.scale_x));
-        drop(engine.set_double("video-scale-y", session.scale_y));
-        engine.set_double("video-pan-x", session.pan_x)?;
-        engine.set_double("video-pan-y", session.pan_y)?;
+        drop(engine.post_double("video-scale-x", session.scale_x));
+        drop(engine.post_double("video-scale-y", session.scale_y));
+        engine.post_double("video-pan-x", session.pan_x)?;
+        engine.post_double("video-pan-y", session.pan_y)?;
         let state = &self.picture;
-        engine.set_double(
+        engine.post_double(
             "monitorpixelaspect",
             monitor_pixel_aspect(
                 picture.output_device,
@@ -955,14 +955,14 @@ impl App {
                 _ => align_top = true,
             }
         }
-        engine.set_double("video-margin-ratio-top", screen.top / 100.0)?;
-        engine.set_double("video-margin-ratio-left", screen.left / 100.0)?;
-        engine.set_double("video-margin-ratio-right", screen.right / 100.0)?;
-        engine.set_double("video-margin-ratio-bottom", bottom.min(0.9))?;
-        engine.set_double("video-align-y", if align_top { -1.0 } else { 0.0 })?;
+        engine.post_double("video-margin-ratio-top", screen.top / 100.0)?;
+        engine.post_double("video-margin-ratio-left", screen.left / 100.0)?;
+        engine.post_double("video-margin-ratio-right", screen.right / 100.0)?;
+        engine.post_double("video-margin-ratio-bottom", bottom.min(0.9))?;
+        engine.post_double("video-align-y", if align_top { -1.0 } else { 0.0 })?;
         if room_active {
             // Text subtitles go into the room under the video.
-            drop(engine.set_flag("sub-use-margins", true));
+            drop(engine.post_flag("sub-use-margins", true));
         }
         Ok(())
     }
@@ -977,7 +977,7 @@ impl App {
             total.to_string()
         };
         // An integer choice: mpv takes it as text, not as a double.
-        drop(engine.set_text("video-rotate", &value));
+        drop(engine.post_text("video-rotate", &value));
     }
 
     /// The picture's filters (resize, extend/crop, bottom margin), as

@@ -326,7 +326,7 @@ impl App {
         if held {
             // Paused already by the window, or playing now: pause (once).
             if wanted && (*holds != 0 || playing) {
-                if *holds != 0 || waits || engine.set_pause(true).is_ok() {
+                if *holds != 0 || waits || engine.pause(&mut self.model, true).is_ok() {
                     *holds |= bit;
                 }
                 self.set_held_playing(false, std::time::Instant::now());
@@ -335,7 +335,7 @@ impl App {
             *holds &= !bit;
             if *holds == 0 && !self.set_held_playing(true, std::time::Instant::now()) {
                 self.reopen_paused_output(engine, std::time::Instant::now());
-                drop(engine.set_pause(false));
+                drop(engine.pause(&mut self.model, false));
             }
         }
     }

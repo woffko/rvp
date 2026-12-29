@@ -39,6 +39,17 @@ RVP through `[patch.crates-io]` in the workspace manifest. Changes:
 - `Mpv::command_string` (`mpv_command_string`), for commands that must run
   with nothing in between (`crates/engine/src/engine.rs`,
   `Engine::reselect_audio`, 2026-12-29).
+- Calls that do not wait for mpv's core, for what the window's thread
+  asks while mpv loads a smoothing script (`crates/engine/src/queue.rs`,
+  2026-12-29): `Mpv::command_async` (`mpv_command_async`),
+  `Mpv::set_property_async` (`mpv_set_property_async`) and
+  `Mpv::request_text` (`mpv_get_property_async` for a text). A request
+  that fails is `Event::RequestFailed { reply_userdata, error }` (new
+  variant): `wait_event` returned the error alone, without whose it was,
+  and the caller took it for a file that cannot be played.
+- An observed text that is not UTF-8 (a track's title in `track-list`,
+  2026-12-29) is `Event::PropertyUnavailable` instead of an error without
+  a name, as `get_property` has no value for it either.
 - Teardown order (2026-11-21): `Mpv::drop` destroys the handle before it
   frees the wakeup callback's box, and `RenderContext::drop` frees the
   context before the update callback's box, as `SoftwareRenderContext`

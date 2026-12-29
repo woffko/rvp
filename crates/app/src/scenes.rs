@@ -190,7 +190,7 @@ fn clean_text(text: &str) -> String {
 
 impl App {
     /// Opens a scene browser of the file that plays.
-    pub(crate) fn open_scenes(&mut self, engine: &Engine, kind: Scenes) -> Option<UiRequest> {
+    pub(crate) fn open_scenes(&mut self, kind: Scenes) -> Option<UiRequest> {
         let path = self.model.loaded_path()?.to_owned();
         if self.model.int(PropertyId::VideoWidth).is_none() || crate::playlist::is_url(&path) {
             return Some(UiRequest::Osd(
@@ -252,7 +252,7 @@ impl App {
                 }
             }
             Scenes::Subtitles => {
-                let lines = Self::external_subtitle_lines(engine);
+                let lines = self.external_subtitle_lines();
                 if lines.is_empty() {
                     fall_back("Scenes by subtitle intervals", Some("no subtitle file"))
                 } else {
@@ -289,19 +289,17 @@ impl App {
 
     /// The lines of the selected subtitle when it is an external text
     /// file.
-    fn external_subtitle_lines(engine: &Engine) -> Vec<(f64, String)> {
-        let Some(list) = engine.get_json("track-list") else {
-            return Vec::new();
-        };
-        let file = list.as_array().into_iter().flatten().find_map(|track| {
-            (track["type"] == "sub" && track["selected"] == true)
-                .then(|| track["external-filename"].as_str().map(str::to_owned))
-                .flatten()
-        });
+    fn external_subtitle_lines(&self) -> Vec<(f64, String)> {
+        let file = self
+            .model
+            .tracks()
+            .iter()
+            .filter(|track| track.kind == rvp_engine::TrackKind::Subtitle && track.selected)
+            .find_map(|track| track.external_file.as_deref());
         let Some(file) = file else {
             return Vec::new();
         };
-        match std::fs::read(Path::new(&file)) {
+        match std::fs::read(Path::new(file)) {
             Ok(bytes) => subtitle_lines(&String::from_utf8_lossy(&bytes)),
             Err(_) => Vec::new(),
         }

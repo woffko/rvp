@@ -252,7 +252,7 @@ impl App {
     /// audio only without a video track that is not a cover.
     pub(crate) fn apply_visual(&mut self, engine: &Engine) {
         let settings = &self.settings.visual;
-        drop(engine.set_text(
+        drop(engine.post_text(
             "audio-display",
             if settings.album_art {
                 "embedded-first"
@@ -263,7 +263,7 @@ impl App {
         if !self.model.media_loaded() {
             return;
         }
-        let tracks = engine.tracks();
+        let tracks = self.model.tracks();
         let video = |cover: bool| {
             tracks
                 .iter()
@@ -282,7 +282,7 @@ impl App {
         };
         self.visual.slideshow = wanted && mode == VisualMode::Slideshow;
         if graph != self.visual.graph {
-            drop(engine.set_text("lavfi-complex", &graph));
+            drop(engine.post_text("lavfi-complex", &graph));
             self.visual.graph = graph;
         }
     }
@@ -291,7 +291,7 @@ impl App {
     /// names the audio file's track.
     pub(crate) fn clear_visual(&mut self, engine: &Engine) {
         if !self.visual.graph.is_empty() {
-            drop(engine.set_text("lavfi-complex", ""));
+            drop(engine.post_text("lavfi-complex", ""));
             self.visual.graph.clear();
         }
         self.visual.slideshow = false;

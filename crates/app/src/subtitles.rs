@@ -36,7 +36,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rvp_engine::{Engine, PropertyId};
+use rvp_engine::{Engine, PropertyId, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, UiRequest};
@@ -640,21 +640,15 @@ fn modified(path: &Path) -> Option<SystemTime> {
         .ok()
 }
 
-/// The external subtitle files of the file that plays (one read of
-/// `track-list`).
-fn external_subtitles(engine: &Engine) -> Vec<WatchedFile> {
-    let Some(list) = engine.get_json("track-list") else {
-        return Vec::new();
-    };
-    list.as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+/// The external subtitle files among a file's `tracks`.
+fn external_subtitles(tracks: &[rvp_engine::Track]) -> Vec<WatchedFile> {
+    tracks
         .iter()
-        .filter(|track| track["type"] == "sub" && track["external"].as_bool() == Some(true))
+        .filter(|track| track.kind == rvp_engine::TrackKind::Subtitle && track.external)
         .filter_map(|track| {
-            let path = PathBuf::from(track["external-filename"].as_str()?);
+            let path = PathBuf::from(track.external_file.as_ref()?);
             Some(WatchedFile {
-                id: track["id"].as_i64()?,
+                id: track.id,
                 modified: modified(&path),
                 path,
             })
@@ -752,10 +746,18 @@ impl App {
             if self.applied_subtitle_options.get(names[0]) == Some(&value) {
                 continue;
             }
-            if names
-                .iter()
-                .any(|name| engine.set_text(name, &value).is_ok())
-            {
+            // Asked at the start, while mpv has nothing else to do.
+            let name = *self
+                .subtitle_option_names
+                .entry(names[0])
+                .or_insert_with(|| {
+                    names.iter().copied().find(|name| {
+                        engine
+                            .get_text(&format!("option-info/{name}/name"))
+                            .is_some()
+                    })
+                });
+            if name.is_some_and(|name| engine.post_text(name, &value).is_ok()) {
                 self.applied_subtitle_options.insert(names[0], value);
             }
         }
@@ -769,8 +771,8 @@ impl App {
         let wanted = if blank { "yes" } else { "no" };
         if applied != Some(wanted) {
             let list = if blank { BLANK_EVENT } else { "" };
-            if engine.set_text("sub-filter-regex", list).is_ok()
-                && engine.set_text("sub-filter-regex-enable", wanted).is_ok()
+            if engine.post_text("sub-filter-regex", list).is_ok()
+                && engine.post_text("sub-filter-regex-enable", wanted).is_ok()
             {
                 self.applied_subtitle_options
                     .insert("sub-filter-regex-enable", wanted.to_owned());
@@ -859,7 +861,7 @@ impl App {
                 if let Some(request) = self.sync_from_next(engine, signed) {
                     return Some(request);
                 }
-                self.delay(engine, "sub-delay", PropertyId::SubDelay, delay, step)
+                self.delay(engine, PropertyId::SubDelay, delay, step)
                     .map(|value| {
                         UiRequest::Osd(format!(
                             "Subtitle sync: {}",
@@ -1075,7 +1077,7 @@ impl App {
     /// video's), for this file.
     pub fn set_subtitle_fps(&mut self, engine: &Engine, fps: Option<f64>) -> UiRequest {
         let value = fps.map_or_else(|| "0".to_owned(), |fps| format!("{fps}"));
-        if let Err(error) = engine.set_text("sub-fps", &value) {
+        if let Err(error) = engine.post_text("sub-fps", &value) {
             return UiRequest::Message(format!("cannot set the subtitles' frame rate: {error}"));
         }
         self.subtitle_fps = fps;
@@ -1093,7 +1095,8 @@ impl App {
     /// The Adjust Subtitle Sync dialog's sync (seconds, within ±10 min).
     pub fn set_subtitle_delay(&mut self, engine: &Engine, seconds: f64) -> UiRequest {
         let seconds = seconds.clamp(-600.0, 600.0);
-        match engine.set_double("sub-delay", seconds) {
+        let value = Value::Double(seconds);
+        match engine.post_known(&mut self.model, PropertyId::SubDelay, value) {
             Ok(()) => UiRequest::Osd(format!(
                 "Subtitle sync: {}",
                 crate::commands::signed_seconds(seconds)
@@ -1114,24 +1117,26 @@ impl App {
     /// file come back, or a second subtitle of the second languages shows.
     pub(crate) fn subtitle_file_loaded(&mut self, engine: &Engine) {
         if self.subtitle_fps.take().is_some() {
-            drop(engine.set_text("sub-fps", "0"));
+            drop(engine.post_text("sub-fps", "0"));
         }
         let subtitles = &self.settings.subtitles;
         if !subtitles.keep_sync {
-            drop(engine.set_double("sub-delay", 0.0));
+            drop(engine.post_double("sub-delay", 0.0));
         }
         let remembered = self
             .model
             .loaded_path()
             .filter(|_| subtitles.remember_tracks)
             .and_then(|path| self.store().subtitle_tracks(path));
-        let tracks: Vec<rvp_engine::Track> = engine
+        let tracks: Vec<rvp_engine::Track> = self
+            .model
             .tracks()
-            .into_iter()
+            .iter()
             .filter(|track| track.kind == rvp_engine::TrackKind::Subtitle)
+            .cloned()
             .collect();
         let exists = |id: i64| tracks.iter().any(|track| track.id == id);
-        self.refresh_subtitle_files(engine);
+        self.watch_external_subtitles(&tracks);
         let subtitles = &self.settings.subtitles;
         if let Some((first, second)) = remembered {
             let text = |id: Option<i64>| {
@@ -1139,26 +1144,30 @@ impl App {
                     .map_or_else(|| "no".to_owned(), |id| id.to_string())
             };
             if first.is_none_or(exists) {
-                drop(engine.set_text("sid", &text(first)));
+                drop(engine.post_text("sid", &text(first)));
             }
             if second.is_none_or(exists) {
-                drop(engine.set_text("secondary-sid", &text(second)));
+                drop(engine.post_text("secondary-sid", &text(second)));
             }
             return;
         }
-        drop(engine.set_text("secondary-sid", "no"));
+        drop(engine.post_text("secondary-sid", "no"));
         if let Some(id) =
             second_subtitle(&tracks, &subtitles.second_languages).filter(|_| subtitles.second_auto)
         {
-            drop(engine.set_text("secondary-sid", &id.to_string()));
+            drop(engine.post_text("secondary-sid", &id.to_string()));
         }
     }
 
-    /// Looks at the external subtitle files again: after a file starts or a
-    /// subtitle is added.
+    /// Looks at the external subtitle files again after a subtitle is
+    /// added.
     pub(crate) fn refresh_subtitle_files(&mut self, engine: &Engine) {
+        self.watch_external_subtitles(&engine.tracks());
+    }
+
+    fn watch_external_subtitles(&mut self, tracks: &[rvp_engine::Track]) {
         self.subtitle_files = if self.settings.subtitles.auto_reload {
-            external_subtitles(engine)
+            external_subtitles(tracks)
         } else {
             Vec::new()
         };
@@ -1199,6 +1208,15 @@ impl App {
         };
         let (first, second) = (id("sid"), id("secondary-sid"));
         self.store_mut().set_subtitle_tracks(&path, first, second);
+    }
+
+    /// As [`App::subtitle_tracks_chosen`], for tracks that are known.
+    pub(crate) fn remember_subtitle_tracks(&mut self, first: Option<i64>, second: Option<i64>) {
+        if self.settings.subtitles.remember_tracks
+            && let Some(path) = self.model.loaded_path().map(str::to_owned)
+        {
+            self.store_mut().set_subtitle_tracks(&path, first, second);
+        }
     }
 
     /// Loads a second subtitle file and shows it with the first

@@ -493,9 +493,10 @@ impl App {
     /// A new file: its 3D input and whether it is named as 360° video.
     pub(crate) fn stereo_file_loaded(&mut self, engine: &rvp_engine::Engine) {
         let path = self.model.loaded_path().unwrap_or_default().to_owned();
-        let metadata = engine
-            .get_text("video-params/stereo-in")
-            .and_then(|stereo| input_from_metadata(&stereo));
+        let metadata = self
+            .model
+            .text(rvp_engine::PropertyId::VideoStereo)
+            .and_then(input_from_metadata);
         let found = metadata.or_else(|| input_from_name(&path));
         let named = named_360(&path);
         let changed = found != self.stereo.found || named != self.stereo.named_360;

@@ -573,7 +573,7 @@ impl App {
                 } else {
                     self.effective_scaler(&self.settings.scaler).to_owned()
                 };
-                drop(engine.set_text("scale", &scale));
+                drop(engine.post_text("scale", &scale));
                 self.apply_render(engine);
             }
             Step::Processor | Step::Script => drop(self.apply_video_filters(engine)),

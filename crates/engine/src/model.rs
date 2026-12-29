@@ -6,6 +6,10 @@
 //! without string comparisons. A drain of the event queue reports which
 //! properties changed as a [`Changes`] bit set.
 
+use std::collections::BTreeMap;
+
+use crate::engine::{Chapter, Track, parse_chapters, parse_tracks};
+
 /// mpv value type of an observed property.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -117,9 +121,14 @@ properties! {
     // mpv's sound devices (JSON), which change as devices come and go, and
     // the audio track that plays: mpv drops it without changing `aid` when
     // no output opens, and it comes back with a device
-    // (rvp_app::audio::output). The change set holds 64 properties.
+    // (rvp_app::audio::output). The change set holds 128 properties.
     AudioDeviceList = "audio-device-list", Text;
     CurrentAudio = "current-tracks/audio/id", Int;
+    // The file's tracks and chapters (JSON), kept parsed
+    // (`PlayerModel::tracks`): a menu never asks mpv for them.
+    TrackList = "track-list", Text;
+    ChapterList = "chapter-list", Text;
+    VideoStereo = "video-params/stereo-in", Text;
 }
 
 impl PropertyId {
@@ -131,14 +140,14 @@ impl PropertyId {
             .and_then(|index| Self::ALL.get(index).copied())
     }
 
-    const fn bit(self) -> u64 {
-        1 << (self as u64)
+    const fn bit(self) -> u128 {
+        1 << (self as u128)
     }
 }
 
 /// The set of properties that changed in one drain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Changes(u64);
+pub struct Changes(u128);
 
 impl Changes {
     pub fn insert(&mut self, id: PropertyId) {
@@ -177,6 +186,11 @@ pub struct PlayerModel {
     values: Vec<Option<Value>>,
     /// The file between its `FileLoaded` and `EndFile` events.
     loaded_path: Option<String>,
+    /// `track-list` and `chapter-list`, parsed.
+    tracks: Vec<Track>,
+    chapters: Vec<Chapter>,
+    /// What mpv said of the file as it loaded (`crate::queue::FIRST_VALUES`).
+    first: BTreeMap<&'static str, String>,
 }
 
 impl PlayerModel {
@@ -184,8 +198,31 @@ impl PlayerModel {
     pub fn new() -> Self {
         Self {
             values: vec![None; PropertyId::ALL.len()],
-            loaded_path: None,
+            ..Self::default()
         }
+    }
+
+    /// The file's tracks as mpv last reported them.
+    #[must_use]
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
+    /// The file's chapters as mpv last reported them.
+    #[must_use]
+    pub fn chapters(&self) -> &[Chapter] {
+        &self.chapters
+    }
+
+    /// What mpv said of property `name` as the file loaded, for the handling
+    /// of its `FileLoaded` event: later the value may be another.
+    #[must_use]
+    pub fn first_value(&self, name: &str) -> Option<&str> {
+        self.first.get(name).map(String::as_str)
+    }
+
+    pub(crate) fn set_first_values(&mut self, values: BTreeMap<&'static str, String>) {
+        self.first = values;
     }
 
     /// The file that is open, from its `FileLoaded` to its `EndFile` event
@@ -206,11 +243,19 @@ impl PlayerModel {
     pub fn set(&mut self, id: PropertyId, value: Option<Value>) -> bool {
         let slot = &mut self.values[id as usize];
         if *slot == value {
-            false
-        } else {
-            *slot = value;
-            true
+            return false;
         }
+        *slot = value;
+        match id {
+            PropertyId::TrackList => {
+                self.tracks = self.text(id).map(parse_tracks).unwrap_or_default();
+            }
+            PropertyId::ChapterList => {
+                self.chapters = self.text(id).map(parse_chapters).unwrap_or_default();
+            }
+            _ => {}
+        }
+        true
     }
 
     #[must_use]
@@ -281,13 +326,13 @@ mod tests {
             PropertyId::from_userdata(PropertyId::ALL.len() as u64),
             None
         );
-        assert!(PropertyId::ALL.len() <= 64, "Changes is a 64-bit set");
+        assert!(PropertyId::ALL.len() <= 128, "Changes is a 128-bit set");
     }
 
     #[test]
     fn every_property_has_a_bit_in_the_change_set() {
         assert!(
-            PropertyId::ALL.len() <= 64,
+            PropertyId::ALL.len() <= 128,
             "{} properties",
             PropertyId::ALL.len()
         );
