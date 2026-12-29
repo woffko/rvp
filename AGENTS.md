@@ -174,7 +174,12 @@ smoothing for users without SVP, after a study of the engines.
   tracks, a pause) could wait for a frame only that thread could ask for:
   the log's "mpv_render_context_render() not being called or stuck"
   (2026-12-26). Only a frame that the skin's parts wait for goes through
-  the window's thread, for 20 ms at most.
+  the window's thread, for 20 ms at most: whether it came in time shows in
+  the frames begun (`BEGUN`), never in those drawn, since mpv's render call
+  returns only at the frame's time. A repaint is `synced` only where new
+  frames come (no song's cover, no native video window), or it waits for
+  the 150 ms timer; `--selftest=playback` counts those
+  (`skin_drawn_with_the_video`).
 - A menu keeps its object and its window from one opening to the next
   (`Menus.qml` `kept`, `refresh`): only texts, keys and marks change where
   the items stay the same, and a submenu follows when it opens. A window

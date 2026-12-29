@@ -804,6 +804,13 @@ impl App {
         self.audio_only
     }
 
+    /// Whether new frames come while the file plays: a song's cover is one
+    /// picture, a visualization is as good as a film.
+    #[must_use]
+    pub fn has_moving_picture(&self) -> bool {
+        !self.audio_only || !self.visual.graph.is_empty()
+    }
+
     /// The Skins menu's commands; `SkinChanged` asks the shell to show the
     /// skin wanted now.
     pub(crate) fn skin_command(&mut self, command: SkinCommand) -> UiRequest {

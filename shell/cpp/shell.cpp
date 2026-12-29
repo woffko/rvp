@@ -189,6 +189,9 @@ std::atomic<MpvItem *> MpvItem::instance{nullptr};
 QList<QPointer<QQuickItem>> MpvItem::pendingChrome;
 std::atomic<bool> MpvItem::chromeWaits{false};
 bool MpvItem::fallbackArmed = false;
+unsigned MpvItem::chromeRound = 0;
+int MpvItem::repaintsWithFrame = 0;
+int MpvItem::repaintsLate = 0;
 
 MpvItem::MpvItem(QQuickItem *parent)
     : QQuickFramebufferObject(parent)
@@ -220,8 +223,9 @@ QQuickFramebufferObject::Renderer *MpvItem::createRenderer() const
 void MpvItem::frameUpdate()
 {
     update();
+    if (!pendingChrome.isEmpty())
+        ++repaintsWithFrame;
     flushChrome();
-    rvp_video_update_taken();
 }
 
 void MpvItem::flushChrome()
@@ -234,6 +238,8 @@ void MpvItem::flushChrome()
     pendingChrome.clear();
     chromeWaits = false;
     fallbackArmed = false;
+    ++chromeRound;
+    rvp_video_update_taken();
 }
 
 void Tools::repaint(QQuickItem *item, bool synced) const
@@ -250,9 +256,15 @@ void Tools::repaint(QQuickItem *item, bool synced) const
         MpvItem::chromeWaits = true;
     }
     if (!MpvItem::fallbackArmed) {
-        // A stalled video must not hold the chrome back for long.
+        // A stalled video must not hold the chrome back for long. A timer
+        // whose items a frame has taken leaves the next ones to theirs.
         MpvItem::fallbackArmed = true;
-        QTimer::singleShot(150, [] { MpvItem::flushChrome(); });
+        QTimer::singleShot(150, [round = MpvItem::chromeRound] {
+            if (round != MpvItem::chromeRound)
+                return;
+            ++MpvItem::repaintsLate;
+            MpvItem::flushChrome();
+        });
     }
 }
 
@@ -456,6 +468,13 @@ QString Tools::environment_json() const
                           {QStringLiteral("screens"), screens},
                       })
             .toJson(QJsonDocument::Compact));
+}
+
+QString Tools::repaints_json() const
+{
+    const QJsonObject counts{{QStringLiteral("with_frame"), MpvItem::repaintsWithFrame},
+                             {QStringLiteral("late"), MpvItem::repaintsLate}};
+    return QString::fromUtf8(QJsonDocument(counts).toJson(QJsonDocument::Compact));
 }
 
 QString Tools::windows_json() const

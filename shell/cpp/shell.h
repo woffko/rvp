@@ -50,6 +50,12 @@ public:
     // pendingChrome holds something (read on mpv's threads).
     static std::atomic<bool> chromeWaits;
     static bool fallbackArmed;
+    // Raised each time the waiting items are repainted.
+    static unsigned chromeRound;
+    // How often waiting items were repainted, with a video frame and
+    // without one because none came in time (the self-test).
+    static int repaintsWithFrame;
+    static int repaintsLate;
 };
 
 class Tools : public QObject
@@ -65,6 +71,8 @@ public:
     bool native_video() const;
     // Repaints `item` now, or with the next video frame when `synced`.
     Q_INVOKABLE void repaint(QQuickItem *item, bool synced) const;
+    // MpvItem's counts of synced repaints, for the self-test.
+    Q_INVOKABLE QString repaints_json() const;
     // A local path for a file URL; other URLs as text.
     Q_INVOKABLE QString local_file(const QUrl &url) const;
     Q_INVOKABLE void log(const QString &line) const;

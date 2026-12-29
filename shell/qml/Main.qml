@@ -2884,6 +2884,7 @@ Window {
                 t.dropLast = s.frame_drop_count === null ? 0 : s.frame_drop_count
                 t.decoderLast = s.decoder_frame_drop_count === null ? 0 : s.decoder_frame_drop_count
                 Tools.log("diagnostics_start=" + player.diagnostics())
+                t.before = JSON.parse(Tools.repaints_json())
                 t.next()
             } else if (Date.now() - t.stepStarted > 5000) {
                 t.check("enter_fullscreen", false, "visibility " + root.shownState)
@@ -2926,6 +2927,12 @@ Window {
             }
             if (player.has_option("svp"))
                 t.check("svp_filter_attached", t.svpSeen >= 0, "after " + t.svpSeen + " s, vf " + d.vf)
+            // The skin's changes come with the video's frames; the timer
+            // that brings them 150 ms late is for a video that stands still.
+            const repaints = JSON.parse(Tools.repaints_json())
+            const late = repaints.late - t.before.late
+            const all = late + repaints.with_frame - t.before.with_frame
+            t.check("skin_drawn_with_the_video", late * 4 <= all, late + " late of " + all)
             t.check("still_playing", s.playing, "time " + s.time)
             t.finish()
             break

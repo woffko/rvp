@@ -1613,8 +1613,11 @@ impl qobject::Player {
         let Some(core) = self.as_mut().core_mut() else {
             return;
         };
-        let synced =
-            core.app.model.playing() && core.app.model.int(PropertyId::VideoWidth).is_some();
+        // With the video's next frame, where frames come and Qt draws them.
+        let synced = core.app.model.playing()
+            && core.app.model.int(PropertyId::VideoWidth).is_some()
+            && core.app.has_moving_picture()
+            && !crate::video::in_window();
         let Some(chrome) = core.chrome.as_mut() else {
             return;
         };
