@@ -91,6 +91,10 @@ public:
     // 255, as the system hands it to screen sharing; -1 when it hands out
     // none (Wayland). For the self-test: nothing of it is kept.
     Q_INVOKABLE int screen_light(QWindow *window, const QRectF &area) const;
+    // The left button pressed or let go at a place in one of RVP's own
+    // windows, handed to the window itself: the self-test's clicks on the
+    // settings window's controls.
+    Q_INVOKABLE void press_mouse(QWindow *window, const QPointF &at, bool down) const;
     // Renders windows that are visible but not exposed (Windows session 0).
     Q_INVOKABLE int render_offscreen() const;
     Q_INVOKABLE QString environment_json() const;

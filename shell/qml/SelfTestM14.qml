@@ -43,8 +43,10 @@ Item {
     property var fitOverflow: []
     // The texts and boxes that do not stand out from the window.
     property var fitUnreadable: []
+    // The fonts asked for that the system lacks.
+    property var fitFonts: []
 
-    function view() { return JSON.parse(player.settings_view(false)) }
+    function view() { return JSON.parse(player.settings_view()) }
     function setSetting(path, value) {
         return JSON.parse(player.set_setting(path, JSON.stringify(value)))
     }
@@ -235,14 +237,13 @@ Item {
         case 15: {
             // Another skin from the Skins menu's list: RVP Default (its
             // first entry) or, from RVP Default, the next one.
-            const v = view()
-            if ((v.choices.skin || []).length === 0) {
+            if ((JSON.parse(player.settings_lists("skins")).skins || []).length === 0) {
                 t.check("m14_skin_switches_while_running", true, "SKIPPED: RVP Default is the only skin here")
                 t.next()
                 t.next()
                 break
             }
-            player.run_menu_command(v.skin_shown === null ? "d:s1" : "d:s0")
+            player.run_menu_command(view().skin_shown === null ? "d:s1" : "d:s0")
             t.next()
             break
         }
@@ -468,6 +469,7 @@ Item {
                 fitPage = 0
                 fitOverflow = []
                 fitUnreadable = []
+                fitFonts = []
             }
             if (fitPage < settings.pages.length) {
                 if (fitShown === 0) {
@@ -482,10 +484,17 @@ Item {
                 // lightness, and an empty check box is not filled: with
                 // Windows' dark app theme neither held (issue #2).
                 const ground = settings.color.hslLightness
+                // A font the system lacks: Windows then reads every font
+                // installed to find another, over a second at once.
+                const fonts = Qt.fontFamilies().map(family => family.toLowerCase())
                 const walk = (item, page, boxed) => {
                     for (const child of item.children || []) {
                         if (!child.visible)
                             continue
+                        const family = child.font !== undefined ? child.font.family : undefined
+                        if (typeof family === "string" && fonts.indexOf(family.toLowerCase()) < 0
+                                && fitFonts.indexOf(page + ": " + family) < 0)
+                            fitFonts.push(page + ": " + family)
                         if (!boxed && child.enabled && typeof child.text === "string" && child.text !== ""
                                 && child.color !== undefined && child.color.a > 0.5
                                 && Math.abs(child.color.hslLightness - ground) < 0.3)
@@ -541,6 +550,7 @@ Item {
                     + overflow.slice(0, 40).join(" | "))
             t.check("m14_texts_stand_out", fitUnreadable.length === 0, "window " + settings.color + " "
                     + fitUnreadable.length + " " + fitUnreadable.slice(0, 20).join(" | "))
+            t.check("m14_fonts_exist", fitFonts.length === 0, fitFonts.slice(0, 20).join(" | "))
             settings.close()
             setSetting("general.language", "en")
             if (t.mode === "language")
@@ -563,12 +573,15 @@ Item {
             const settings = host.settingsWindow()
             const ready = settings && settings.visible
             let match = undefined
-            if (ready) {
-                settings.search("")
-                settings.search("volume step")
+            // The search makes the pages it looks into, a few at a time.
+            if (ready && !settings.searching) {
                 match = settings.found.find(entry => entry.item.path === "volume-step")
+                if (match === undefined) {
+                    settings.search("")
+                    settings.search("volume step")
+                }
             }
-            if (t.waitFor("m14_settings_search", () => match !== undefined, 10000,
+            if (t.waitFor("m14_settings_search", () => match !== undefined, 60000,
                           () => ready ? settings.found.length + " found of " + settings.searchIndex.length + ", "
                                         + settings.searchIndex.slice(0, 3).map(e => e.text).join(" | ")
                                         + " " + Qt.uiLanguage

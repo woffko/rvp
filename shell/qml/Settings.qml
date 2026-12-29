@@ -144,13 +144,28 @@ ApplicationWindow {
     }
     property var view: ({ settings: {}, choices: {} })
     readonly property var s: view.settings
+    // What pages list from folders (App::settings_lists), read as each
+    // page is first shown after the window opened: PotPlayer's skins alone
+    // are dozens of file calls. `listSettings` names these pages and the
+    // settings that say which folders; `listsRead` keeps, by page, these
+    // settings' values when it was read.
+    property var lists: ({})
+    readonly property var listSettings: ({ "skins": ["skin"], "logo": [], "shaders": ["skin", "shaders"],
+                                           "speech": ["speech"] })
+    property var listsRead: ({})
     // The GPU power budget's last reading (the Video page shows it).
     property var gpuPower: ({})
     property string notice: ""
     property bool restartNeeded: false
+    // For the token and the log. Windows has no "monospace": to find another
+    // font Qt read every installed one on the window's thread, and took
+    // Tahoma.
+    readonly property string plainFont: Qt.platform.os === "windows" ? "Tahoma" : "monospace"
 
     function begin(page) {
-        reload(true)
+        view = JSON.parse(player.settings_view())
+        // The folders may hold something else by now.
+        listsRead = {}
         const index = pages.findIndex(p => p.key === page)
         showPage(index >= 0 ? index : 0)
         notice = ""
@@ -163,6 +178,9 @@ ApplicationWindow {
             resetPending = false
             notice = ""
         }
+        // Before it shows: a page reads its lists as it becomes visible.
+        readLists(pages[index].key)
+        pageItem(index)
         current = index
         // Preferences opens on this page next time, also after a restart.
         player.settings_page_shown(pages[index].key)
@@ -210,22 +228,31 @@ ApplicationWindow {
     function toggleGroup(title) {
         expanded = Object.assign({}, expanded, { [title]: expanded[title] !== true })
     }
-    // The page item at an index (self-test: every page loads).
-    function pageItem(index) { return stack.children[index] }
+    // The page at an index, made now if nothing asked for it before.
+    function pageItem(index) { return stack.children[index].make() }
+    // How many pages exist (self-test).
+    function pagesMade() {
+        let made = 0
+        for (let i = 0; i < pages.length; i++)
+            made += stack.children[i].item ? 1 : 0
+        return made
+    }
 
     // Search (M14): every option's text and every heading of every page,
-    // gathered when a search starts; `found` holds the matches.
+    // gathered from when a search starts, a few pages at a time (most are
+    // made for it). `found` holds the matches so far and `foundRows` the
+    // list's rows of them, both in the pages' order: the pages looked into
+    // later only add to their ends, so the rows shown stay under the
+    // pointer while the search goes on.
     property string searchText: ""
     property var searchIndex: []
-    readonly property var found: {
-        const words = searchText.toLowerCase().split(/\s+/).filter(w => w !== "")
-        if (words.length === 0)
-            return []
-        return searchIndex.filter(entry => {
-            const text = (entry.text + " " + pages[entry.page].title).toLowerCase()
-            return words.every(word => text.indexOf(word) >= 0)
-        }).slice(0, 200)
-    }
+    // The page the search looks into next.
+    property int searchNext: 0
+    readonly property bool searching: searchText !== "" && searchNext < pages.length
+    property var found: []
+    ListModel { id: foundRows }
+    // The list on the screen (self-test).
+    readonly property ListView foundView: foundList
     // The items of a page that name a setting (`path`) or head a group.
     function pageEntries(item, page, out) {
         for (const child of item.children || []) {
@@ -240,23 +267,81 @@ ApplicationWindow {
     }
     function search(text) {
         if (searchText === "" && text !== "") {
-            let index = []
-            for (let i = 0; i < pages.length; i++)
-                index = index.concat(pageEntries(stack.children[i], i, []))
-            searchIndex = index
+            searchIndex = []
+            searchNext = 0
         }
         searchText = text
+        found = []
+        foundRows.clear()
+        addFound(0)
+        foundList.positionViewAtBeginning()
     }
-    // Shows a match: its page, scrolled to it, and marks it a moment.
+    // Looks into the next pages: one at least, and for as long as the window
+    // took since the last ones (10 ms to 1 s). A frame comes between two
+    // looks, and without a graphics card it may take seconds.
+    property double searchedAt: 0
+    function searchOn() {
+        const started = Date.now()
+        const most = Math.max(10, Math.min(started - searchedAt, 1000))
+        const known = searchIndex.length
+        do {
+            pageEntries(pageItem(searchNext), searchNext, searchIndex)
+            searchNext += 1
+        } while (searchNext < pages.length && Date.now() - started < most)
+        searchedAt = Date.now()
+        addFound(known)
+    }
+    // Adds the matches among the index's entries from `from` on, 200 in all.
+    function addFound(from) {
+        const words = searchText.toLowerCase().split(/\s+/).filter(w => w !== "")
+        if (words.length === 0)
+            return
+        const more = searchIndex.slice(from).filter(entry => {
+            const text = (entry.text + " " + pages[entry.page].title).toLowerCase()
+            return words.every(word => text.indexOf(word) >= 0)
+        }).slice(0, 200 - found.length)
+        for (const entry of more) {
+            found.push(entry)
+            foundRows.append({ title: pages[entry.page].title, option: entry.text, heading: entry.heading })
+        }
+    }
+    Timer {
+        interval: 1
+        repeat: true
+        running: win.visible && win.searching
+        onRunningChanged: win.searchedAt = Date.now()
+        onTriggered: win.searchOn()
+    }
+    // Shows a match: its page, scrolled to it, and marks it a moment. A
+    // page shown for the first time has no layout before its first frame:
+    // the match is gone to once it stays at one place.
     function openFound(entry) {
         showPage(entry.page)
-        Qt.callLater(() => {
-            const page = stack.children[entry.page]
-            const flick = page.contentItem
-            if (flick && flick.contentY !== undefined) {
-                const at = entry.item.mapToItem(flick.contentItem, 0, 0)
-                flick.contentY = Math.max(0, Math.min(at.y - 24, flick.contentHeight - flick.height))
+        goingTo.entry = entry
+        goingTo.at = -1
+        goingTo.looks = 0
+        goingTo.restart()
+    }
+    readonly property alias goesTo: goingTo.running
+    readonly property alias marked: mark
+    Timer {
+        id: goingTo
+        property var entry: null
+        property real at: -1
+        property int looks: 0
+        interval: 40
+        onTriggered: {
+            const flick = win.pageItem(entry.page).contentItem
+            const scrolls = flick !== null && flick.contentY !== undefined
+            const y = entry.item.mapToItem(scrolls ? flick.contentItem : win.contentItem, 0, 0).y
+            looks += 1
+            if ((y !== at || entry.item.width <= 0) && looks < 10) {
+                at = y
+                restart()
+                return
             }
+            if (scrolls)
+                flick.contentY = Math.max(0, Math.min(y - 24, flick.contentHeight - flick.height))
             const spot = entry.item.mapToItem(win.contentItem, 0, 0)
             mark.x = spot.x - 4
             mark.y = spot.y - 2
@@ -264,14 +349,14 @@ ApplicationWindow {
             mark.height = entry.item.height + 4
             mark.opacity = 1
             markFade.restart()
-        })
+        }
     }
     // Reset page (M14): the settings the shown page names go back to
     // RVP's defaults once confirmed.
     property bool resetPending: false
     function pagePaths(index) {
         const paths = []
-        for (const entry of pageEntries(stack.children[index], index, []))
+        for (const entry of pageEntries(pageItem(index), index, []))
             if (!entry.heading && paths.indexOf(entry.item.path) < 0)
                 paths.push(entry.item.path)
         return paths
@@ -282,13 +367,23 @@ ApplicationWindow {
         if (paths.length > 0)
             report(player.reset_settings(JSON.stringify(paths)), qsTr("The page's options are RVP's defaults again."))
     }
-    // `devices`: read the audio devices too (only when the window opens:
-    // asking the system for them can cost video frames).
-    function reload(devices) {
-        const next = JSON.parse(player.settings_view(devices === true))
-        if (devices !== true && view.choices)
-            next.choices["audio-device"] = view.choices["audio-device"]
-        view = next
+    // After a change.
+    function reload() {
+        view = JSON.parse(player.settings_view())
+        readLists(currentKey)
+    }
+    // Reads a page's lists from the folders, unless they were read and the
+    // settings that name the folders are the same; `again` (Rescan) reads
+    // them in any case.
+    function readLists(key, again) {
+        const names = listSettings[key]
+        if (names === undefined)
+            return
+        const naming = JSON.stringify(names.map(name => value(name)))
+        if (again !== true && listsRead[key] === naming)
+            return
+        listsRead[key] = naming
+        lists = Object.assign({}, lists, JSON.parse(player.settings_lists(key)))
     }
     function value(path) {
         let v = s
@@ -326,7 +421,10 @@ ApplicationWindow {
             }
             return null
         }
-        return find(contentItem)
+        let found = find(contentItem)
+        for (let i = 0; !found && i < pages.length; i++)
+            found = find(pageItem(i))
+        return found
     }
     // A list setting with one item added, removed or moved by `delta`.
     function listAdd(path, items) {
@@ -538,10 +636,14 @@ ApplicationWindow {
                               ? amount.shownAt(slider.value) : amount.shown)
             Layout.minimumWidth: 80
         }
-        Button {
-            visible: amount.fallback !== undefined && !amount.unset
-            text: qsTr("Default")
-            onClicked: win.set(amount.path, null)
+        // Few sliders have one: the Video page's forty need none made.
+        Loader {
+            active: amount.fallback !== undefined
+            visible: active && !amount.unset
+            sourceComponent: Button {
+                text: qsTr("Default")
+                onClicked: win.set(amount.path, null)
+            }
         }
     }
     // A colour as `#AARRGGBB` (the alpha is the opacity), chosen in Qt's
@@ -604,6 +706,9 @@ ApplicationWindow {
             Layout.preferredWidth: 360
             model: choice.values.map(v => choice.texts[v] !== undefined ? choice.texts[v] : v)
             currentIndex: choice.values.indexOf(win.value(choice.path))
+            // A box shows its first entry once its list changes, whatever
+            // the setting is (a list and its texts change one by one).
+            onModelChanged: currentIndex = Qt.binding(() => choice.values.indexOf(win.value(choice.path)))
             onActivated: (index) => win.set(choice.path, choice.values[index])
         }
     }
@@ -661,7 +766,7 @@ ApplicationWindow {
         id: picker
         property string target
         property string stage
-        readonly property var choices: (win.view.choices["shader-choices"] || [])
+        readonly property var choices: (win.lists.shaders || [])
             .filter(c => c.stage === picker.stage || c.stage === "any")
         ComboBox {
             id: shaderChoice
@@ -744,6 +849,18 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+    }
+    // A page's place in the stack. The page is made when it is first shown
+    // or looked into: making all fifty was 380 of the 450 ms that the first
+    // opening held the window's thread for on Linux (2.3 s on Windows).
+    component PageSlot: Loader {
+        default property Component page
+        active: false
+        sourceComponent: page
+        function make() {
+            active = true
+            return item
         }
     }
     component Page: ScrollView {
@@ -941,18 +1058,22 @@ ApplicationWindow {
                     visible: win.searchText !== ""
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    model: win.found
+                    model: foundRows
                     clip: true
                     ScrollBar.vertical: ScrollBar {}
                     delegate: ItemDelegate {
-                        required property var modelData
+                        id: foundRow
+                        required property int index
+                        required property string title
+                        required property string option
+                        required property bool heading
                         width: foundList.width
                         contentItem: ColumnLayout {
                             spacing: 0
                             Label {
                                 Layout.fillWidth: true
                                 textFormat: Text.PlainText
-                                text: win.pages[modelData.page].title
+                                text: foundRow.title
                                 opacity: 0.6
                                 font.pointSize: Math.max(7, Qt.application.font.pointSize - 1)
                                 elide: Text.ElideRight
@@ -960,18 +1081,18 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 textFormat: Text.PlainText
-                                text: modelData.text
-                                font.bold: modelData.heading
+                                text: foundRow.option
+                                font.bold: foundRow.heading
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 3
                                 elide: Text.ElideRight
                             }
                         }
-                        onClicked: win.openFound(modelData)
+                        onClicked: win.openFound(win.found[index])
                     }
                     Label {
                         anchors.centerIn: parent
-                        visible: win.found.length === 0
+                        visible: foundRows.count === 0 && !win.searching
                         text: qsTr("Nothing found")
                         opacity: 0.6
                     }
@@ -1092,7 +1213,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     currentIndex: win.current
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Resume") }
                         Check { path: "remember-positions"; text: qsTr("Remember video playback positions") }
                         Check { path: "playback.remember-audio-positions"; text: qsTr("Remember audio playback positions") }
@@ -1183,9 +1304,9 @@ ApplicationWindow {
                         Check { path: "open.ytdl"; text: qsTr("Open streaming sites with yt-dlp") }
                         Field { label: qsTr("yt-dlp program"); path: "open.ytdl-path"; placeholder: qsTr("yt-dlp") }
                         Field { label: qsTr("yt-dlp format"); path: "open.ytdl-format"; placeholder: qsTr("bestvideo+bestaudio/best") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Time jump (the arrow keys)") }
                         Amount { label: qsTr("Left / Right"); path: "seek-seconds.0"; values: [0.5, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600]; format: win.seconds }
                         Amount { label: qsTr("Ctrl+Left / Right"); path: "seek-seconds.1"; values: [0.5, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600]; format: win.seconds }
@@ -1195,9 +1316,9 @@ ApplicationWindow {
                         Heading { text: qsTr("Exact jumps") }
                         Check { path: "playback.seek-skip-before-target"; text: qsTr("Skip the frames before the target (faster; not with SVP support on)") }
                         Check { path: "playback.seek-picture"; text: qsTr("With motion smoothing, show the target frame until the smoothed one") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Skip") }
                         Check { path: "playback.skip.enabled"; text: qsTr("Enable the skip feature") }
                         Check { path: "playback.skip.intro"; text: qsTr("Skip the intro") }
@@ -1207,9 +1328,9 @@ ApplicationWindow {
                         Check { path: "playback.skip.chapters"; text: qsTr("Skip chapters") }
                         Field { label: qsTr("Chapters to skip"); path: "playback.skip.chapter-names"; placeholder: qsTr("Opening;Ending;3") }
                         Note { text: qsTr("Titles (a part, any case) or numbers, separated by semicolons.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Section repeat (A-B)") }
                         Amount { label: qsTr("Repeats (0: endless)"); path: "playback.ab.loops"; from: 0; to: 100; step: 1 }
                         Amount { label: qsTr("Fine move"); path: "playback.ab.step"; values: [0.01, 0.05, 0.1, 0.2, 0.5, 1]; format: win.seconds }
@@ -1221,18 +1342,18 @@ ApplicationWindow {
                         Check { path: "playback.bookmarks.prompt"; text: qsTr("Prompt before adding a bookmark") }
                         Check { path: "playback.bookmarks.in-menu"; text: qsTr("Show the bookmark list in the Chapter/Bookmark menu") }
                         Check { path: "playback.bookmarks.auto-delete"; text: qsTr("Delete a bookmark once it is chosen") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Scene browser") }
                         Amount { label: qsTr("Scene width"); path: "scenes.size"; values: [96, 128, 160, 192, 224, 256, 320, 400, 480]; unit: "px" }
                         Amount { label: qsTr("Time interval (0: auto)"); path: "scenes.interval"; values: [0, 5, 10, 15, 30, 60, 120, 300, 600]; format: (v) => v === 0 ? "Auto" : win.seconds(v) }
                         Amount { label: qsTr("Opacity"); path: "scenes.opacity"; from: 20; to: 100; step: 5; unit: "%" }
                         Check { path: "scenes.close-on-change"; text: qsTr("Close on scene changes") }
                         Check { path: "scenes.fall-back-to-time"; text: qsTr("Time-based scenes when there is no marker or subtitle") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("PotPlayer's playlists") }
                         Field {
                             label: qsTr("Playlist folder")
@@ -1341,9 +1462,9 @@ ApplicationWindow {
                         Check { path: "playlist.no-duplicates"; text: qsTr("Do not add duplicate files") }
                         Check { path: "playlist.sort-dropped"; text: qsTr("Sort dropped files before adding them") }
                         Check { path: "playlist.focus-main"; text: qsTr("Give the window the keyboard when an entry plays") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Screen capture") }
                         Choice {
                             visible: Qt.platform.os === "windows"
@@ -1369,9 +1490,9 @@ ApplicationWindow {
                         Check { path: "devices.dvd-skip-opening"; text: qsTr("Go straight to a DVD's menu, past its opening") }
                         Check { path: "devices.bluray-menus"; text: qsTr("Play whole Blu-rays through their menus") }
                         Note { text: qsTr("Encrypted discs need the user's own libdvdcss-2.dll (DVD) or libaacs.dll and its keys (Blu-ray) next to rvp.exe; RVP includes neither.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Audio Output") }
                         Choice {
                             label: qsTr("Audio Renderer")
@@ -1480,9 +1601,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Gain"); path: "audio.lfe-redirect.gain"; unit: "dB"; from: -20; to: 20; step: 0.5 }
                         Heading { text: qsTr("Second Device") }
                         Amount { label: qsTr("Sync of the 2nd device"); path: "audio.second-delay"; unit: "ms"; from: -2000; to: 2000; step: 10 }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Volume control setting") }
                         Choice {
                             label: qsTr("Method")
@@ -1519,9 +1640,9 @@ ApplicationWindow {
                         Heading { text: qsTr("Pre-amplify") }
                         Check { path: "audio.preamp.enabled"; text: qsTr("Pre-amplify AC3/DTS Vol.") }
                         Amount { label: qsTr("PreAmp"); path: "audio.preamp.gain"; unit: "dB"; from: 0; to: 20; step: 0.5 }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Equalizer") }
                         Check { path: "equalizer.enabled"; text: qsTr("Enable (Shift+E), before the normalizer") }
                         RowLayout {
@@ -1558,9 +1679,9 @@ ApplicationWindow {
                             }
                         }
                         Note { text: qsTr("The bands are also on the control panel (F7).") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Normalizer (Auto Volume Control)") }
                         Check { path: "normalizer.enabled"; text: qsTr("Enable (Shift+N)") }
                         Check { path: "normalizer.video-only"; text: qsTr("Operate only with video playback") }
@@ -1576,9 +1697,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Wet level"); path: "audio.freeverb.wet"; from: 0; to: 1; step: 0.001 }
                         Amount { label: qsTr("Dry level"); path: "audio.freeverb.dry"; from: 0; to: 1; step: 0.01 }
                         Amount { label: qsTr("Width"); path: "audio.freeverb.width"; from: 0; to: 1; step: 0.01 }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Crystallization") }
                         Check { path: "audio.crystality.enabled"; text: qsTr("Enable (Shift+C)") }
                         Amount { label: qsTr("Bandwidth extender"); path: "audio.crystality.bandwidth-extender"; from: 0; to: 100 }
@@ -1597,9 +1718,9 @@ ApplicationWindow {
                         Check { path: "audio.voice-removal"; text: qsTr("Voice Removal (Shift+V)") }
                         Check { path: "audio.voice-emphasis"; text: qsTr("Voice Emphasis (Shift+A)") }
                         Check { path: "audio.swap-channels"; text: qsTr("Swap Stereo Channels (Shift+T)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Language/Stream Selection") }
                         Choice {
                             label: qsTr("Selection method")
@@ -1637,9 +1758,9 @@ ApplicationWindow {
                         Heading { text: qsTr("Audio Recording") }
                         Field { label: qsTr("Storage folder"); path: "audio.recording.folder"; optional: true; placeholder: qsTr("Music/RVP") }
                         Check { path: "audio.recording.in-media-folder"; text: qsTr("Store recorded audios into play folders (if available)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Decoding") }
                         Choice {
                             label: qsTr("Hardware decoding")
@@ -1820,9 +1941,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Luma offset Y"); path: "video-effects.levels.luma-offset.1"; from: -32; to: 32; unit: "px" }
                         Amount { label: qsTr("Chroma offset X"); path: "video-effects.levels.chroma-offset.0"; from: -32; to: 32; unit: "px" }
                         Amount { label: qsTr("Chroma offset Y"); path: "video-effects.levels.chroma-offset.1"; from: -32; to: 32; unit: "px" }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Aspect Ratio") }
                         Field { label: qsTr("Custom aspect ratio"); path: "picture.custom-aspect"; placeholder: "21:9" }
                         Choice {
@@ -1849,9 +1970,9 @@ ApplicationWindow {
                         Check { path: "picture.subtitle-margin-resize"; text: qsTr("Make room by shrinking the picture (otherwise the video moves up)") }
                         Check { path: "picture.subtitle-margin-fullscreen-only"; text: qsTr("Only in fullscreen") }
                         Note { text: qsTr("Text subtitles go into the room under the video. Keep Video Frame and the other aspect ratio modes are in the Aspect Ratio menu.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Extend/Crop") }
                         Choice {
                             label: qsTr("Method")
@@ -1871,9 +1992,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Black below the picture"); path: "picture.bottom-margin"; values: [0, 5, 10, 15, 20, 25, 30]; unit: "%" }
                         Check { path: "picture.bottom-margin-subtitles-only"; text: qsTr("Only when subtitles exist") }
                         Note { text: qsTr("Extending and cropping run as RVP's own filters before SVP's (the frame changes, so SVP processes what shows); while they are on, hardware decoding copies the frames back. The positions move the picture inside the new frame (Video > Extend/Crop > Move).") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Resize the video frame") }
                         Choice {
                             label: qsTr("Resize video")
@@ -1906,9 +2027,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Method's parameter"); path: "picture.resize.param"; from: 0; to: 10; step: 0.1; format: v => v === 0 ? "FFmpeg's default" : String(v) }
                         Check { path: "picture.resize.interlaced"; text: qsTr("Interlaced mode (scale the fields apart)") }
                         Note { text: qsTr("Resizing changes the frame before RVP's effects and SVP (FFmpeg's scale filter, keeping the video's shape); mpv's renderer still fits the picture to the window with its own scalers (Video page).") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Frame size presets") }
                         Repeater {
                             model: (win.s.picture && win.s.picture.presets) ? win.s.picture.presets.length : 0
@@ -1944,9 +2065,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Right"); path: "picture.margins.right"; from: 0; to: 40; unit: "%" }
                         Check { path: "picture.margins-fullscreen-only"; text: qsTr("Use the margins only in fullscreen") }
                         Check { path: "picture.remember-margins"; text: qsTr("Remember screen margin changes (these values come back at the next start)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("3D video") }
                         Choice {
                             label: qsTr("3D video mode")
@@ -2006,9 +2127,9 @@ ApplicationWindow {
                         Check { path: "vr.four-views"; text: qsTr("Four camera angles (front, left, right, rear)") }
                         Amount { label: qsTr("Field of view"); path: "vr.fov"; from: 30; to: 150; step: 5; unit: "°" }
                         Note { text: qsTr("Drag the video with the mouse to look around.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Pre-resize pixel shaders") }
                         Check { path: "shaders.enabled"; text: qsTr("Use pre-resize pixel shaders (Shift+P)") }
                         FileList { path: "shaders.files"; ordered: true }
@@ -2019,8 +2140,8 @@ ApplicationWindow {
                         ShaderPicker { target: "shaders.post-files"; stage: "post" }
                         Heading { text: qsTr("Shader folders") }
                         Note {
-                            text: win.view.choices["potplayer-shaders"]
-                                  ? qsTr("PotPlayer's pixel shaders (HLSL, translated when they load): %1").arg(win.view.choices["potplayer-shaders"])
+                            text: win.lists.potplayer_shaders
+                                  ? qsTr("PotPlayer's pixel shaders (HLSL, translated when they load): %1").arg(win.lists.potplayer_shaders)
                                   : qsTr("PotPlayer's pixel shader folder was not found.")
                         }
                         FileList { path: "shaders.folders" }
@@ -2043,13 +2164,16 @@ ApplicationWindow {
                             }
                             Button {
                                 text: qsTr("Reload")
-                                onClicked: win.player.run_action("shaders-reload")
+                                onClicked: {
+                                    win.player.run_action("shaders-reload")
+                                    win.readLists("shaders", true)
+                                }
                             }
                         }
                         Note { text: qsTr("The lists run in their order: pre-resize shaders on the video's own picture, post-resize ones after scaling. mpv's own shaders (.glsl, .hook) run where they say; RVP's set comes with RVP. RVP's shader folder: %1").arg((win.view.shader_folder || "")) }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("SVP") }
                         Check { path: "svp-enabled"; text: qsTr("Enable SVP support (SVP 4 Manager attaches to RVP)") }
                         Field {
@@ -2115,9 +2239,9 @@ ApplicationWindow {
                             text: qsTr("In use: %1. A new library takes effect at the next start. PotPlayer's .vpy scripts run unchanged: RVP wraps them for today's VapourSynth (get_core) and loads the plugins first.")
                                   .arg(win.view.vapoursynth_runtime || qsTr("none found"))
                         }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Motion Smoothing") }
                         Check { path: "smoothing.enabled"; text: qsTr("Smooth motion (Ctrl+Shift+I)") }
                         Choice {
@@ -2330,9 +2454,9 @@ ApplicationWindow {
                         Note {
                             text: qsTr("The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts at the best preset that keeps its rate with a fifth to spare, at most the preset above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.")
                         }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Subtitles") }
                         Check { path: "subtitles.show"; text: qsTr("Show subtitles when a file starts") }
                         Choice {
@@ -2367,9 +2491,9 @@ ApplicationWindow {
                         Check { path: "subtitles.remove-sdh"; text: qsTr("Remove notes for the hearing impaired ([...] and (...))") }
                         Check { path: "subtitles.remove-blank"; text: qsTr("Remove subtitles that are only spaces") }
                         Note { text: qsTr("mpv (libass) draws every subtitle: PotPlayer's output surfaces, display engines and font renderers have no counterpart, and ASS animations always play.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Font") }
                         Field {
                             label: qsTr("Font")
@@ -2418,9 +2542,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Margin at the sides"); path: "subtitles.margin-x"; from: 0; to: 300; step: 5; fallback: (win.view.subtitle_defaults || {})["margin-x"] }
                         Amount { label: qsTr("Margin at the bottom or top"); path: "subtitles.margin-y"; from: 0; to: 300; step: 5; fallback: (win.view.subtitle_defaults || {})["margin-y"] }
                         Note { text: qsTr("A value without a Default button is libmpv's own. Margins are in pixels of a 720-line picture; mpv keeps one margin for both sides and one for the bottom or top. Moves left and right (Subtitles > Subtitle Style) go from the left edge through the centre to the right edge.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Folders for subtitle files") }
                         Note { text: qsTr("Besides the video's folder, RVP looks for subtitles with the video's name in these folders (a name without a drive is inside the video's folder).") }
                         FileList { path: "subtitles.folders"; ordered: true }
@@ -2441,9 +2565,9 @@ ApplicationWindow {
                         Heading { text: qsTr("Fade and 3D") }
                         // ASS's fade tag stands aside: lupdate read "\\f" as a form feed.
                         Note { text: qsTr("mpv fades only the events of ASS scripts that ask for it (%1); other subtitles cannot fade. mpv draws subtitles once over the finished picture, not once for each eye, so there is no stereo 3D subtitle mode (docs/spikes/m12-studies.md).").arg("\\fad") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Language") }
                         Field { label: qsTr("Preferred languages"); path: "subtitle-languages"; placeholder: qsTr("en,ru") }
                         Check { path: "subtitles.only-preferred"; text: qsTr("Don't select subtitles of other languages") }
@@ -2457,9 +2581,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Sync step (Alt+< and Alt+>)"); path: "subtitles.sync-step-3"; values: [0.01, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 30, 60]; format: win.seconds }
                         Check { path: "subtitles.keep-sync"; text: qsTr("Keep subtitle sync changes for the next files") }
                         Check { path: "subtitles.sync-from-next"; text: qsTr("Sync changes move only the subtitles after the current one (subtitle files RVP edits: SRT, ASS, WebVTT)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Subtitle browser (Alt+E)") }
                         Choice {
                             label: qsTr("Times")
@@ -2474,27 +2598,27 @@ ApplicationWindow {
                         Amount { label: qsTr("Lines of each subtitle"); path: "subtitles.browser.lines"; from: 1; to: 5; step: 1 }
                         Check { path: "subtitles.browser.follow"; text: qsTr("Follow the subtitle that shows") }
                         Note { text: qsTr("The browser edits subtitle files (SRT, ASS, WebVTT): edits show at once and Save writes them into the file with the sync. libmpv gives no access to the subtitles inside a video.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Subtitles from audio (whisper.cpp, offline)") }
                         Choice {
                             label: qsTr("Engine")
                             path: "speech.file.engine"
                             values: win.view.choices["speech.engine"] || []
-                            texts: (win.view.speech || {}).engines || ({})
+                            texts: (win.lists.speech || {}).engines || ({})
                         }
                         Choice {
                             label: qsTr("Model")
                             path: "speech.file.model"
                             values: win.view.choices["speech.model"] || []
-                            texts: (win.view.speech || {}).models || ({})
+                            texts: (win.lists.speech || {}).models || ({})
                         }
                         Choice {
                             label: qsTr("Language")
                             path: "speech.file.language"
                             values: win.view.choices["speech.language"] || []
-                            texts: (win.view.speech || {}).languages || ({})
+                            texts: (win.lists.speech || {}).languages || ({})
                         }
                         Check { path: "speech.voice-filter"; text: qsTr("Apply a voice emphasis filter when extracting the sound") }
                         Check { path: "speech.beside-video"; text: qsTr("Save the subtitles in the video's folder when possible") }
@@ -2508,8 +2632,8 @@ ApplicationWindow {
                         }
                         RowLayout {
                             Button {
-                                text: (win.view.speech || {}).running ? qsTr("Stop") : qsTr("Make subtitles now")
-                                onClicked: { win.player.run_action("speech-start"); win.reload(false) }
+                                text: win.view.speech_running ? qsTr("Stop") : qsTr("Make subtitles now")
+                                onClicked: { win.player.run_action("speech-start"); win.reload(); win.readLists("speech", true) }
                             }
                         }
                         Heading { text: qsTr("Real time") }
@@ -2524,40 +2648,37 @@ ApplicationWindow {
                             label: qsTr("Engine")
                             path: "speech.realtime-recognizer.engine"
                             values: win.view.choices["speech.engine"] || []
-                            texts: (win.view.speech || {}).engines || ({})
+                            texts: (win.lists.speech || {}).engines || ({})
                         }
                         Choice {
                             label: qsTr("Model")
                             path: "speech.realtime-recognizer.model"
                             values: win.view.choices["speech.model"] || []
-                            texts: (win.view.speech || {}).models || ({})
+                            texts: (win.lists.speech || {}).models || ({})
                         }
                         Choice {
                             label: qsTr("Language")
                             path: "speech.realtime-recognizer.language"
                             values: win.view.choices["speech.language"] || []
-                            texts: (win.view.speech || {}).languages || ({})
+                            texts: (win.lists.speech || {}).languages || ({})
                         }
                         Note { text: qsTr("Real time makes 30 s pieces from the playback position on, two ahead of it, and again from where a seek lands.") }
                         Heading { text: qsTr("Engines and models") }
                         Field { label: qsTr("Models folder"); path: "speech.model-folder"; optional: true; placeholder: "whisper-models" }
                         RowLayout {
-                            Label { text: qsTr("Models: %1").arg(((win.view.speech || {}).model_folder || "")); Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
+                            Label { text: qsTr("Models: %1").arg(((win.lists.speech || {}).model_folder || "")); Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
                             Button { text: qsTr("Open"); onClicked: win.player.run_action("speech-model-folder") }
                         }
                         RowLayout {
-                            Label { text: qsTr("Engines: %1").arg(((win.view.speech || {}).engine_folder || "")); Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
+                            Label { text: qsTr("Engines: %1").arg(((win.lists.speech || {}).engine_folder || "")); Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText }
                             Button { text: qsTr("Open"); onClicked: win.player.run_action("speech-engine-folder") }
                         }
-                        Note { text: qsTr("Models are whisper.cpp's ggml-<model>.bin files from %1 that you download into the models folder; RVP downloads nothing and sends nothing anywhere. RVP's CPU and Vulkan engine comes with it; whisper.cpp's CUDA and BLAS builds (%2) go into the engines folder's cuda and blas folders. Above the GPU power budget, the next pieces and jobs run on the CPU.").arg(((win.view.speech || {}).models_url || "")).arg(((win.view.speech || {}).engines_url || "")) }
-                    }
+                        Note { text: qsTr("Models are whisper.cpp's ggml-<model>.bin files from %1 that you download into the models folder; RVP downloads nothing and sends nothing anywhere. RVP's CPU and Vulkan engine comes with it; whisper.cpp's CUDA and BLAS builds (%2) go into the engines folder's cuda and blas folders. Above the GPU power budget, the next pieces and jobs run on the CPU.").arg(((win.lists.speech || {}).models_url || "")).arg(((win.lists.speech || {}).engines_url || "")) }
+                    } }
 
-                    Loader {
-                        id: keysPage
-                        Component.onCompleted: setSource("KeysAndMouse.qml", { player: win.player })
-                    }
+                    PageSlot { id: keysPage; KeysAndMouse { player: win.player } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Keyboard") }
                         Check { path: "input.disable-default-keys"; text: qsTr("Disable default hotkeys (your own keys stay)") }
                         Check { path: "input.media-keys"; text: qsTr("Support the keyboard's media keys in RVP's window") }
@@ -2571,9 +2692,9 @@ ApplicationWindow {
                         Check { path: "input.drag-picture"; text: qsTr("Alt, Ctrl and Shift with a drag on the video pan, zoom and stretch the picture") }
                         Check { path: "input.drag-subtitles"; text: qsTr("Ctrl+Alt with a drag on the video moves the subtitles") }
                         Check { path: "input.x-wheel"; text: qsTr("Operate the wheel while X1 or X2 is held (X1/X2 Wheel gestures on the Keys and Mouse page)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Skin") }
                         Field {
                             label: qsTr("PotPlayer skin (.dsf)")
@@ -2586,7 +2707,7 @@ ApplicationWindow {
                             }
                         }
                         Repeater {
-                            model: win.view.choices.skin || []
+                            model: win.lists.skins || []
                             delegate: RadioButton {
                                 id: skinChoice
                                 required property string modelData
@@ -2605,7 +2726,7 @@ ApplicationWindow {
                         }
                         Note { text: qsTr("Empty: RVP Default, RVP's own skin. RVP also draws PotPlayer's .dsf skins (BlackSpace is the one it is made for), from its skins folder (%1), next to the chosen skin and PotPlayer's. The skin changes at once (also from the Skins menu).").arg((win.view.skins_folder || "")) }
                         RowLayout {
-                            Button { text: qsTr("Rescan Skin Files"); onClicked: win.reload(false) }
+                            Button { text: qsTr("Rescan Skin Files"); onClicked: win.readLists("skins", true) }
                             Button {
                                 text: qsTr("Open Skin Folder")
                                 onClicked: Tools.open_url(win.player.settings_folder_url("skins"))
@@ -2634,14 +2755,14 @@ ApplicationWindow {
                                 text: qsTr("Open mpv Folder")
                                 onClicked: Tools.open_url(win.player.settings_folder_url("mpv"))
                             }
-                            Button { text: qsTr("Rescan Scripts"); onClicked: win.reload(false) }
+                            Button { text: qsTr("Rescan Scripts"); onClicked: win.readLists("skins", true) }
                         }
-                        Note { text: qsTr("The controller draws over the video and takes the pointer there; in fullscreen it takes the place of the skin's bars. Scripts such as uosc or ModernZ go into the scripts folder of RVP's mpv folder (%1), their fonts into fonts and their options into script-opts, as in mpv's own folder. Scripts found: %2. A new choice takes effect when RVP starts again.").arg(win.view.mpv_folder || "").arg((win.view.mpv_scripts || []).join(", ") || qsTr("none")) }
+                        Note { text: qsTr("The controller draws over the video and takes the pointer there; in fullscreen it takes the place of the skin's bars. Scripts such as uosc or ModernZ go into the scripts folder of RVP's mpv folder (%1), their fonts into fonts and their options into script-opts, as in mpv's own folder. Scripts found: %2. A new choice takes effect when RVP starts again.").arg(win.view.mpv_folder || "").arg((win.lists.mpv_scripts || []).join(", ") || qsTr("none")) }
                         Heading { text: qsTr("Context menu") }
                         Choice {
                             label: qsTr("Context menu design")
                             path: "skins.menu-design"
-                            values: ["skin", "default"].concat(win.view.menu_files || [])
+                            values: ["skin", "default"].concat(win.lists.menu_files || [])
                             texts: ({ "skin": qsTr("Skin defined/Default (recommended)"), "default": qsTr("Default") })
                         }
                         RowLayout {
@@ -2668,21 +2789,21 @@ ApplicationWindow {
                         Heading { text: qsTr("Opacity") }
                         Amount { label: qsTr("Main window"); path: "skins.opacity"; from: 10; to: 100; step: 10; unit: "%" }
                         Amount { label: qsTr("Control panel"); path: "skins.panel-opacity"; from: 10; to: 100; step: 10; unit: "%" }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Logo while playback is off") }
                         Choice {
                             label: qsTr("Logo")
                             path: "skins.idle-logo"
-                            values: ["skin", "default"].concat(win.view.logo_list || [])
+                            values: ["skin", "default"].concat(win.lists.logos || [])
                             texts: ({ "skin": qsTr("[Skin defined]"), "default": qsTr("<Default logo>") })
                         }
                         Heading { text: qsTr("Logo while starting playback") }
                         Choice {
                             label: qsTr("Logo")
                             path: "skins.start-logo"
-                            values: ["same", "skin", "default"].concat(win.view.logo_list || [])
+                            values: ["same", "skin", "default"].concat(win.lists.logos || [])
                             texts: ({ "same": qsTr("{Same as the first logo}"), "skin": qsTr("[Skin defined]"), "default": qsTr("<Default logo>") })
                         }
                         Heading { text: qsTr("Logo settings") }
@@ -2700,12 +2821,12 @@ ApplicationWindow {
                                 text: qsTr("Open Logo Folder")
                                 onClicked: Tools.open_url(win.player.settings_folder_url("logos"))
                             }
-                            Button { text: qsTr("Rescan Logo Files"); onClicked: win.reload(false) }
+                            Button { text: qsTr("Rescan Logo Files"); onClicked: win.readLists("logo", true) }
                         }
                         Note { text: qsTr("Pictures (PNG, JPEG, BMP, GIF) in RVP's logo folder (%1) and, on Windows, PotPlayer's. The skin's own logo: PotPlayer's Flash logos (BlackSpace's) cannot show, so RVP's shows instead.").arg((win.view.logos_folder || "")) }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("On Screen Control") }
                         Choice {
                             label: qsTr("Method")
@@ -2739,9 +2860,9 @@ ApplicationWindow {
                             }
                             Button { text: qsTr("Set Custom Color Theme…"); onClicked: win.player.run_action("theme-customize") }
                         }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("General OSD settings") }
                         Check { path: "osd.messages"; text: qsTr("Show general info messages") }
                         Choice {
@@ -2824,9 +2945,9 @@ ApplicationWindow {
                         Check { path: "osd.short.time"; text: qsTr("Playback time") }
                         Check { path: "osd.short.section"; text: qsTr("Marked section (A-B)") }
                         Check { path: "osd.short.codec"; text: qsTr("Codec info") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Window size definition (relative to the desktop)") }
                         Amount { label: qsTr("Alt+1"); path: "window.desktop-sizes.0"; from: 10; to: 100; unit: "%" }
                         Amount { label: qsTr("Alt+2"); path: "window.desktop-sizes.1"; from: 10; to: 100; unit: "%" }
@@ -2849,9 +2970,9 @@ ApplicationWindow {
                         Amount { label: qsTr("Custom height"); path: "window.custom-size.1"; from: 160; to: 4320; step: 8; unit: "px" }
                         Amount { label: qsTr("Increase and decrease"); path: "window.grow-step"; from: 1; to: 50; unit: "%" }
                         Amount { label: qsTr("Move step"); path: "window.move-step"; from: 1; to: 200; unit: "px" }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("When on fullscreen mode") }
                         Choice {
                             label: qsTr("Display")
@@ -2873,9 +2994,9 @@ ApplicationWindow {
                                       "fullscreen-playing": qsTr("While playing in fullscreen") })
                         }
                         Note { text: qsTr("Fullscreen (on Another Display) is Ctrl+Shift+Enter; Alt+Enter, Ctrl+Enter and Ctrl+Alt+Enter keep the aspect ratio, stretch, or stretch keeping the aspect ratio.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Saved frames") }
                         Field {
                             label: qsTr("Folder")
@@ -2943,9 +3064,9 @@ ApplicationWindow {
                         }
                         Check { path: "record.next-to-media"; text: qsTr("Store video files into play folders (if available)") }
                         Note { text: qsTr("Record Stream saves the file as it comes, without decoding. Record Video encodes the stretch from its start to its stop (H.264 and AAC) with RVP's video filters, after it stops.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Visualization settings") }
                         Check { path: "visual.enabled"; text: qsTr("Enable visualization for audio tracks") }
                         Check { path: "visual.album-art"; text: qsTr("Display album art/cover pictures") }
@@ -2980,9 +3101,9 @@ ApplicationWindow {
                         }
                         Check { path: "visual.random"; text: qsTr("Random slideshow") }
                         Check { path: "visual.show-name"; text: qsTr("Show filename") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Hardware decoding") }
                         Note { text: qsTr("The codecs mpv decodes in hardware when Hardware decoding (Video) is on; the others are decoded in software. mpv takes a change with the next file.") }
                         Repeater {
@@ -3009,9 +3130,9 @@ ApplicationWindow {
                         }
                         Amount { label: qsTr("Decoder threads"); path: "decoders.threads"; from: 0; to: 32; format: v => v === 0 ? qsTr("automatic") : String(v) }
                         Note { text: qsTr("PotPlayer's DirectShow filters, splitters and their priorities have no place in RVP: libmpv decodes and splits with FFmpeg.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("General settings") }
                         Choice {
                             label: qsTr("Interface language")
@@ -3072,9 +3193,9 @@ ApplicationWindow {
                         Check { path: "general.check-updates"; text: qsTr("Check for a new version at start (asks GitHub)") }
                         Check { path: "general.download-updates"; text: qsTr("Download a new version at once (it is installed when you say so)") }
                         Check { path: "general.rotate-portrait-images"; text: qsTr("Auto rotate pictures based on their dimensions") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("When starting") }
                         Choice {
                             label: qsTr("Window position")
@@ -3094,17 +3215,17 @@ ApplicationWindow {
                         Amount { label: qsTr("Height"); path: "general.start.height"; from: 120; to: 4320; step: 10; unit: "px" }
                         Check { path: "general.start.restore-state"; text: qsTr("Restore the window to its last state (maximized or normal)") }
                         Check { path: "reopen-last-file"; text: qsTr("Play the last played item") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Dialog boxes") }
                         Field { label: qsTr("Font"); path: "general.dialog.font"; placeholder: qsTr("Qt's font") }
                         Amount { label: qsTr("Font size"); path: "general.dialog.font-size"; from: 0; to: 72; unit: "pt"; format: v => v === 0 ? qsTr("Qt's") : v + " pt" }
                         Check { path: "general.dialog.on-top"; text: qsTr("Always keep modeless dialog boxes on top") }
                         Check { path: "general.dialog.dpi-aware"; text: qsTr("Use DPI awareness (Qt scales the windows with the display; at the next start)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         id: associationPage
                         property var types: []
                         property string result: ""
@@ -3125,7 +3246,6 @@ ApplicationWindow {
                             win.set("associations.off", Array.from(off).sort())
                             refresh()
                         }
-                        Component.onCompleted: refresh()
                         onVisibleChanged: if (visible) refresh()
                         Heading { text: qsTr("Associations (for the current user)") }
                         ListView {
@@ -3255,9 +3375,9 @@ ApplicationWindow {
                                   ? qsTr("RVP registers itself for these types and never makes itself their default: Windows' Default apps chooses that. RVP's files show RVP's icon.")
                                   : qsTr("RVP registers itself for these types and never makes itself their default: the desktop's default applications choose that.")
                         }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Screen saver") }
                         Field {
                             label: qsTr("Folder or file to play")
@@ -3282,9 +3402,9 @@ ApplicationWindow {
                         }
                         Note { id: screenSaverResult; text: "" }
                         Note { text: qsTr("Set up makes RVP (rvp.scr beside rvp.exe) the current user's screen saver and opens Windows' screen saver settings for its wait. Windows' small preview there stays empty: RVP draws in its own window only.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         id: presetPage
                         // The selected preset: 0 the default, then the list's.
                         property int selected: 0
@@ -3470,9 +3590,9 @@ ApplicationWindow {
                             checked: presetPage.conditions["subtitles"] === true
                             onToggled: presetPage.condition("subtitles", checked)
                         }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         id: ttsPage
                         property var voices: []
                         property var outputs: []
@@ -3528,9 +3648,9 @@ ApplicationWindow {
                         Check { path: "accessibility.title.messages"; text: qsTr("Output the messages displayed on the screen as window titles") }
                         Check { path: "accessibility.title.subtitles"; text: qsTr("Output the movie subtitles comprised of text as window titles") }
                         Check { path: "accessibility.title.tooltips"; text: qsTr("Output the tooltips displayed on mouse rollover of skin items as window titles") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("Touch settings") }
                         Check { path: "accessibility.touch"; text: qsTr("Enable the touch feature") }
                         Choice {
@@ -3541,9 +3661,9 @@ ApplicationWindow {
                                       "volume": qsTr("Volume"), "none": qsTr("Nothing") })
                         }
                         Check { path: "accessibility.touch-skin"; text: qsTr("Use the skin's touch layout (skins that have one)") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         Heading { text: qsTr("XInput (Xbox controller) settings") }
                         Check { path: "accessibility.xinput"; text: qsTr("Enable XInput") }
                         Check { path: "accessibility.xinput-focus-only"; text: qsTr("Operate only when RVP has the focus") }
@@ -3554,9 +3674,9 @@ ApplicationWindow {
                             texts: ({ "off": qsTr("Off"), "left": qsTr("Left stick (A clicks)"), "right": qsTr("Right stick (A clicks)") })
                         }
                         Note { text: qsTr("A plays and pauses, B fullscreen, X mute, Y playback info, the shoulders previous and next, Back closes playback, Start plays and pauses, the pad's up and down the volume and left and right seek. Windows' XInput, on Linux the kernel's joystick devices.") }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         id: remotePage
                         // The control API's state (Player.control_info) and
                         // its token while shown.
@@ -3615,7 +3735,7 @@ ApplicationWindow {
                                 readOnly: true
                                 text: remotePage.token
                                 placeholderText: qsTr("Hidden")
-                                font.family: "monospace"
+                                font.family: win.plainFont
                             }
                             Button {
                                 text: remotePage.token === "" ? qsTr("Show") : qsTr("Hide")
@@ -3656,9 +3776,9 @@ ApplicationWindow {
                                 textFormat: Text.PlainText
                             }
                         }
-                    }
+                    } }
 
-                    Page {
+                    PageSlot { Page {
                         id: logPage
                         // The log's last lines, read again each second
                         // while the page shows.
@@ -3718,12 +3838,12 @@ ApplicationWindow {
                                 readOnly: true
                                 wrapMode: TextEdit.Wrap
                                 textFormat: TextEdit.PlainText
-                                font.family: "monospace"
+                                font.family: win.plainFont
                                 text: logPage.recent.split("\n").slice(-200).reverse().join("\n")
                                 placeholderText: qsTr("Nothing logged yet.")
                             }
                         }
-                    }
+                    } }
                 }
             }
         }

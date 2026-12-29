@@ -18,7 +18,7 @@ Item {
     }
 
     function ask() {
-        const custom = JSON.parse(holder.player.settings_view(false)).settings.skins.custom
+        const custom = JSON.parse(holder.player.settings_view()).settings.skins.custom
         hsbBox.checked = custom.hsb
         rgbBox.checked = !custom.hsb
         hue.value = custom.hue

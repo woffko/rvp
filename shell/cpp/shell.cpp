@@ -35,6 +35,7 @@
 #include <QtGui/QIcon>
 #include <QtGui/QImage>
 #include <QtGui/QImageReader>
+#include <QtGui/QMouseEvent>
 #include <QtGui/QSurfaceFormat>
 #include <QtGui/QOpenGLContext>
 #include <QtGui/QOpenGLFunctions>
@@ -430,6 +431,16 @@ int Tools::screen_light(QWindow *window, const QRectF &area) const
         for (int x = 0; x < image.width(); ++x)
             sum += qGray(image.pixel(x, y));
     return sum / (image.width() * image.height());
+}
+
+void Tools::press_mouse(QWindow *window, const QPointF &at, bool down) const
+{
+    if (window == nullptr)
+        return;
+    QMouseEvent event(down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, at,
+                      window->mapToGlobal(at), Qt::LeftButton, down ? Qt::LeftButton : Qt::NoButton,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &event);
 }
 
 int Tools::render_offscreen() const

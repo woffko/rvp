@@ -3022,12 +3022,19 @@ impl qobject::Player {
         self.sync_chrome();
     }
 
-    pub(crate) fn settings_view(&self, devices: bool) -> QString {
+    pub(crate) fn settings_view(&self) -> QString {
         let Some(core) = self.core() else {
             return QString::from("{}");
         };
-        let view = core.app.settings_view(core.engine, core.portable, devices);
+        let view = core.app.settings_view(core.engine, core.portable);
         QString::from(&view.to_string())
+    }
+
+    pub(crate) fn settings_lists(&self, page: &QString) -> QString {
+        let Some(core) = self.core() else {
+            return QString::from("{}");
+        };
+        QString::from(&core.app.settings_lists(&page.to_string()).to_string())
     }
 
     pub(crate) fn set_setting(

@@ -611,6 +611,17 @@ smoothing for users without SVP, after a study of the engines.
   can take it at run time, a line in `apply_settings`. Numbers are sliders
   (`Amount`, the owner's preference); the self-test moves them with
   `pick`, not `set`.
+- A page of the settings window is made when it is first shown or looked
+  into (`PageSlot`): reach one through `showPage`, `pageItem` or `amount`,
+  never as a child of the stack, and let a page that reads files do so
+  when it becomes visible. What a page lists from folders (skins, menus,
+  scripts, logos, shaders, whisper's models) comes from
+  `App::settings_lists` into `lists` as the page is first shown in an
+  opening, on Rescan and after a change of the settings `listSettings`
+  names for it; `settings_view`, read at each opening and after every
+  change, reads no folder. The search only adds rows while it makes
+  pages. A font asked for by name must exist on the system:
+  Windows has no "monospace" (`m14_fonts_exist`).
 - Never name a QML component or file after a JavaScript global (`Number`,
   `String`, `Date`, `Math`, `JSON`...): it hides the global in that file
   (`Number(text)` threw, and the settings window applied no typed number).

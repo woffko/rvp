@@ -2138,6 +2138,11 @@ Window {
         // The orientation check's reference image, kept for after the
         // file closes.
         property string reference: ""
+        // The match of the settings window's search a step pressed.
+        property var searchPress: null
+        property var lastOption: null
+        // A shader written after the settings window read its folder.
+        property string newShader: ""
         property string outDir: "rvp-selftest"
 
         function begin() {
@@ -2723,7 +2728,7 @@ Window {
                       () => "time " + s.time)
             break
         case 2: {
-            const runtime = JSON.parse(player.settings_view(false)).vapoursynth_runtime
+            const runtime = JSON.parse(player.settings_view()).vapoursynth_runtime
             if (!runtime) {
                 Tools.log("check vpy_slot_runs=SKIPPED no VapourSynth runtime")
                 t.finish()
@@ -2774,7 +2779,7 @@ Window {
         const factor = Number(player.option("svp-factor") || "1.9")
         switch (t.step) {
         case 0:
-            Tools.log("svp_endpoint=" + JSON.parse(player.settings_view(false)).svp_endpoint)
+            Tools.log("svp_endpoint=" + JSON.parse(player.settings_view()).svp_endpoint)
             t.next()
             break
         case 1:
@@ -3421,10 +3426,101 @@ Window {
             if (!root.settled("settings_open"))
                 break
             if (settingsLoader.status !== Loader.Ready) {
-                t.step = 220
+                t.step = 222
                 break
             }
             const win = settingsLoader.item
+            // The window opened with its page alone: all of them at once
+            // held the thread for two seconds on the owner's computer.
+            t.check("settings_open_with_one_page", win.pagesMade() === 1,
+                    win.pagesMade() + " of " + win.pages.length + " pages made")
+            // Nor did it read a folder, unless its page lists one.
+            t.check("settings_open_reads_no_folders", win.listSettings[win.currentKey] !== undefined
+                        || Object.keys(win.lists).length === 0, win.currentKey + ": " + Object.keys(win.lists).join(","))
+            // A page nothing showed yet is made for the one who asks.
+            const made = win.pagesMade()
+            const slider = win.amount("seek-seconds.0")
+            t.check("settings_page_made_when_asked", slider !== null && win.pagesMade() > made,
+                    "slider " + slider + ", " + made + " -> " + win.pagesMade() + " pages made")
+            // Every option of the first page: its title finds them.
+            win.showKey("time-jump")
+            win.search(win.titleOf("playback"))
+            break
+        }
+        case 208: {
+            // A press on a match of a list scrolled a little, while the
+            // search still makes pages.
+            const win = settingsLoader.item
+            const row = win.foundView.itemAtIndex(1)
+            if (!t.waitFor("settings_search_lists_matches", () => row !== null && row.height > 0
+                               && win.foundView.contentHeight > win.foundView.height + 20, 5000,
+                           () => win.found.length + " found") || row === null)
+                break
+            win.foundView.contentY = 20
+            t.searchPress = { row: row, at: row.mapToItem(null, row.width / 2, row.height / 2), next: win.searchNext }
+            Tools.press_mouse(win, t.searchPress.at, true)
+            t.check("settings_match_pressed", win.searching && row.pressed, "searching " + win.searching)
+            break
+        }
+        case 209: {
+            // The pages looked into since then left the pressed row and the
+            // list's place alone, so the release is a click on it.
+            const win = settingsLoader.item
+            const press = t.searchPress
+            if (press === null) {
+                t.next()
+                break
+            }
+            if (!t.waitFor("settings_search_goes_on", () => win.searchNext > press.next + 2, 10000,
+                           () => "page " + press.next + " -> " + win.searchNext))
+                break
+            const same = win.foundView.itemAtIndex(1) === press.row && press.row.pressed
+            const y = win.foundView.contentY
+            const before = win.currentKey
+            Tools.press_mouse(win, press.at, false)
+            t.check("settings_click_while_searching", same && y === 20 && before === "time-jump"
+                        && win.currentKey === "playback",
+                    "same row " + same + ", scrolled to " + y + ", page " + before + " -> " + win.currentKey
+                    + ", searching " + win.searching)
+            // Another text while the pages are still being made: an option
+            // of a page near the end, which nothing showed ("XInput" in
+            // every language).
+            win.search("xinput")
+            break
+        }
+        case 210: {
+            const win = settingsLoader.item
+            if (!t.waitFor("settings_search_ends", () => !win.searching, 60000, () => "page " + win.searchNext))
+                break
+            const matches = win.searchIndex.filter(e => (e.text + " " + win.pages[e.page].title).toLowerCase()
+                                                        .indexOf("xinput") >= 0)
+            t.check("settings_search_looks_into_every_page", win.pagesMade() === win.pages.length
+                        && win.found.some(e => e.item.path === "accessibility.xinput")
+                        && win.found.length === matches.length && win.found.every((e, i) => e === matches[i])
+                        && win.foundView.count === matches.length,
+                    win.pagesMade() + " of " + win.pages.length + " pages, found " + win.found.length
+                    + " of " + matches.length + ", " + win.foundView.count + " rows")
+            // The last option of a long page nothing showed yet: a click on
+            // it scrolls there and marks it (step 211).
+            const video = win.pages.findIndex(p => p.key === "video")
+            const options = win.searchIndex.filter(e => e.page === video && !e.heading)
+            t.lastOption = options[options.length - 1]
+            win.openFound(t.lastOption)
+            break
+        }
+        case 211: {
+            const win = settingsLoader.item
+            if (!t.waitFor("settings_goes_to_a_match", () => !win.goesTo, 30000, () => ""))
+                break
+            const flick = win.pageItem(t.lastOption.page).contentItem
+            const inPage = t.lastOption.item.mapToItem(flick, 0, 0).y
+            const inWindow = t.lastOption.item.mapToItem(win.contentItem, 0, 0).y
+            t.check("settings_match_is_in_sight", flick.contentY > 0 && inPage >= 0
+                        && inPage + t.lastOption.item.height <= flick.height
+                        && Math.abs(win.marked.y + 2 - inWindow) < 1,
+                    t.lastOption.item.path + " at " + inPage + " of " + flick.height + ", page scrolled to "
+                    + flick.contentY + ", marked at " + win.marked.y + " of " + inWindow)
+            win.search("")
             const loaded = []
             for (let i = 0; i < win.pages.length; i++) {
                 win.showPage(i)
@@ -3433,6 +3529,39 @@ Window {
                     loaded.push(win.pages[i].key)
             }
             t.check("settings_pages_load", loaded.length === win.pages.length, loaded.join(","))
+            // A page made as it is asked for reads its list as it shows.
+            const types = win.pageItem(win.pages.findIndex(p => p.key === "association")).types
+            t.check("settings_page_reads_its_list", types.length > 50, types.length + " file types")
+            // Each choice shows its setting, also once its list has changed.
+            const wrong = []
+            const compare = (item, when) => {
+                for (const child of item.children) {
+                    if (child.values !== undefined && child.texts !== undefined) {
+                        const at = child.values.indexOf(win.value(child.path))
+                        const text = child.texts[child.values[at]]
+                        const box = child.children[1]
+                        if (box.currentIndex !== at || (text !== undefined && box.currentText !== text))
+                            wrong.push(when + child.path)
+                    }
+                    compare(child, when)
+                }
+            }
+            win.pages.forEach((page, i) => compare(win.pageItem(i), ""))
+            const choices = Object.assign({}, win.view.choices)
+            choices["output-speakers"] = [{ value: "none", text: "None" }].concat(choices["output-speakers"])
+            win.view = Object.assign({}, win.view, { choices: choices })
+            compare(win.pageItem(win.pages.findIndex(p => p.key === "audio")), "changed ")
+            win.reload()
+            t.check("settings_choices_show_their_settings", wrong.length === 0, wrong.join(", "))
+            // A page's list follows the setting that names its folder at
+            // once, and the folder itself at the next opening (step 219).
+            win.showKey("shaders")
+            const shader = Tools.write_file(t.outDir + "/shaders/first.glsl", "//!HOOK MAIN\n")
+            win.listAdd("shaders.folders", [shader.replace(/[\\/][^\\/]*$/, "")])
+            t.check("settings_list_follows_its_folder", win.lists.shaders.some(c => c.name === "first"),
+                    win.lists.shaders.map(c => c.name).join(","))
+            t.newShader = "second-" + Date.now()
+            Tools.write_file(t.outDir + "/shaders/" + t.newShader + ".glsl", "//!HOOK MAIN\n")
             win.showPage(win.pages.findIndex(p => p.key === "input"))
             const rows = JSON.parse(player.editor_rows())
             const owner = JSON.parse(player.editor_key_owner("window", Qt.Key_Space, 0))
@@ -3440,12 +3569,12 @@ Window {
             t.check("keys_page_finds_owner", owner.owner === "play-pause", owner.key + " -> " + owner.owner)
             break
         }
-        case 208:
+        case 212:
             // A picture of the window for the record (a grab costs frames).
             if (root.settled("settings_pages"))
                 Tools.grab(t.outDir, "settings")
             break
-        case 209: {
+        case 213: {
             if (!root.settled("settings_grab"))
                 break
             // A changed setting applies at once: a bigger volume step, set
@@ -3458,12 +3587,12 @@ Window {
             player.run_action("volume-down")
             break
         }
-        case 210:
+        case 214:
             t.waitFor("setting_applies_at_once", () => s.volume_step === 5 && s.volume !== null
                           && Math.abs(s.volume - (t.before.volume - 5)) < 0.01, 2000,
                       () => "step " + s.volume_step + " volume " + t.before.volume + " -> " + s.volume)
             break
-        case 211: {
+        case 215: {
             if (!root.settled("setting_change"))
                 break
             // The sliders apply what they show: the volume maximum went back
@@ -3479,27 +3608,37 @@ Window {
             settingsLoader.item.close()
             break
         }
-        case 212:
+        case 216:
             t.waitFor("settings_window_closes", () => !settingsLoader.item.visible && !s.editor_open, 2000)
             break
-        case 213:
+        case 217:
             if (root.settled("settings_close"))
                 player.key(Qt.Key_F5, 0)
             break
-        case 214:
+        case 218:
             // F5 again opens the page shown last (the Audio page above).
             t.waitFor("settings_reopen_last_page", () => settingsLoader.item.visible
                           && settingsLoader.item.currentKey === "audio", 3000,
                       () => "page " + settingsLoader.item.currentKey)
             break
-        case 215:
-            if (root.settled("settings_reopen"))
-                settingsLoader.item.close()
+        case 219: {
+            if (!root.settled("settings_reopen"))
+                break
+            const win = settingsLoader.item
+            const listed = () => win.lists.shaders.some(c => c.name === t.newShader)
+            const before = listed()
+            win.showKey("shaders")
+            t.check("settings_list_read_again", !before && listed(),
+                    "listed before its page shows " + before + ", then " + listed())
+            win.listRemove("shaders.folders", win.value("shaders.folders").length - 1)
+            win.showKey("audio")
+            win.close()
             break
-        case 216:
+        }
+        case 220:
             t.waitFor("settings_window_closes_again", () => !settingsLoader.item.visible, 2000)
             break
-        case 217:
+        case 221:
             root.settled("settings_close_again")
             break
         default:
@@ -3677,7 +3816,7 @@ Window {
         case 320:
             t.waitFor("svp_diagnostic_shows", () => String(s.svp_status).startsWith("SVP did not attach")
                           && s.message === s.svp_status
-                          && JSON.parse(player.settings_view(false)).svp_status === s.svp_status,
+                          && JSON.parse(player.settings_view()).svp_status === s.svp_status,
                       20000, () => "status " + s.svp_status + " message " + s.message + " playing "
                           + s.playing + " time " + s.time + " path " + s.path)
             break

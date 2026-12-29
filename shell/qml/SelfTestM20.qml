@@ -31,7 +31,7 @@ Item {
     }
     // The settings in force; the presets apart, one of which the import adds.
     function now() {
-        const s = JSON.parse(player.settings_view(false)).settings
+        const s = JSON.parse(player.settings_view()).settings
         const presets = s.presets.list.map(p => p.name)
         delete s.presets
         return { settings: s, presets: presets, text: JSON.stringify(s) }

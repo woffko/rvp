@@ -9,7 +9,7 @@ use std::time::Instant;
 use rvp_app::preferences::{self, change};
 use rvp_app::{App, Dirs, PORTABLE_MARKER, Settings, read_json};
 use rvp_engine::{Engine, EngineOptions};
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rvp-settings-{name}-{}", std::process::id()));
@@ -224,7 +224,7 @@ fn renaming_and_duplicating_the_active_preset_keep_the_values() {
     // What the page wrote before, the list with the new name and then the
     // active name, is refused at its first write: it named no preset
     // active, and the values running went to the default's place.
-    let view = app.settings_view(&engine, false, false);
+    let view = app.settings_view(&engine, false);
     let mut renamed = view["settings"]["presets"]["list"].clone();
     renamed[0]["name"] = json!("Evening");
     assert!(change(&app.settings, "presets.list", renamed).is_err());
@@ -332,7 +332,7 @@ fn the_settings_window_gets_values_choices_and_the_file() {
     let dir = scratch("view");
     let engine = Engine::new(&EngineOptions::headless()).expect("engine");
     let app = App::load(&Dirs::inside(&dir)).expect("load");
-    let view = app.settings_view(&engine, false, true);
+    let view = app.settings_view(&engine, false);
     assert_eq!(view["settings"]["volume-step"], json!(1.0));
     assert_eq!(view["settings"]["normalizer"]["level"], json!(75.0));
     assert!(
@@ -350,9 +350,56 @@ fn the_settings_window_gets_values_choices_and_the_file() {
         Some(dir.join("config").join("settings.json"))
     );
     assert_eq!(view["portable"], json!(false));
-    // Without the device list (reloads after a change).
-    let view = app.settings_view(&engine, false, false);
-    assert_eq!(view["choices"]["audio-device"], json!([]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_settings_page_gets_what_its_folders_hold() {
+    let dir = scratch("lists");
+    let config = dir.join("config");
+    let app = App::load(&Dirs::inside(&dir)).expect("load");
+    let engine = Engine::new(&EngineOptions::headless()).expect("engine");
+    let write = |path: &str| {
+        let path = config.join(path);
+        std::fs::create_dir_all(path.parent().expect("folder")).expect("folder");
+        std::fs::write(path, b"x").expect("file");
+    };
+    write("skins/one.wsz");
+    write("menus/short.xml");
+    write("mpv/scripts/bar.lua");
+    write("logos/logo.png");
+    write("shaders/look.glsl");
+    write("whisper-models/ggml-tiny.bin");
+    let names = |list: &Value| -> Vec<String> {
+        list.as_array()
+            .expect("a list")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    };
+    // Windows' PotPlayer may add its own.
+    let skins = app.settings_lists("skins");
+    let skin = config.join("skins").join("one.wsz").display().to_string();
+    assert!(names(&skins["skins"]).contains(&skin), "{skins}");
+    assert!(names(&skins["menu_files"]).contains(&"short.xml".to_owned()));
+    assert_eq!(names(&skins["mpv_scripts"]), ["bar.lua"]);
+    assert!(names(&app.settings_lists("logo")["logos"]).contains(&"logo.png".to_owned()));
+    let shaders = app.settings_lists("shaders");
+    assert!(
+        shaders["shaders"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|shader| shader["name"] == "look")),
+        "{shaders}"
+    );
+    let speech = app.settings_lists("speech");
+    assert_eq!(speech["speech"]["models"]["tiny"], json!("tiny"));
+    // Neither another page nor the view, read after every change, has any.
+    assert_eq!(app.settings_lists("playback"), json!({}));
+    let view = app.settings_view(&engine, false).to_string();
+    for name in ["one.wsz", "short.xml", "bar.lua", "logo.png", "look.glsl"] {
+        assert!(!view.contains(name), "{name}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

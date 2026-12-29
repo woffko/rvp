@@ -17,7 +17,7 @@
 
 use std::path::Path;
 
-use rvp_engine::Engine;
+use rvp_engine::{Engine, PropertyId};
 use serde_json::{Map, Value};
 
 use crate::app::App;
@@ -654,20 +654,20 @@ impl App {
     }
 
     /// The settings window's data: the settings, the choices it offers
-    /// and where the file is. With `devices` the audio devices mpv knows
-    /// are read too (when the window opens: mpv asks the system, which can
-    /// take long enough to cost video frames).
+    /// and where the file is. What the folders hold is apart
+    /// ([`App::settings_lists`]).
     #[must_use]
-    pub fn settings_view(&self, engine: &Engine, portable: bool, devices: bool) -> Value {
-        let devices: Value = devices
-            .then(|| engine.get_json("audio-device-list"))
-            .flatten()
+    pub fn settings_view(&self, engine: &Engine, portable: bool) -> Value {
+        // mpv says when its devices change. Asked for them, its core
+        // answers only when its turn comes, which can cost video frames.
+        let devices: Value = self
+            .model
+            .text(PropertyId::AudioDeviceList)
+            .map_or_else(
+                || engine.get_json("audio-device-list"),
+                |list| serde_json::from_str(list).ok(),
+            )
             .unwrap_or_else(|| Value::Array(Vec::new()));
-        let skins: Vec<String> = self
-            .skin_choices()
-            .iter()
-            .map(|path| path.display().to_string())
-            .collect();
         let mut view = serde_json::json!({
             "settings": self.settings,
             "choices": {
@@ -692,22 +692,7 @@ impl App {
                     .iter()
                     .map(|(codec, text)| serde_json::json!({ "codec": codec, "text": text }))
                     .collect::<Vec<_>>(),
-                "shader-choices": self
-                    .shader_catalogue()
-                    .iter()
-                    .map(|entry| serde_json::json!({
-                        "name": entry.name,
-                        "path": entry.path,
-                        "stage": match entry.stage {
-                            Some(crate::hlsl::Stage::Pre) => "pre",
-                            Some(crate::hlsl::Stage::Post) => "post",
-                            None => "any",
-                        },
-                    }))
-                    .collect::<Vec<_>>(),
-                "potplayer-shaders": self.potplayer_shader_folder(),
                 "audio-device": devices,
-                "skin": skins,
                 "output-speakers": crate::speakers::CHOICES
                     .iter()
                     .map(|choice| serde_json::json!({ "value": choice.value, "label": choice.label }))
@@ -750,7 +735,7 @@ impl App {
                 .settings_path()
                 .and_then(std::path::Path::parent)
                 .map(|dir| dir.join("fonts").display().to_string()),
-            "speech": self.speech_view(),
+            "speech_running": self.speech_checked(crate::speech::SpeechCommand::Start),
             "log_file": self.log_file().display().to_string(),
         });
         // M14's skins, logos and menus.
@@ -760,8 +745,13 @@ impl App {
         view
     }
 
-    /// The settings window's lists for the Skins pages (M14).
-    fn skins_view(&self) -> Value {
+    /// What a page of the settings window lists from folders, by the page's
+    /// key: skins, shaders, logos, menus, mpv's scripts, whisper.cpp's
+    /// engines and models; an empty object for a page without such a list.
+    /// With PotPlayer installed all of them are over a hundred file calls,
+    /// so the window asks for a page's as it shows it.
+    #[must_use]
+    pub fn settings_lists(&self, page: &str) -> Value {
         let names = |paths: Vec<std::path::PathBuf>| -> Vec<String> {
             paths
                 .iter()
@@ -769,17 +759,55 @@ impl App {
                 .map(|name| name.to_string_lossy().into_owned())
                 .collect()
         };
+        match page {
+            "skins" => serde_json::json!({
+                "skins": self
+                    .skin_choices()
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>(),
+                "menu_files": names(self.menu_files()),
+                // M9: mpv's on-screen controllers.
+                "mpv_scripts": names(crate::controller::scripts(&self.mpv_folder())),
+            }),
+            "logo" => serde_json::json!({ "logos": names(self.logo_list()) }),
+            "shaders" => serde_json::json!({
+                "shaders": self.shader_choices_view(),
+                "potplayer_shaders": self.potplayer_shader_folder(),
+            }),
+            "speech" => serde_json::json!({ "speech": self.speech_view() }),
+            _ => serde_json::json!({}),
+        }
+    }
+
+    /// The Pixel Shaders page's catalogue.
+    fn shader_choices_view(&self) -> Vec<Value> {
+        self.shader_catalogue()
+            .iter()
+            .map(|entry| {
+                serde_json::json!({
+                    "name": entry.name,
+                    "path": entry.path,
+                    "stage": match entry.stage {
+                        Some(crate::hlsl::Stage::Pre) => "pre",
+                        Some(crate::hlsl::Stage::Post) => "post",
+                        None => "any",
+                    },
+                })
+            })
+            .collect()
+    }
+
+    /// The Skins pages' themes and folders (M14).
+    fn skins_view(&self) -> Value {
         serde_json::json!({
             "skin_themes": self.skin_themes(),
             "skin_shown": self.chosen_skin().map(|path| path.display().to_string()),
             "skins_folder": self.skins_folder().display().to_string(),
-            "logo_list": names(self.logo_list()),
             "logos_folder": self.logos_folder().display().to_string(),
-            "menu_files": names(self.menu_files()),
             "menus_folder": self.menus_folder().display().to_string(),
             // M9: mpv's on-screen controllers.
             "mpv_folder": self.mpv_folder().display().to_string(),
-            "mpv_scripts": names(crate::controller::scripts(&self.mpv_folder())),
         })
     }
 

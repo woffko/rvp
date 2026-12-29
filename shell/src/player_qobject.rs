@@ -310,10 +310,14 @@ pub mod qobject {
         #[qinvokable]
         fn run_list_action(self: Pin<&mut Self>, name: &QString);
 
-        /// The settings window's data as JSON (`App::settings_view`); with
-        /// `devices` also the audio devices (slow: only when it opens).
+        /// The settings window's data as JSON (`App::settings_view`).
         #[qinvokable]
-        fn settings_view(self: &Self, devices: bool) -> QString;
+        fn settings_view(self: &Self) -> QString;
+
+        /// What one of its pages lists from folders, as JSON
+        /// (`App::settings_lists`; `page` is the page's key).
+        #[qinvokable]
+        fn settings_lists(self: &Self, page: &QString) -> QString;
 
         /// Changes one setting (`rvp_app::preferences::change`; the value
         /// is JSON) and applies it; returns JSON with `notes`, `restart` and

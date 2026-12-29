@@ -17,7 +17,7 @@ Item {
         holder.append = adding
         fileDialog.title = adding ? qsTr("Add File(s)") : qsTr("Open File(s)")
         // Association: "Set File Extensions in File Open Dialog" (M14).
-        const extensions = (JSON.parse(holder.player.settings_view(false)).settings.associations["dialog-extensions"] || "")
+        const extensions = (JSON.parse(holder.player.settings_view()).settings.associations["dialog-extensions"] || "")
             .split(/[\s,;]+/).filter(ext => ext !== "").map(ext => "*." + ext.replace(/^[*.]+/, ""))
         fileDialog.nameFilters = extensions.length > 0 ? [qsTr("Media (%1)").arg(extensions.join(" ")), qsTr("All files (*)")]
                                                        : [qsTr("All files (*)")]

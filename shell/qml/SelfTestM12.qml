@@ -77,8 +77,7 @@ Item {
         const log = player.option("mpv-log")
         switch (t.step) {
         case 0: {
-            const view = JSON.parse(player.settings_view(false))
-            hlsl = view.choices["shader-choices"] || []
+            hlsl = JSON.parse(player.settings_lists("shaders")).shaders || []
             t.check("shader_catalogue", hlsl.length > 0 && log !== "",
                     hlsl.filter(c => c.stage === "any").length + " HLSL shaders of " + hlsl.length + ", log " + log)
             t.next()
@@ -486,9 +485,9 @@ Item {
             }
             // The images, not the notice: a later one may replace it.
             t.waitFor("capture_consecutive", () => files().length === filesBefore + 3
-                          && JSON.parse(player.settings_view(false)).settings.capture.interval === 0.2, 8000,
+                          && JSON.parse(player.settings_view()).settings.capture.interval === 0.2, 8000,
                       () => (files().length - filesBefore) + " images, interval "
-                          + JSON.parse(player.settings_view(false)).settings.capture.interval + ", osd " + s.osd)
+                          + JSON.parse(player.settings_view()).settings.capture.interval + ", osd " + s.osd)
             break
         }
         case 20:

@@ -1385,8 +1385,8 @@ impl App {
         Some(UiRequest::Osd(text))
     }
 
-    /// The settings window's view: the folders, what is installed and the
-    /// texts of the choices.
+    /// The settings window's list for its page: the folders, what is
+    /// installed and the texts of the choices.
     #[must_use]
     pub(crate) fn speech_view(&self) -> serde_json::Value {
         let engines: serde_json::Map<String, serde_json::Value> = ENGINES
@@ -1427,7 +1427,6 @@ impl App {
             "engine_folder": self.engine_folder().display().to_string(),
             "models_url": MODELS_URL,
             "engines_url": ENGINES_URL,
-            "running": self.speech.file.is_some(),
         })
     }
 
