@@ -169,6 +169,7 @@ fn main() {
         Place {
             address: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0),
             prefix: 8,
+            wide: false,
         },
         &dir,
         Files { texts, icon: b"" },

@@ -5392,6 +5392,34 @@ in %2 seconds</source>
             <translation>A는 재생/일시 정지, B는 전체 화면, X는 음소거, Y는 재생 정보, 숄더 버튼은 이전/다음, Back은 재생 종료, Start는 재생/일시 정지, 방향 패드 위아래는 볼륨, 좌우는 탐색입니다. Windows에서는 XInput을, Linux에서는 커널의 조이스틱 장치를 사용합니다.</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>내 네트워크이므로 Windows에서 개인 네트워크로 설정되어 있지 않아도 휴대폰 연결 허용</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>내 네트워크의 다른 서브넷에 있는 휴대폰도 연결 허용(로컬 주소만)</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>이 네트워크에는 공유기가 없어 같은 서브넷에 있는 휴대폰만 RVP에 연결할 수 있습니다. 휴대폰이 다른 서브넷에 있으면 공유기가 있는 네트워크를 선택하십시오.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>꺼짐: Windows에서 이 네트워크가 개인 네트워크로 설정되어 있지 않습니다. 호텔이나 카페 같은 곳의 네트워크가 아니라 내 네트워크라면 위의 해당 확인란을 선택하십시오.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>꺼짐: Windows 방화벽이 이 유형의 네트워크에서는 들어오는 연결을 모두 차단하도록 설정되어 있습니다.</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows가 관리자 권한을 요청한 뒤, 내 네트워크의 장치가 %1 포트로 RVP에 연결할 수 있게 합니다.</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>%1 서브넷에 있는 휴대폰에서만 이 주소를 열 수 있습니다. 휴대폰의 IP 주소가 다른 서브넷에 속하면 위의 “%2” 확인란을 선택하십시오.</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>RVP가 실행되는 동안 이 네트워크에 있는 페어링된 휴대폰에서만 작동합니다. 페이지는 암호화되지 않습니다. 네트워크의 다른 사람이 무엇이 재생되는지와 재생 목록에 있는 이름을 볼 수 있고, 페이지의 트래픽을 변조할 수 있는 사람은 페어링된 휴대폰인 것처럼 RVP를 제어할 수도 있습니다. 신뢰하는 네트워크에서만 켜십시오. 90일 동안 사용하지 않은 휴대폰은 목록에서 제거됩니다.</translation>
         </message>
@@ -5494,10 +5522,6 @@ in %2 seconds</source>
         <message>
             <source>Let phones in…</source>
             <translation>휴대폰 연결 허용…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows가 관리자 권한을 요청한 뒤, 개인 네트워크의 장치가 %1 포트로 RVP에 연결할 수 있게 합니다.</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

@@ -1,7 +1,10 @@
 // M21's self-test (`rvp --selftest=m21`), loaded by Main.qml's self-test:
 // the remote control page for a phone's browser, turned on on the Remote
 // Control page of the settings window with this computer's own network
-// (--phone-network=ADDRESS names it where there are several). The page's
+// (--phone-network=ADDRESS names it where there are several; with
+// --phone-public RVP takes it for one Windows calls public, and the page
+// asks whether it is the user's own). Phones of other subnets are let in,
+// which moves the page and the firewall's rule. The page's
 // files are served, an unsigned command is refused, a QR code shows and is
 // taken back, and turning the page off closes its port.
 //
@@ -29,6 +32,8 @@ Item {
     property int commandsBefore: 0
     property string asked: ""
     property bool firewallAsked: false
+    property bool ownAsked: false
+    property bool wideAsked: false
     property bool muted: false
     property real typed: 0
 
@@ -93,6 +98,24 @@ Item {
             }
             break
         case 3:
+            // A network Windows calls public waits for the user's word.
+            // (The settings page reads the state four times a second.)
+            if (info.idle === "unconfirmed" && !ownAsked && item("phone-own").visible) {
+                ownAsked = true
+                const own = item("phone-own")
+                t.check("m21_own_network_asked", !own.checked && !info.url, shown())
+                own.checked = true
+                own.toggled()
+                break
+            }
+            if (!wideAsked && info.idle !== "unconfirmed" && item("phone-wide").visible) {
+                wideAsked = true
+                const wide = item("phone-wide")
+                t.check("m21_other_subnets_offered", !wide.checked, shown())
+                wide.checked = true
+                wide.toggled()
+                break
+            }
             // Windows' firewall lets nobody in at first: the page says so
             // and its button asks for the rule (without a prompt only where
             // RVP runs as an administrator, as in the test VM's sessions).
@@ -101,7 +124,11 @@ Item {
                 t.check("m21_firewall_button", item("phone-firewall").visible, "")
                 item("phone-firewall").clicked()
             }
-            if (t.waitFor("m21_page_listens", () => String(info.url || "").startsWith("http://"), 30000, shown)) {
+            if (t.waitFor("m21_page_listens", () => String(info.url || "").startsWith("http://")
+                              && info.config.network.wide && !info.subnet, 30000, shown)) {
+                const isPublic = player.has_option("phone-public")
+                t.check("m21_own_network", info.ask_own === isPublic && ownAsked === isPublic
+                            && info.config.network.own === isPublic, shown())
                 base = String(info.url).replace(/\/$/, "")
                 call("GET", "/")
             }

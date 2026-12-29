@@ -5392,6 +5392,34 @@ tra %2 secondi</translation>
             <translation>A riproduce e mette in pausa, B schermo intero, X disattiva l'audio, Y info di riproduzione, i dorsali precedente e successivo, Back chiude la riproduzione, Start riproduce e mette in pausa, su e giù del pad regolano il volume, sinistra e destra si spostano nel file. XInput di Windows, su Linux i dispositivi joystick del kernel.</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>Questa rete è mia: consenti l'accesso ai telefoni anche se Windows non la considera privata</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>Consenti l'accesso anche ai telefoni di altre sottoreti della mia rete (solo indirizzi locali)</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>Questa rete non ha un router, quindi solo i telefoni nella sua sottorete possono raggiungere RVP. Se il tuo telefono è in un'altra sottorete, scegli la rete con il router.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>Disattivato: Windows non considera privata questa rete. Se è la tua, e non quella di un hotel o di un bar, spunta la casella corrispondente qui sopra.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>Disattivato: il firewall di Windows è impostato per bloccare, nelle reti di questo tipo, tutte le connessioni in entrata.</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows chiede l'autorizzazione di un amministratore, poi consente ai dispositivi della tua rete di raggiungere RVP sulla porta %1.</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>Solo i telefoni nella sottorete %1 possono aprire la pagina. Se il tuo telefono riceve l'indirizzo da un'altra sottorete, spunta «%2» qui sopra.</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>Funziona finché RVP è aperto, solo per i telefoni associati in questa rete. La pagina non è cifrata: altri nella rete possono vedere cosa è in riproduzione e i nomi nelle tue playlist, e chi è in grado di modificare il traffico della pagina potrebbe controllare RVP al posto di un telefono associato. Attiva il controllo remoto solo in una rete di cui ti fidi. Un telefono non usato per 90 giorni viene rimosso.</translation>
         </message>
@@ -5494,10 +5522,6 @@ tra %2 secondi</translation>
         <message>
             <source>Let phones in…</source>
             <translation>Consenti l'accesso…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows chiede l'autorizzazione di un amministratore, poi consente ai dispositivi delle reti private di raggiungere RVP sulla porta %1.</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

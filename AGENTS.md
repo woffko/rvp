@@ -1093,6 +1093,13 @@ smoothing for users without SVP, after a study of the engines.
   paths, no `user:password@`, no queries: mpv names a track opened by its
   address by that address's end). An entry's play names it by its `tag`,
   since the playlist may have changed on the PC.
+- The page listens in one network of the user's choice (`service.rs`'s
+  module comment). What they said of it, `own` (listen although Windows
+  does not call it private) and `wide` (serve every local address, RFC
+  1918), is kept in `Chosen` and goes with that network's ID: no address
+  range opens the page by itself, a café has the same ones. Windows' NLM
+  gives all unidentified networks one ID (`NA_NetworkClass`), so such a one
+  is its adapter and numbers. The firewall's rule follows `Reach`.
 - The shell's part is `shell/src/networks.rs` (Windows: IP Helper, Network
   List Manager, the firewall's rules and the elevated `netsh`; Linux: Qt,
   `/sys`, `/proc`, NetworkManager) and `shell/src/player/m21.rs`. On
@@ -1104,8 +1111,9 @@ smoothing for users without SVP, after a study of the engines.
   `page.js` puts texts into the page as text, never as HTML.
 - Checks: `cargo test -p rvp-app --test phone`; the page in a headless
   Chromium against a player that pretends (`tools/phone/page.mjs`, with a
-  language's code its translation and widths); `rvp --selftest=m21`, and
-  with `--phone-serve=60` a browser that pairs with it
+  language's code its translation and widths); `rvp --selftest=m21`
+  (`--phone-public`: as if Windows called the network public), and with
+  `--phone-serve=60` a browser that pairs with it
   (`tools/phone/rvp.mjs`); the VM's `tools/windows-vm/m21-all.ps1`, whose
   unit tests make and remove a firewall rule for the test program.
   QML's network reaches this computer's own addresses only while a

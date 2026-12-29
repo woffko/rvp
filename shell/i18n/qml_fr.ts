@@ -5392,6 +5392,34 @@ dans %2 secondes</translation>
             <translation>A : lecture/pause, B : plein écran, X : muet, Y : infos de lecture, gâchettes hautes : précédent et suivant, Back : fermer le média, Start : lecture/pause, croix directionnelle haut et bas : volume, gauche et droite : déplacement. RVP utilise XInput sous Windows et, sous Linux, les périphériques joystick du noyau.</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>Ce réseau est le mien : autoriser les téléphones même si Windows ne le traite pas comme un réseau privé</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>Autoriser aussi les téléphones d'autres sous-réseaux de mon réseau (adresses locales uniquement)</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>Ce réseau n'a pas de routeur : seuls les téléphones de son propre sous-réseau peuvent joindre RVP. Si votre téléphone est dans un autre sous-réseau, choisissez le réseau qui a un routeur.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>Désactivé : Windows ne traite pas ce réseau comme un réseau privé. Si c'est le vôtre, et non celui d'un hôtel ou d'un café, cochez la case correspondante ci-dessus.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>Désactivé : le pare-feu de Windows est configuré pour bloquer toutes les connexions entrantes sur les réseaux de ce type.</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows demande l'accord d'un administrateur, puis laisse les appareils de votre réseau joindre RVP sur le port %1.</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>Seuls les téléphones du sous-réseau %1 peuvent ouvrir la page. Si votre téléphone reçoit son adresse d'un autre sous-réseau, cochez « %2 » ci-dessus.</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>Fonctionne tant que RVP est ouvert, uniquement pour les téléphones associés présents sur ce réseau. La page n'est pas chiffrée : d'autres personnes du réseau peuvent voir ce qui est lu ainsi que les noms figurant dans vos listes de lecture, et quelqu'un capable de modifier le trafic de la page pourrait contrôler RVP à la place d'un téléphone associé. N'activez cette fonction que sur un réseau de confiance. Un téléphone inutilisé pendant 90 jours est retiré.</translation>
         </message>
@@ -5494,10 +5522,6 @@ dans %2 secondes</translation>
         <message>
             <source>Let phones in…</source>
             <translation>Autoriser l'accès…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows demande l'accord d'un administrateur, puis laisse les appareils des réseaux privés joindre RVP sur le port %1.</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

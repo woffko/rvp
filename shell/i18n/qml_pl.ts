@@ -5392,6 +5392,34 @@ za %2 s</translation>
             <translation>A odtwarza i wstrzymuje, B – pełny ekran, X – wyciszenie, Y – informacje o odtwarzaniu, przyciski ramion – poprzedni i następny, Back kończy odtwarzanie, Start odtwarza i wstrzymuje, krzyżak w górę i w dół – głośność, w lewo i w prawo – przewijanie. XInput systemu Windows, w systemie Linux urządzenia joystick jądra.</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>To moja sieć: pozwalaj telefonom łączyć się z RVP, choć Windows nie traktuje jej jako prywatnej</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>Pozwalaj też łączyć się telefonom z innych podsieci mojej sieci (tylko adresy lokalne)</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>W tej sieci nie ma routera, więc z RVP mogą się łączyć tylko telefony z jej własnej podsieci. Jeśli telefon jest w innej podsieci, wybierz sieć z routerem.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>Wyłączone: Windows nie traktuje tej sieci jako prywatnej. Jeśli to twoja sieć, a nie sieć w hotelu lub kawiarni, zaznacz to powyżej.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>Wyłączone: zapora systemu Windows jest ustawiona tak, że blokuje wszystkie połączenia przychodzące w sieciach tego typu.</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows prosi o zgodę administratora, a potem pozwala urządzeniom w twojej sieci łączyć się z RVP przez port %1.</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>Stronę mogą otworzyć tylko telefony z podsieci %1. Jeśli telefon dostaje adres z innej podsieci, zaznacz powyżej „%2”.</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>Działa, gdy RVP jest uruchomiony, i tylko dla sparowanych telefonów w tej sieci. Strona nie jest szyfrowana: inni w tej sieci mogą zobaczyć, co jest odtwarzane, oraz nazwy na Twoich listach odtwarzania, a ktoś, kto potrafi zmieniać ruch sieciowy strony, mógłby sterować programem RVP w miejsce sparowanego telefonu. Włączaj tylko w sieci, której ufasz. Telefon nieużywany przez 90 dni jest usuwany z listy.</translation>
         </message>
@@ -5494,10 +5522,6 @@ za %2 s</translation>
         <message>
             <source>Let phones in…</source>
             <translation>Odblokuj dostęp…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows prosi o zgodę administratora, a potem pozwala urządzeniom z sieci prywatnych łączyć się z RVP przez port %1.</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

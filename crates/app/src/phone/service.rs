@@ -5,10 +5,16 @@
 //! * The page listens only in the network the user chose from the list, by
 //!   that network's own name in the system, not by its address: it stops
 //!   when the PC leaves the network and starts again when it is back.
-//! * On Windows it listens only while Windows calls the network private,
-//!   and only once the firewall lets phones in: a program that listens
-//!   without a rule makes Windows ask by itself, and a refusal there leaves
-//!   a rule that blocks RVP for good.
+//! * In a network Windows does not call private it listens only once the
+//!   user said that this one is their own ([`Chosen::own`]), and only when
+//!   the network has local addresses and can be told from every other
+//!   ([`Network::may_be_own`]). Local addresses alone say nothing: a café
+//!   has the same ones as a home.
+//! * It serves the PC's subnet, or every local address when the user lets
+//!   in the phones of other subnets ([`Chosen::wide`]).
+//! * On Windows it listens only once the firewall lets phones in: a program
+//!   that listens without a rule makes Windows ask by itself, and a refusal
+//!   there leaves a rule that blocks RVP for good.
 //! * What the user chose is `page.json` in the page's folder
 //!   ([`keys::FOLDER`]), for the user alone and not a setting: presets copy
 //!   the settings and can change as a file loads, Export writes them out,
@@ -22,12 +28,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use super::keys::{self, Phone, Phones};
-use super::{DEFAULT_PORT, Files, Place, Server};
+use super::{DEFAULT_PORT, Files, Place, Server, subnet};
 use crate::control::{Dispatch, MIN_PORT, State};
 
 /// The choices' file in the page's folder.
@@ -35,6 +41,9 @@ pub const FILE: &str = "page.json";
 
 /// How often the networks are looked at while the page is on.
 const LOOK: Duration = Duration::from_secs(5);
+/// How long a page that moves waits for others to be done with the one
+/// before.
+const LET_GO: Duration = Duration::from_millis(200);
 
 /// A network of the user's choice.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -43,6 +52,13 @@ pub struct Chosen {
     pub id: String,
     /// Its name then, shown while the PC is elsewhere.
     pub name: String,
+    /// The user said it is their own, for a system that does not call it
+    /// private.
+    #[serde(default)]
+    pub own: bool,
+    /// Phones in other subnets are let in too, by their local addresses.
+    #[serde(default)]
+    pub wide: bool,
 }
 
 /// What the user chose.
@@ -74,6 +90,17 @@ pub enum Kind {
     Virtual,
 }
 
+/// What the system calls a network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Category {
+    /// Also on Linux, where the user's choice of the network decides.
+    Private,
+    Public,
+    /// A company's, on Windows.
+    Domain,
+}
+
 /// One of the PC's networks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Network {
@@ -86,8 +113,33 @@ pub struct Network {
     pub kind: Kind,
     /// It leads to a router.
     pub gateway: bool,
-    /// Windows does not call it private.
-    pub public: bool,
+    pub category: Category,
+    /// Its ID is no other network's; of a wired one Windows cannot identify,
+    /// no other network card's or subnet's.
+    pub known: bool,
+}
+
+impl Network {
+    /// Whether the user may call it their own where the system does not
+    /// call it private: its addresses are local ones (RFC 1918) and another
+    /// network is not taken for it.
+    #[must_use]
+    pub fn may_be_own(&self) -> bool {
+        let last = u32::from(subnet(self.address, self.prefix))
+            | u32::MAX.checked_shr(u32::from(self.prefix)).unwrap_or(0);
+        self.known
+            && subnet(self.address, self.prefix).is_private()
+            && Ipv4Addr::from(last).is_private()
+    }
+
+    /// Where the page listens in it.
+    fn place(&self, port: u16, wide: bool) -> Place {
+        Place {
+            address: SocketAddrV4::new(self.address, port),
+            prefix: self.prefix,
+            wide,
+        }
+    }
 }
 
 impl From<&Network> for Chosen {
@@ -95,8 +147,18 @@ impl From<&Network> for Chosen {
         Self {
             id: network.id.clone(),
             name: network.name.clone(),
+            ..Self::default()
         }
     }
+}
+
+/// Whom the firewall has to let in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reach {
+    pub port: u16,
+    pub category: Category,
+    /// [`Chosen::wide`].
+    pub wide: bool,
 }
 
 /// Whether the system's firewall lets phones in.
@@ -109,19 +171,21 @@ pub enum Firewall {
     Closed,
     /// A rule blocks RVP, which wins over one that lets it in.
     Blocked,
+    /// It is set to block all that comes in, whatever the rules say.
+    Shut,
 }
 
 /// What the service asks of the system; the shell's or a test's.
 pub trait System: Send + 'static {
     fn networks(&mut self) -> Vec<Network>;
     /// Read only when the page would listen, and after `open_firewall`.
-    fn firewall(&mut self, port: u16) -> Firewall;
+    fn firewall(&mut self, reach: Reach) -> Firewall;
     /// Lets phones in, with the system's own question to the user; it
     /// returns once that is answered.
     ///
     /// # Errors
     /// Says what failed.
-    fn open_firewall(&mut self, port: u16, block: bool) -> Result<(), String>;
+    fn open_firewall(&mut self, reach: Reach, block: bool) -> Result<(), String>;
     /// Makes the page's folder, which holds the phones' keys, the user's
     /// alone where that is no matter of a file's own mode (Windows: a
     /// portable RVP's state folder is beside the program, where others may
@@ -139,11 +203,15 @@ pub enum Idle {
     NoNetwork,
     /// The PC is not in the chosen one.
     Away,
-    /// Windows does not call it private.
+    /// The system does not call it private, and the user has not said that
+    /// it is their own.
+    Unconfirmed,
+    /// The same of one the user cannot call their own.
     Public,
-    /// The firewall lets no phone in, or blocks RVP.
+    /// The firewall lets no phone in, blocks RVP, or blocks everything.
     FirewallClosed,
     FirewallBlocked,
+    FirewallShut,
     /// The system's message.
     Failed(String),
 }
@@ -168,6 +236,11 @@ pub struct View {
     pub networks: Vec<Network>,
     /// Why it does not listen, else `None`.
     pub idle: Option<Idle>,
+    /// The user is asked whether the network is their own.
+    pub ask_own: bool,
+    /// The subnet the page serves (`10.0.0.0/24`), while it listens and
+    /// serves no other.
+    pub subnet: Option<String>,
     pub url: Option<String>,
     /// ID, name, and the times of its pairing and last use.
     pub phones: Vec<(String, String, u64, u64)>,
@@ -178,6 +251,9 @@ pub struct View {
 enum Order {
     Enable(bool),
     Choose(String),
+    /// Of the network with this ID, while it is the chosen one.
+    Own(String, bool),
+    Wide(String, bool),
     Port(u16),
     OpenFirewall,
     Remove(String),
@@ -200,6 +276,21 @@ fn lock(shown: &Mutex<Shown>) -> MutexGuard<'_, Shown> {
     shown.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The chosen network, while the PC is in it.
+fn found<'a>(config: &'a Config, networks: &'a [Network]) -> Option<(&'a Chosen, &'a Network)> {
+    let chosen = config.network.as_ref()?;
+    let network = networks.iter().find(|network| network.id == chosen.id)?;
+    Some((chosen, network))
+}
+
+fn reach(config: &Config, networks: &[Network]) -> Option<Reach> {
+    found(config, networks).map(|(chosen, network)| Reach {
+        port: config.port,
+        category: network.category,
+        wide: chosen.wide,
+    })
+}
+
 /// Where the page listens as things are, or why it does not. The firewall
 /// is asked about only when all else would let it listen.
 fn decide(
@@ -210,31 +301,36 @@ fn decide(
     if !config.enabled {
         return Err(Idle::Off);
     }
-    let chosen = config.network.as_ref().ok_or(Idle::NoNetwork)?;
-    let network = networks
-        .iter()
-        .find(|network| network.id == chosen.id)
-        .ok_or(Idle::Away)?;
-    if network.public {
-        return Err(Idle::Public);
+    if config.network.is_none() {
+        return Err(Idle::NoNetwork);
+    }
+    let (chosen, network) = found(config, networks).ok_or(Idle::Away)?;
+    if network.category != Category::Private {
+        if !network.may_be_own() {
+            return Err(Idle::Public);
+        }
+        if !chosen.own {
+            return Err(Idle::Unconfirmed);
+        }
     }
     match firewall() {
-        Firewall::Open => Ok(Place {
-            address: SocketAddrV4::new(network.address, config.port),
-            prefix: network.prefix,
-        }),
+        Firewall::Open => Ok(network.place(config.port, chosen.wide)),
         Firewall::Closed => Err(Idle::FirewallClosed),
         Firewall::Blocked => Err(Idle::FirewallBlocked),
+        Firewall::Shut => Err(Idle::FirewallShut),
     }
 }
 
 /// The network to offer first: the only one that is no virtual one and
-/// leads to a router. With two of them the user has to say which.
+/// leads to a router. With two of them the user has to say which. Offering
+/// one the system does not call private opens nothing: the user is asked.
 #[must_use]
 pub fn likely(networks: &[Network]) -> Option<&Network> {
-    let mut real = networks
-        .iter()
-        .filter(|network| network.kind != Kind::Virtual && network.gateway && !network.public);
+    let mut real = networks.iter().filter(|network| {
+        network.kind != Kind::Virtual
+            && network.gateway
+            && (network.category == Category::Private || network.may_be_own())
+    });
     match (real.next(), real.next()) {
         (Some(network), None) => Some(network),
         _ => None,
@@ -253,6 +349,9 @@ struct Change {
     network: Option<Chosen>,
     /// For a page turned on with no network chosen.
     first: Option<Chosen>,
+    /// [`Chosen::own`] and [`Chosen::wide`], of the network with this ID.
+    own: Option<(String, bool)>,
+    wide: Option<(String, bool)>,
 }
 
 impl Change {
@@ -263,6 +362,8 @@ impl Change {
             port: next.port.or(self.port),
             network: next.network.or(self.network),
             first: next.first.or(self.first),
+            own: next.own.or(self.own),
+            wide: next.wide.or(self.wide),
         }
     }
 
@@ -270,10 +371,21 @@ impl Change {
         config.enabled = self.enabled.unwrap_or(config.enabled);
         config.port = self.port.unwrap_or(config.port);
         if let Some(network) = &self.network {
-            config.network = Some(network.clone());
+            match &mut config.network {
+                // The same again: what the user said of it holds.
+                Some(chosen) if chosen.id == network.id => chosen.name.clone_from(&network.name),
+                chosen => *chosen = Some(network.clone()),
+            }
         }
         if config.enabled && config.network.is_none() {
             config.network.clone_from(&self.first);
+        }
+        if let Some(chosen) = &mut config.network {
+            for (said, flag) in [(&self.own, &mut chosen.own), (&self.wide, &mut chosen.wide)] {
+                if let Some((_, said)) = said.as_ref().filter(|(id, _)| *id == chosen.id) {
+                    *flag = *said;
+                }
+            }
         }
     }
 }
@@ -294,8 +406,8 @@ struct Worker<S> {
     state_dir: PathBuf,
     dispatch: Dispatch,
     changed: Box<dyn Fn() + Send>,
-    /// What the firewall said about a port and an address.
-    firewall: Option<(Place, Firewall)>,
+    /// What the firewall said, and what of.
+    firewall: Option<((Place, Category), Firewall)>,
     /// The page's folder is the user's alone.
     private: bool,
     /// What could not be written yet: it holds for this RVP, whatever the
@@ -349,6 +461,9 @@ impl<S: System> Worker<S> {
         match order {
             Order::Stop => return false,
             Order::Enable(enabled) => {
+                // While the page is off nothing looks at them.
+                let networks = self.system.networks();
+                lock(&self.shown).networks = networks;
                 let first = likely(&lock(&self.shown).networks).map(Chosen::from);
                 self.choose(Change {
                     enabled: Some(enabled),
@@ -357,30 +472,49 @@ impl<S: System> Worker<S> {
                 });
             }
             Order::Choose(id) => {
-                let chosen = lock(&self.shown)
-                    .networks
-                    .iter()
-                    .find(|network| network.id == id)
-                    .map(Chosen::from);
+                let (chosen, other) = {
+                    let shown = lock(&self.shown);
+                    let chosen = shown.networks.iter().find(|network| network.id == id);
+                    let before = shown.config.network.as_ref();
+                    (
+                        chosen.map(Chosen::from),
+                        before.is_none_or(|before| before.id != id),
+                    )
+                };
                 if chosen.is_some() {
+                    // Another network begins without a word of the user's,
+                    // also when an earlier one of it is still in the file.
+                    let nothing = other.then_some((id, false));
                     self.choose(Change {
                         network: chosen,
+                        own: nothing.clone(),
+                        wide: nothing,
                         ..Change::default()
                     });
                 }
             }
+            Order::Own(id, own) => self.choose(Change {
+                own: Some((id, own)),
+                ..Change::default()
+            }),
+            Order::Wide(id, wide) => self.choose(Change {
+                wide: Some((id, wide)),
+                ..Change::default()
+            }),
             Order::Port(port) => self.choose(Change {
                 port: Some(port.max(MIN_PORT)),
                 ..Change::default()
             }),
             Order::OpenFirewall => {
-                let (port, blocked) = {
+                let (reach, blocked) = {
                     let shown = lock(&self.shown);
                     let blocked = shown.idle == Some(Idle::FirewallBlocked);
-                    (shown.config.port, blocked)
+                    (reach(&shown.config, &shown.networks), blocked)
                 };
-                let answer = self.system.open_firewall(port, blocked);
-                lock(&self.shown).problem = answer.err();
+                if let Some(reach) = reach {
+                    let answer = self.system.open_firewall(reach, blocked);
+                    lock(&self.shown).problem = answer.err();
+                }
                 self.firewall = None;
             }
             Order::Remove(id) => {
@@ -423,34 +557,41 @@ impl<S: System> Worker<S> {
         let mut asked = None;
         let decided = {
             let system = &mut self.system;
-            let place = config.network.as_ref().and_then(|chosen| {
-                let network = networks.iter().find(|network| network.id == chosen.id)?;
-                Some(Place {
-                    address: SocketAddrV4::new(network.address, config.port),
-                    prefix: network.prefix,
-                })
-            });
             decide(&config, &networks, || {
-                if let (Some((at, firewall)), Some(place)) = (known, place)
-                    && at == place
+                let (Some((chosen, network)), Some(reach)) =
+                    (found(&config, &networks), reach(&config, &networks))
+                else {
+                    return Firewall::Closed;
+                };
+                let of = (network.place(config.port, chosen.wide), network.category);
+                if let Some((before, firewall)) = known
+                    && before == of
                 {
                     return firewall;
                 }
-                let firewall = system.firewall(config.port);
-                asked = place.map(|place| (place, firewall));
+                let firewall = system.firewall(reach);
+                asked = Some((of, firewall));
                 firewall
             })
         };
         if asked.is_some() {
-            self.firewall = asked;
+            // One that is shut only the user can open, in Windows' settings,
+            // and RVP is told nothing of it: each look asks again.
+            self.firewall = asked.filter(|(_, firewall)| *firewall != Firewall::Shut);
         }
         let was = running.as_deref().map(Server::place);
         let (server, idle) = match decided {
             Ok(place) if was == Some(place) => (running, None),
             Ok(place) => {
-                // The old one lets its port go first.
+                // The old one lets its port go first, once the window's
+                // thread, which may be reading it, is done with it.
                 lock(&self.shown).server = None;
-                drop(running);
+                if let Some(running) = running {
+                    let patience = Instant::now() + LET_GO;
+                    while Arc::strong_count(&running) > 1 && Instant::now() < patience {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                }
                 match Server::start(place, &self.state_dir, files, Arc::clone(&self.dispatch)) {
                     Ok(server) => (Some(Arc::new(server)), None),
                     Err(error) => (None, Some(Idle::Failed(error.to_string()))),
@@ -512,6 +653,18 @@ fn view(shown: &Shown) -> View {
         config: shown.config.clone(),
         networks: shown.networks.clone(),
         idle: shown.idle.clone(),
+        ask_own: found(&shown.config, &shown.networks).is_some_and(|(_, network)| {
+            network.category != Category::Private && network.may_be_own()
+        }),
+        subnet: shown
+            .server
+            .as_ref()
+            .map(|server| server.place())
+            .filter(|place| !place.wide)
+            .map(|place| {
+                let first = subnet(*place.address.ip(), place.prefix);
+                format!("{first}/{}", place.prefix)
+            }),
         url: shown.server.as_ref().map(|server| server.url()),
         phones: shown
             .phones
@@ -595,6 +748,16 @@ impl Service {
         self.order(Order::Choose(id.to_owned()));
     }
 
+    /// Whether the network `id`, the chosen one the user saw, is their own.
+    pub fn set_own(&self, id: &str, own: bool) {
+        self.order(Order::Own(id.to_owned(), own));
+    }
+
+    /// Whether phones in other subnets of that network are let in.
+    pub fn set_wide(&self, id: &str, wide: bool) {
+        self.order(Order::Wide(id.to_owned(), wide));
+    }
+
     pub fn set_port(&self, port: u16) {
         self.order(Order::Port(port));
     }
@@ -671,7 +834,18 @@ mod tests {
             prefix: 8,
             kind: Kind::Wifi,
             gateway: true,
-            public: false,
+            category: Category::Private,
+            known: true,
+        }
+    }
+
+    /// One at home that Windows calls public.
+    fn unconfirmed(id: &str) -> Network {
+        Network {
+            address: Ipv4Addr::new(10, 0, 0, 3),
+            prefix: 24,
+            category: Category::Public,
+            ..network(id, 1)
         }
     }
 
@@ -684,6 +858,7 @@ mod tests {
             network: Some(Chosen {
                 id: "home".to_owned(),
                 name: "home net".to_owned(),
+                ..Chosen::default()
             }),
         };
         let open = || Firewall::Open;
@@ -693,6 +868,7 @@ mod tests {
         for (firewall, idle) in [
             (Firewall::Closed, Idle::FirewallClosed),
             (Firewall::Blocked, Idle::FirewallBlocked),
+            (Firewall::Shut, Idle::FirewallShut),
         ] {
             assert_eq!(decide(&config, &[home.clone()], || firewall), Err(idle));
         }
@@ -703,7 +879,9 @@ mod tests {
             decide(&config, &[network("other", 2)], never),
             Err(Idle::Away)
         );
-        home.public = true;
+        // One with other addresses than local ones cannot be the user's.
+        home.category = Category::Public;
+        config.network.as_mut().unwrap().own = true;
         assert_eq!(decide(&config, &[home.clone()], never), Err(Idle::Public));
         config.network = None;
         assert_eq!(
@@ -712,6 +890,106 @@ mod tests {
         );
         config.enabled = false;
         assert_eq!(decide(&config, &[home], never), Err(Idle::Off));
+    }
+
+    #[test]
+    fn a_public_network_is_the_users_own_only_by_their_word() {
+        let mut config = Config {
+            enabled: true,
+            port: 50_000,
+            network: Some(Chosen::from(&unconfirmed("home"))),
+        };
+        let never = || panic!("asked");
+        for category in [Category::Public, Category::Domain] {
+            let home = Network {
+                category,
+                ..unconfirmed("home")
+            };
+            config.network.as_mut().unwrap().own = false;
+            assert_eq!(
+                decide(&config, std::slice::from_ref(&home), never),
+                Err(Idle::Unconfirmed)
+            );
+            config.network.as_mut().unwrap().own = true;
+            let place = decide(&config, &[home], || Firewall::Open).unwrap();
+            assert_eq!(place.address.to_string(), "10.0.0.3:50000");
+            assert!(!place.wide);
+        }
+        // The word is for that network alone.
+        assert_eq!(
+            decide(&config, &[unconfirmed("cafe")], never),
+            Err(Idle::Away)
+        );
+        // One that another could be taken for, or not all local.
+        let mut unsure = unconfirmed("home");
+        unsure.known = false;
+        assert_eq!(decide(&config, &[unsure], never), Err(Idle::Public));
+        for (address, prefix, local) in [
+            ([10, 1, 2, 3], 8, true),
+            ([10, 1, 2, 3], 7, false),
+            ([172, 31, 0, 9], 12, true),
+            ([172, 32, 0, 9], 16, false),
+            ([192, 168, 1, 5], 16, true),
+            ([192, 168, 1, 5], 15, false),
+            ([192, 168, 1, 5], 32, true),
+            ([192, 168, 1, 5], 0, false),
+            ([100, 64, 0, 1], 10, false),
+            ([203, 0, 113, 5], 24, false),
+        ] {
+            let network = Network {
+                address: address.into(),
+                prefix,
+                ..unconfirmed("home")
+            };
+            assert_eq!(network.may_be_own(), local, "{address:?}/{prefix}");
+        }
+    }
+
+    /// What the user said of a network goes with that network.
+    #[test]
+    fn a_word_holds_for_one_network() {
+        let (home, other) = (unconfirmed("home"), unconfirmed("other"));
+        let said = |id: &str| Some((id.to_owned(), true));
+        let mut config = Config::default();
+        Change {
+            enabled: Some(true),
+            first: Some(Chosen::from(&home)),
+            ..Change::default()
+        }
+        .and(Change {
+            own: said("home"),
+            ..Change::default()
+        })
+        .and(Change {
+            wide: said("home"),
+            ..Change::default()
+        })
+        .make(&mut config);
+        let flags = |config: &Config| {
+            let chosen = config.network.clone().unwrap();
+            (chosen.id, chosen.own, chosen.wide)
+        };
+        assert_eq!(flags(&config), ("home".to_owned(), true, true));
+        let choose = |network: &Network| Change {
+            network: Some(Chosen::from(network)),
+            ..Change::default()
+        };
+        choose(&home).make(&mut config);
+        assert_eq!(flags(&config), ("home".to_owned(), true, true));
+        // Said of a network that is not the chosen one (any more).
+        choose(&other)
+            .and(Change {
+                own: said("home"),
+                ..Change::default()
+            })
+            .make(&mut config);
+        assert_eq!(flags(&config), ("other".to_owned(), false, false));
+        // A file of an earlier RVP.
+        let before: Config = serde_json::from_str(
+            r#"{"enabled":true,"port":50000,"network":{"id":"a","name":"b"}}"#,
+        )
+        .unwrap();
+        assert_eq!(flags(&before), ("a".to_owned(), false, false));
     }
 
     #[test]
@@ -730,8 +1008,10 @@ mod tests {
         all.retain(|network| network.id != "home" && network.id != "office");
         assert_eq!(likely(&all), None);
         let mut cafe = network("cafe", 5);
-        cafe.public = true;
+        cafe.category = Category::Public;
         assert_eq!(likely(&[cafe]), None);
+        // The user is asked whether it is their own.
+        assert!(likely(&[unconfirmed("home")]).is_some());
     }
 
     /// The system as a test sets it.
@@ -741,10 +1021,10 @@ mod tests {
         fn networks(&mut self) -> Vec<Network> {
             self.0.lock().unwrap().0.clone()
         }
-        fn firewall(&mut self, _: u16) -> Firewall {
+        fn firewall(&mut self, _: Reach) -> Firewall {
             self.0.lock().unwrap().1
         }
-        fn open_firewall(&mut self, _: u16, block: bool) -> Result<(), String> {
+        fn open_firewall(&mut self, _: Reach, block: bool) -> Result<(), String> {
             let mut system = self.0.lock().unwrap();
             assert_eq!(block, system.1 == Firewall::Blocked);
             system.1 = Firewall::Open;
@@ -808,10 +1088,18 @@ mod tests {
         service.look();
         let view = until(&service, |view| view.url.is_some());
         assert_eq!(view.url, Some(format!("http://127.0.0.3:{port}/")));
+        assert_eq!(view.subnet.as_deref(), Some("127.0.0.0/8"));
+        // Phones of other subnets, by the user's word.
+        service.set_wide("cafe", true);
+        service.set_wide("home", true);
+        let view = until(&service, |view| view.url.is_some() && view.subnet.is_none());
+        assert_eq!(view.idle, None);
+        assert!(view.config.network.unwrap().wide);
         service.choose("cafe");
-        until(&service, |view| {
+        let view = until(&service, |view| {
             view.url == Some(format!("http://127.0.0.1:{port}/"))
         });
+        assert_eq!(view.subnet.as_deref(), Some("127.0.0.0/8"));
         // What was chosen holds after a restart.
         drop(service);
         let service = start();
@@ -835,6 +1123,75 @@ mod tests {
         service.look();
         until(&service, |view| view.idle == Some(Idle::Off));
         drop(second);
+        drop(service);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RVP is told nothing of a firewall the user opens in Windows.
+    #[test]
+    fn a_firewall_that_was_shut_is_asked_again() {
+        let dir = std::env::temp_dir().join(format!("rvp-phone-shut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let system = Arc::new(Mutex::new((vec![network("home", 7)], Firewall::Shut)));
+        let service = Service::start(
+            &dir,
+            Files::default(),
+            Fake(Arc::clone(&system)),
+            Arc::new(|_, _| {}),
+            || {},
+        )
+        .unwrap();
+        service.set_port(60_000 + u16::try_from(std::process::id() % 5_000).unwrap());
+        service.enable(true);
+        until(&service, |view| view.idle == Some(Idle::FirewallShut));
+        system.lock().unwrap().1 = Firewall::Open;
+        until(&service, |view| view.url.is_some());
+        drop(service);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What the user took back does not come back with the file.
+    #[test]
+    fn a_word_taken_back_stays_so() {
+        let dir = std::env::temp_dir().join(format!("rvp-phone-word-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let networks = vec![unconfirmed("home"), unconfirmed("other")];
+        let system = Arc::new(Mutex::new((networks, Firewall::Closed)));
+        let service = Service::start(
+            &dir,
+            Files::default(),
+            Fake(system),
+            Arc::new(|_, _| {}),
+            || {},
+        )
+        .unwrap();
+        service.enable(true);
+        service.choose("home");
+        service.set_own("home", true);
+        service.set_wide("home", true);
+        until(&service, |view| view.idle == Some(Idle::FirewallClosed));
+        let file = config_file(&dir);
+        let written = std::fs::read(&file).unwrap();
+        // Neither read nor written for a while.
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        service.choose("other");
+        service.set_own("other", true);
+        service.choose("home");
+        let back = |view: &View| {
+            let chosen = view.config.network.as_ref().unwrap();
+            chosen.id == "home" && !chosen.own && !chosen.wide
+        };
+        let view = until(&service, |view| view.problem.is_some() && back(view));
+        assert_eq!(view.idle, Some(Idle::Unconfirmed));
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, written).unwrap();
+        service.look();
+        let view = until(&service, |view| view.problem.is_none());
+        assert!(back(&view), "{view:?}");
+        assert_eq!(read_config(&dir).unwrap(), view.config);
         drop(service);
         let _ = std::fs::remove_dir_all(&dir);
     }

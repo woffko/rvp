@@ -483,19 +483,21 @@ ApplicationWindow {
         wrapMode: Text.Wrap
         Layout.fillWidth: true
     }
-    component Check: CheckBox {
-        id: check
-        property string path
-        // Long texts (translations) wrap within the page instead of
-        // widening it past the window (M19).
+    // Long texts (translations) wrap within the page instead of widening it
+    // past the window (M19).
+    component WrappedCheck: CheckBox {
+        id: wrapped
         Layout.fillWidth: true
         contentItem: Label {
             textFormat: Text.PlainText
-            text: check.text
+            text: wrapped.text
             wrapMode: Text.Wrap
-            leftPadding: check.indicator.width + check.spacing
+            leftPadding: wrapped.indicator.width + wrapped.spacing
             verticalAlignment: Text.AlignVCenter
         }
+    }
+    component Check: WrappedCheck {
+        property string path
         checked: win.value(path) === true
         onToggled: win.set(path, checked)
     }
@@ -3701,6 +3703,9 @@ ApplicationWindow {
                         readonly property bool shown: win.visible && win.currentKey === "remote"
                         readonly property var pairing: phone.pairing || ({ "step": "none" })
                         readonly property var networks: phone.networks || []
+                        readonly property var chosen: phone.config && phone.config.network ? phone.config.network : null
+                        // True also while the PC is not in it.
+                        readonly property bool hasRouter: chosen === null || networks.every(network => network.id !== chosen.id || network.gateway)
                         function order(name, value) {
                             win.player.phone_order(name, value === undefined ? "" : String(value))
                             phone = JSON.parse(win.player.phone_info())
@@ -3727,18 +3732,9 @@ ApplicationWindow {
                             onTriggered: remotePage.phone = JSON.parse(win.player.phone_info())
                         }
                         Heading { text: qsTr("Remote control in the phone's browser") }
-                        CheckBox {
-                            id: phoneOn
+                        WrappedCheck {
                             objectName: "phone-enabled"
-                            Layout.fillWidth: true
                             text: qsTr("Let phones in this computer's network control RVP")
-                            contentItem: Label {
-                                textFormat: Text.PlainText
-                                text: phoneOn.text
-                                wrapMode: Text.Wrap
-                                leftPadding: phoneOn.indicator.width + phoneOn.spacing
-                                verticalAlignment: Text.AlignVCenter
-                            }
                             checked: remotePage.phone.config !== undefined && remotePage.phone.config.enabled
                             onToggled: remotePage.order("enable", checked ? 1 : 0)
                         }
@@ -3773,6 +3769,26 @@ ApplicationWindow {
                                 onActivated: (index) => remotePage.order("network", ids[index])
                             }
                         }
+                        WrappedCheck {
+                            objectName: "phone-own"
+                            visible: remotePage.phone.ask_own === true
+                            text: qsTr("This network is my own: let phones in although Windows does not treat it as private")
+                            checked: remotePage.chosen !== null && remotePage.chosen.own
+                            onToggled: remotePage.order("own", (checked ? "1 " : "0 ") + remotePage.chosen.id)
+                        }
+                        WrappedCheck {
+                            id: phoneWide
+                            objectName: "phone-wide"
+                            visible: remotePage.chosen !== null
+                            text: qsTr("Also let in phones from other subnets of my network (local addresses only)")
+                            checked: remotePage.chosen !== null && remotePage.chosen.wide
+                            onToggled: remotePage.order("wide", (checked ? "1 " : "0 ") + remotePage.chosen.id)
+                        }
+                        Note {
+                            objectName: "phone-no-router"
+                            visible: remotePage.chosen !== null && !remotePage.hasRouter
+                            text: qsTr("This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.")
+                        }
                         RowLayout {
                             Label {
                                 text: qsTr("Port")
@@ -3805,9 +3821,11 @@ ApplicationWindow {
                                 switch (idle) {
                                 case "no-network": return qsTr("Choose the network your phone is in.")
                                 case "away": return qsTr("Off while this computer is not in the network %1.").arg(names)
+                                case "unconfirmed": return qsTr("Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.")
                                 case "public": return qsTr("Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.")
                                 case "firewall-closed": return qsTr("Off: Windows' firewall does not let phones reach RVP.")
                                 case "firewall-blocked": return qsTr("Off: a rule in Windows' firewall blocks RVP.")
+                                case "firewall-shut": return qsTr("Off: Windows' firewall is set to block all incoming connections in networks of this kind.")
                                 }
                                 if (idle && idle.failed !== undefined)
                                     return qsTr("Cannot listen: %1").arg(idle.failed)
@@ -3827,7 +3845,7 @@ ApplicationWindow {
                         }
                         Note {
                             visible: ["firewall-closed", "firewall-blocked"].indexOf(remotePage.phone.idle) >= 0
-                            text: qsTr("Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.")
+                            text: qsTr("Windows asks for an administrator, then lets devices in your network reach RVP on port %1.")
                                 .arg(remotePage.phone.config ? remotePage.phone.config.port : "")
                         }
                         Button {
@@ -3865,6 +3883,13 @@ ApplicationWindow {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 Note { text: qsTr("Scan this code with the phone's camera and open the address it shows. The code serves one phone.") }
+                                Note {
+                                    visible: text !== ""
+                                    text: remotePage.phone.subnet && remotePage.hasRouter
+                                        ? qsTr("Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.")
+                                            .arg(remotePage.phone.subnet).arg(phoneWide.text)
+                                        : ""
+                                }
                                 Note {
                                     text: qsTr("If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.")
                                         .arg(remotePage.phone.config ? remotePage.phone.config.port : "")

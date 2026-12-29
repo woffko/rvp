@@ -1439,10 +1439,16 @@ Unified Remote remote and the API on 127.0.0.1 (M15) stay as they are.
     preselected. RVP remembers the network, not the address, answers its
     subnet only, stops when the PC leaves it and starts again when the PC
     is back.
-  - On Windows it runs only while Windows calls the network private. A new
-    Wi-Fi network is public there until the user changes that: the page
-    says so and opens that Windows setting. On Linux the user's choice of
-    the network decides.
+  - A home may have several subnets with a router between them: by the
+    user's word RVP also answers every local address (RFC 1918).
+  - In a network Windows does not call private it runs only once the user
+    said that it is their own (the owner, 2026-12-29: no change of
+    Windows' setting should be needed). The word is for that network
+    alone, which must have local addresses and an identity of its own (of
+    a wired one Windows cannot identify: that network card with that
+    subnet and router): local addresses alone say nothing, since a café
+    has the same ones. On
+    Linux the user's choice of the network decides.
 - **Rules.**
   - Every request that reads or changes anything is signed with the
     phone's key over a one-time nonce, as M15's are, and names the phone;
@@ -1481,8 +1487,9 @@ Unified Remote remote and the API on 127.0.0.1 (M15) stay as they are.
     fixed address in the router, or it also gives out a `.local` name,
     which not every phone finds. How a home screen icon keeps the key (on
     an iPhone it does not share the browser's storage).
-  - The Windows firewall rule: RVP's program, private networks, the local
-    subnet, one administrator prompt, made before RVP first listens;
+  - The Windows firewall rule: RVP's program, private networks (and public
+    ones where the user's own is one), the local subnet or every local
+    address, one administrator prompt, made before RVP first listens;
     otherwise Windows asks by itself, and a refusal leaves a block rule
     that wins. Finding such a rule, a portable copy that moved, removing
     the rule, and what to tell users of a firewall on Linux.

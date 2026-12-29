@@ -5392,6 +5392,34 @@ in %2 Sekunden</translation>
             <translation>A: Abspielen/Pause, B: Vollbild, X: Stumm, Y: Wiedergabe-Info, Schultertasten: vorheriger und nächster Eintrag, Back: Wiedergabe beenden, Start: Abspielen/Pause, Steuerkreuz auf und ab: Lautstärke, links und rechts: Spulen. Unter Windows XInput, unter Linux die Joystick-Geräte des Kernels.</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>Dies ist mein eigenes Netzwerk: Smartphones zulassen, auch wenn Windows es nicht als privat behandelt</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>Auch Smartphones aus anderen Subnetzen meines Netzwerks zulassen (nur lokale Adressen)</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>Dieses Netzwerk hat keinen Router, daher können nur Smartphones in seinem eigenen Subnetz auf RVP zugreifen. Wenn sich Ihr Smartphone in einem anderen Subnetz befindet, wählen Sie das Netzwerk aus, das einen Router hat.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>Aus: Windows behandelt dieses Netzwerk nicht als privates Netzwerk. Wenn es Ihr eigenes ist und nicht das eines Hotels oder Cafés, aktivieren Sie oben das entsprechende Kontrollkästchen.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>Aus: Die Windows-Firewall ist so eingestellt, dass sie in Netzwerken dieser Art alle eingehenden Verbindungen blockiert.</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows verlangt die Zustimmung eines Administrators und lässt dann Geräte in Ihrem Netzwerk über Port %1 auf RVP zugreifen.</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>Nur Smartphones im Subnetz %1 können die Seite öffnen. Wenn Ihr Smartphone seine Adresse aus einem anderen Subnetz erhält, aktivieren Sie oben „%2“.</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>Funktioniert, solange RVP läuft, und nur für gekoppelte Smartphones in diesem Netzwerk. Die Seite ist nicht verschlüsselt: Andere im Netzwerk können sehen, was abgespielt wird und welche Namen in Ihren Playlists stehen, und wer den Datenverkehr der Seite verändern kann, könnte RVP anstelle eines gekoppelten Smartphones steuern. Aktivieren Sie die Fernsteuerung nur in einem Netzwerk, dem Sie vertrauen. Ein Smartphone, das 90 Tage lang nicht verwendet wurde, wird entfernt.</translation>
         </message>
@@ -5494,10 +5522,6 @@ in %2 Sekunden</translation>
         <message>
             <source>Let phones in…</source>
             <translation>Zugriff zulassen…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows verlangt die Zustimmung eines Administrators und lässt dann Geräte in privaten Netzwerken über Port %1 auf RVP zugreifen.</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

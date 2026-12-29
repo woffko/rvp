@@ -5392,6 +5392,34 @@ in %2 seconds</source>
             <translation>A で再生/一時停止、B で全画面、X でミュート、Y で再生情報、ショルダーボタンで前/次、Back で再生を終了、Start で再生/一時停止、方向パッドの上下で音量、左右でシークします。Windows では XInput、Linux ではカーネルのジョイスティックデバイスを使います。</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>これは自分のネットワークなので、Windows で「プライベート」に設定されていなくてもスマートフォンの接続を許可</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>自分のネットワーク内の別のサブネットにあるスマートフォンの接続も許可 (ローカルアドレスのみ)</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>このネットワークにはルーターがないため、RVP に接続できるのは同じサブネット内のスマートフォンだけです。スマートフォンが別のサブネットにある場合は、ルーターのあるネットワークを選択してください。</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>オフ: Windows でこのネットワークが「プライベート」に設定されていません。ホテルやカフェなどのネットワークではなく、自分のネットワークである場合は、上の該当するチェックボックスをオンにしてください。</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>オフ: Windows のファイアウォールが、この種類のネットワークで着信接続をすべてブロックするように設定されています。</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows が管理者の許可を求めます。許可すると、自分のネットワーク内のデバイスがポート %1 で RVP に接続できるようになります。</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>このアドレスを開けるのは、サブネット %1 内のスマートフォンだけです。スマートフォンの IP アドレスが別のサブネットのものである場合は、上の「%2」をオンにしてください。</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>RVP の実行中に、このネットワークにあるペアリング済みのスマートフォンからのみ使えます。通信は暗号化されません。ネットワーク内のほかの人は再生中の内容やプレイリスト内の名前を見ることができ、通信を改ざんできる人は、ペアリング済みのスマートフォンになりすまして RVP を操作できる可能性があります。信頼できるネットワークでのみオンにしてください。90 日間使われなかったスマートフォンは一覧から削除されます。</translation>
         </message>
@@ -5494,10 +5522,6 @@ in %2 seconds</source>
         <message>
             <source>Let phones in…</source>
             <translation>接続を許可…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows が管理者の許可を求めます。許可すると、プライベートネットワークのデバイスがポート %1 で RVP に接続できるようになります。</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

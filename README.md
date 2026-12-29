@@ -154,7 +154,9 @@ audio and subtitle tracks and their delays, speed, and your albums.
 
 1. In RVP open Preferences > Remote Control, let phones control RVP and
    choose your network. On Windows, press **Let phones in…** once if RVP
-   says that the firewall holds them back.
+   says that the firewall holds them back. If Windows calls your home
+   network public, say in RVP that it is your own; if your phone is in
+   another subnet, let in the other subnets too.
 2. Press **Pair a phone…** and scan the QR code with the phone's camera.
 3. RVP shows four digits. When the phone shows the same ones, press
    **Allow**.

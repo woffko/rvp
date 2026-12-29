@@ -9,7 +9,8 @@
 #    (shell/src/networks.rs): they make rules for the test program alone and
 #    remove them; an administrator's session gets no prompt.
 # 2. The self-test (`--selftest=m21`, shell/qml/SelfTestM21.qml) in the
-#    VM's network.
+#    VM's network, then as if Windows called that network public. Each run
+#    begins without a rule for RVP and makes its own, which goes at the end.
 #    Then the access rules of the folder with the phones' keys.
 # 3. With -Serve SECONDS only the self-test that waits for a browser
 #    elsewhere in the network: pass this script's output to
@@ -44,18 +45,40 @@ if ($Serve -eq 0) {
         Write-Host "no ${Tests}: the firewall's rule is not checked"
     }
 }
-Remove-Item -Recurse -Force C:\rvp-test\state, C:\rvp-test\config, $out -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force C:\rvp-test\config, $out | Out-Null
-Set-Content -Path C:\rvp-test\config\settings.json -Value '{ "ipc-server": "", "general": { "check-updates": false } }' -Encoding ascii
-$all = @('--selftest=m21', "--out=$out", '--mpv-options=ao=null')
-if ($Serve -gt 0) { $all += "--phone-serve=$Serve" }
-$all += "$bundle\fixture-60s.mkv"
-$failed = $true
-& "$PSScriptRoot\run.ps1" -Exe $Exe -Extra $all | ForEach-Object {
-    if ($_ -match '^failures=0') { $failed = $false }
-    if ($_ -match '^check |^failures|^exit|^m21_') { Write-Host $_ }
+function Remove-Rule {
+    netsh advfirewall firewall delete rule name='RVP remote control page' program="$Exe" | Out-Null
 }
-Check 'm21_self_test' (-not $failed)
+function Show-Rule {
+    $rules = (New-Object -ComObject HNetCfg.FwPolicy2).Rules
+    @($rules | Where-Object { $_.Name -eq 'RVP remote control page' -and $_.ApplicationName -eq $Exe } |
+        ForEach-Object { "profiles $($_.Profiles) port $($_.LocalPorts) from $($_.RemoteAddresses)" }) -join '; '
+}
+$runs = if ($Serve -gt 0) { , @("--phone-serve=$Serve") } else { @(), @('--phone-public') }
+foreach ($more in $runs) {
+    Remove-Item -Recurse -Force C:\rvp-test\state, C:\rvp-test\config, $out -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force C:\rvp-test\config, $out | Out-Null
+    Set-Content -Path C:\rvp-test\config\settings.json -Value '{ "ipc-server": "", "general": { "check-updates": false } }' -Encoding ascii
+    Remove-Rule
+    $all = @('--selftest=m21', "--out=$out", '--mpv-options=ao=null', '--phone-firewall=1') + $more + "$bundle\fixture-60s.mkv"
+    $failed = $true
+    & "$PSScriptRoot\run.ps1" -Exe $Exe -Extra $all | ForEach-Object {
+        if ($_ -match '^failures=0') { $failed = $false }
+        if ($_ -match '^check |^failures|^exit|^m21_') { Write-Host $_ }
+    }
+    Check 'm21_self_test' (-not $failed) "$more"
+    # Private networks and, in the second run, public ones; the local
+    # addresses, since the test lets in other subnets. A firewall that is
+    # off for such networks needs no rule.
+    $public = $more -contains '--phone-public'
+    $rule = Show-Rule
+    if ("$((Get-NetFirewallProfile -Name $(if ($public) { 'Public' } else { 'Private' })).Enabled)" -eq 'True') {
+        Check 'm21_rule' ($rule.StartsWith($(if ($public) { 'profiles 6 ' } else { 'profiles 2 ' })) -and
+            $rule -match '10\.0\.0\.0/' -and $rule -match 'LocalSubnet' -and $rule -notmatch ';') $rule
+    } else {
+        Check 'm21_no_rule_needed' ($rule -eq '') $rule
+    }
+    Remove-Rule
+}
 # The folder with the phones' keys: the user and SYSTEM alone, by rules of
 # its own, which its files take from it.
 $keys = 'C:\rvp-test\state\phone-page'

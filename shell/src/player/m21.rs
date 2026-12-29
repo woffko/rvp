@@ -68,6 +68,8 @@ impl qobject::Player {
     pub(crate) fn phone_texts(mut self: Pin<&mut Self>, texts: &QString) {
         let thread = self.qt_thread();
         let changed = self.qt_thread();
+        let option = |name: &str| self.has_option(&QString::from(name));
+        let all_public = option("selftest") && option("phone-public");
         let Some(core) = self.as_mut().core_mut() else {
             return;
         };
@@ -87,7 +89,7 @@ impl qobject::Player {
         let service = Service::start(
             core.app.state_dir(),
             files,
-            Computer::new(),
+            Computer::new(all_public),
             dispatch,
             move || {
                 // A page that has just begun to listen needs its first state.
@@ -152,10 +154,12 @@ impl qobject::Player {
     }
 
     /// The Remote Control page's orders: `enable` ("1" or "0"), `network`
-    /// (its ID), `port`, `firewall` (lets phones in, with the system's
-    /// question), `look` (reads the networks again), `code` (a new QR
-    /// code), `hide` (takes it back), `allow` and `refuse` (a phone's ID)
-    /// and `remove` (the same of a paired one).
+    /// (its ID), `own` and `wide` ("1" or "0": the chosen network is the
+    /// user's own, phones of other subnets are let in), `port`, `firewall`
+    /// (lets phones in, with the system's question), `look` (reads the
+    /// networks again), `code` (a new QR code), `hide` (takes it back),
+    /// `allow` and `refuse` (a phone's ID) and `remove` (the same of a
+    /// paired one).
     pub(crate) fn phone_order(mut self: Pin<&mut Self>, order: &QString, value: &QString) {
         let Some(core) = self.as_mut().core_mut() else {
             return;
@@ -168,6 +172,17 @@ impl qobject::Player {
         match order.to_string().as_str() {
             "enable" => service.enable(value == "1"),
             "network" => service.choose(&value),
+            // `1` or `0` and the network the user saw.
+            "own" | "wide" => {
+                if let Some((on, id)) = value.split_once(' ') {
+                    let set = if order.to_string() == "own" {
+                        Service::set_own
+                    } else {
+                        Service::set_wide
+                    };
+                    set(service, id, on == "1");
+                }
+            }
             "port" => {
                 if let Ok(port) = value.parse() {
                     service.set_port(port);

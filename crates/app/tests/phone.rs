@@ -38,6 +38,7 @@ impl Rig {
             Place {
                 address: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0),
                 prefix: 8,
+                wide: false,
             },
             &dir,
             Files {
@@ -358,6 +359,7 @@ fn a_port_another_program_has_is_left_alone() {
     let place = Place {
         address: SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
         prefix: 8,
+        wide: false,
     };
     let server = Server::start(place, &dir, Files::default(), Arc::new(|_, _| {}));
     assert_eq!(

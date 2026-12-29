@@ -5392,6 +5392,34 @@ in %2 seconds</source>
             <translation>A 键播放/暂停，B 键全屏，X 键静音，Y 键显示播放信息，肩键切换上一个和下一个，Back 键关闭媒体，Start 键播放/暂停，方向键上下调节音量、左右定位。Windows 使用 XInput，Linux 使用内核的游戏杆设备。</translation>
         </message>
         <message>
+            <source>This network is my own: let phones in although Windows does not treat it as private</source>
+            <translation>这是我自己的网络：即使 Windows 未将其设为专用网络，也允许手机连接</translation>
+        </message>
+        <message>
+            <source>Also let in phones from other subnets of my network (local addresses only)</source>
+            <translation>也允许我的网络中其他子网的手机连接（仅限局域网地址）</translation>
+        </message>
+        <message>
+            <source>This network has no router, so only phones in its own subnet can reach RVP. If your phone is in another one, choose the network with the router.</source>
+            <translation>此网络没有路由器，因此只有同一子网中的手机才能访问 RVP。如果手机在其他子网中，请选择有路由器的网络。</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
+            <translation>已关闭：Windows 未将此网络设为专用网络。如果这是您自己的网络，而不是酒店或咖啡馆等场所的网络，请勾选上方的相应选项。</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall is set to block all incoming connections in networks of this kind.</source>
+            <translation>已关闭：Windows 防火墙已设为阻止此类网络中的所有入站连接。</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices in your network reach RVP on port %1.</source>
+            <translation>Windows 会请求管理员授权，然后允许您网络中的设备通过端口 %1 访问 RVP。</translation>
+        </message>
+        <message>
+            <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
+            <translation>只有子网 %1 中的手机才能打开此地址。如果手机的 IP 地址属于其他子网，请勾选上方的“%2”。</translation>
+        </message>
+        <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
             <translation>仅在 RVP 运行时可用，且仅限此网络中已配对的手机。页面未加密：网络中的其他人可以看到正在播放的内容和播放列表中的名称，能够篡改页面流量的人则可能代替已配对的手机控制 RVP。仅应在您信任的网络中启用。90 天未使用的手机会被移除。</translation>
         </message>
@@ -5494,10 +5522,6 @@ in %2 seconds</source>
         <message>
             <source>Let phones in…</source>
             <translation>允许手机连接…</translation>
-        </message>
-        <message>
-            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
-            <translation>Windows 会请求管理员授权，然后允许专用网络中的设备通过端口 %1 访问 RVP。</translation>
         </message>
         <message>
             <source>Pair a phone…</source>

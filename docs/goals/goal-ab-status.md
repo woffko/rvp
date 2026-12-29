@@ -34,9 +34,18 @@ and a certificate.
 - **A home screen icon** on an iPhone may open the page apart from the
   browser, without its storage and so without the key: a bookmark in the
   browser keeps it.
+- **Public networks and other subnets.** Windows calls many home networks
+  public, and a phone may be in another subnet than the PC. A check box
+  says that the chosen network is the user's own; another lets in phones with any local address (RFC 1918).
+  Both are kept with that network and end with it. The range alone does not
+  open the page: hotels and cafés have the same addresses. Windows gives
+  all networks it cannot identify one and the same ID; RVP tells them by
+  their adapter, subnet and router, and takes no such Wi-Fi network for the
+  user's own.
 - **Windows' firewall.** The page does not listen before a rule for RVP's
-  program, its port, private networks and the local subnet is there, so
-  Windows never asks by itself (a refusal there leaves a rule that blocks).
+  program, its port, networks of the chosen one's kind and the addresses
+  it serves is there, so Windows never asks by itself (a refusal there
+  leaves a rule that blocks).
   The settings page makes the rule with one administrator prompt, and takes
   out a rule that blocks RVP with the same one. A portable copy that moved
   has no rule: the page says so and offers the button again. The installer

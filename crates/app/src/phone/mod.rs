@@ -3,7 +3,11 @@
 //!
 //! * Off by default, on a listener of its own: the control API
 //!   ([`crate::control`]) stays on 127.0.0.1. It listens on the PC's IPv4
-//!   address in the network the user chose and serves that subnet only.
+//!   address in the network the user chose and serves that subnet only, or
+//!   every local address (RFC 1918) when the user lets in phones of other
+//!   subnets: a home with several has a router between them. Those are
+//!   any local addresses, whatever way they come: also those of another
+//!   network the PC is in, where the system lets them through (Linux).
 //! * Its threads never call mpv and never touch [`App`]: commands go to
 //!   the window's thread as the control API's do ([`Dispatch`]), and the
 //!   status is a snapshot that thread publishes ([`Server::publish`]).
@@ -181,19 +185,28 @@ const HEADERS: [(&str, &str); 5] = [
     ("Cross-Origin-Resource-Policy", "same-origin"),
 ];
 
+/// The first address of a subnet, by one of its addresses.
+#[must_use]
+pub fn subnet(address: Ipv4Addr, prefix: u8) -> Ipv4Addr {
+    let mask = u32::MAX
+        .checked_shl(32 - u32::from(prefix.min(32)))
+        .unwrap_or(0);
+    Ipv4Addr::from(u32::from(address) & mask)
+}
+
 /// The network RVP serves: the PC's address in it and its prefix length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
     pub address: SocketAddrV4,
     pub prefix: u8,
+    /// Other subnets' local addresses (RFC 1918) are served too.
+    pub wide: bool,
 }
 
 impl Place {
     fn holds(self, address: Ipv4Addr) -> bool {
-        let mask = u32::MAX
-            .checked_shl(32 - u32::from(self.prefix.min(32)))
-            .unwrap_or(0);
-        u32::from(address) & mask == u32::from(*self.address.ip()) & mask
+        subnet(address, self.prefix) == subnet(*self.address.ip(), self.prefix)
+            || self.wide && address.is_private()
     }
 }
 
@@ -329,10 +342,7 @@ impl Server {
         let nonces = Nonces::new()
             .ok_or_else(|| std::io::Error::other("the system gave no random bytes"))?;
         let shared = Arc::new(Shared {
-            place: Place {
-                address,
-                prefix: place.prefix,
-            },
+            place: Place { address, ..place },
             host: address.to_string(),
             origin: format!("http://{address}"),
             published: Mutex::new(Published {
@@ -541,8 +551,8 @@ impl Drop for Slot {
     }
 }
 
-/// Hands each connection to a thread of its own. One from outside the
-/// subnet, or over the limits, closes without an answer.
+/// Hands each connection to a thread of its own. One from an address the
+/// place does not hold, or over the limits, closes without an answer.
 fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
     for stream in listener.incoming() {
         if shared.stop.load(Ordering::Acquire) {
@@ -1016,5 +1026,34 @@ impl App {
         };
         state.album_name = state.album_name.as_deref().map(published_text);
         state
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_holds_its_subnet_and_by_the_users_word_local_addresses() {
+        let place = |wide| Place {
+            address: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 3), 50_000),
+            prefix: 24,
+            wide,
+        };
+        for (address, near, wide) in [
+            ([10, 0, 0, 200], true, true),
+            ([10, 0, 1, 5], false, true),
+            ([172, 16, 0, 1], false, true),
+            ([172, 32, 0, 1], false, false),
+            ([192, 168, 1, 1], false, true),
+            ([169, 254, 1, 1], false, false),
+            ([100, 64, 0, 1], false, false),
+            ([127, 0, 0, 1], false, false),
+            ([203, 0, 113, 9], false, false),
+        ] {
+            let address = Ipv4Addr::from(address);
+            assert_eq!(place(false).holds(address), near, "{address}");
+            assert_eq!(place(true).holds(address), wide, "{address}");
+        }
     }
 }
