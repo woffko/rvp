@@ -13,7 +13,9 @@ boot run for M6 to M18 (section 10, `HANDOFF.md`), which the acceptance of
 M6, M8 and M17 needs. Results are in `docs/goals/`. PotPlayer parity
 (D14) went Windows first through goals L to R and K, and Linux followed in
 goal S; since then (D19) every change is built and checked on both
-systems, and the owner's requests are handled between goals.
+systems, and the owner's requests are handled between goals. Next
+(2026-12-29): the import of PotPlayer's settings (M20, goal AA), then
+RVP's own remote control page for a phone (M21, goal AB).
 
 ## 1. Goal
 
@@ -73,6 +75,10 @@ PotPlayer's that RVP can do):
   and PotPlayer's broadcasting tools (capture areas, broadcast effects).
 - TV tuners (`WdmSkin.xml`, WDM/BDA channels): FFmpeg cannot tune them.
   Capture cards still open as devices (M11).
+- Sending RVP's sound or picture to another device (owner, 2026-12-29,
+  asked for in issue #4). Apart from its broadcasting tools (above), no
+  such function was found in PotPlayer; other open-source programs do it
+  (Audio Share, Sunshine with Moonlight), and RVP stays a player.
 
 On 2026-10-16 the owner asked why some former non-goals cannot be done.
 These moved into scope:
@@ -236,6 +242,8 @@ playback state between the two systems possible (open question 2).
 | D21 | Releases and a public repository: pre-releases on the repository's GitHub page when the owner asks, each a tag `vX.Y.Z-alpha.N` at a commit whose CI is green, with the Windows installer and portable ZIP (built in WSL with RVP's libmpv, whisper.cpp and the disc libraries, which CI's Windows package lacks) and the Linux AppImage and .deb CI built there; every package carries THIRD-PARTY.txt and the licence files of what it bundles. The version is the workspace's (`0.1.0-alpha.1` for the first); the packages add the commit's time and hash, Windows' version numbers take the part before the pre-release, and the .deb writes it with `~`, so the release sorts after its alphas. The repository went public on 2026-11-18 with its history rewritten once: commits under GitHub's no-reply address, the owner's machines, accounts, folders and hardware replaced by placeholders (`<windows-vm>`, `<ubuntu-vm>`, `<user>`, `~`; the values in the untracked `AGENTS.local.md`), and every commit hash the texts cite translated to the rewritten commit. The private original is `woffko/rvp-private`. Nothing else is published (no AUR upload, no stores). | The owner, after goals U-W and V-W: "make the first alpha release with an installer on GitHub, Windows and Linux versions", then "public, but check that nothing leaked". | Owner, 2026-11-18 |
 | D22 | CI builds, tests and packages on Windows with RVP's own libmpv (`tools/libmpv/build.sh`: no libdvdcss, FFmpeg's Vulkan filters), the one the releases' Windows packages carry, fetched by its SHA-256 from the repository's release `libmpv-<date>`: a pre-release that is a build input (the archive, its sources' commits, its licence files), the one thing published besides RVP's own releases. `package.py` refuses a package with libdvdcss in any library, with no exception, and gives the builder's paths inside the shipped files a neutral name. Goal R's exception (shinchiro's libmpv, which has libdvdcss inside, in CI's then private artifacts) has ended. The first alpha's Windows packages, made with an older libmpv build, were withdrawn. | The repository is public, so CI's artifacts can be downloaded; the owner wanted to keep a Windows build from CI. CI now tests the library a release carries. | Owner, 2026-11-21 |
 | D23 | RVP updates itself from the repository's GitHub releases: a start asks GitHub for a newer version (on by default, one switch on the General page turns it off), offers it, and on the user's word downloads it, checks its size and SHA-256, closes, installs it and starts again. The menu's Check for updates and the About window ask at any time. Copies RVP cannot update (a distribution's package, a build folder) are told of the release and shown its page. Trust is GitHub's account and HTTPS: the packages carry no signature of RVP's own. | The owner asked for the check at the start, the button and the installation itself. Alphas come often, and each had to be fetched and unpacked by hand. | Owner, 2026-12-24 |
+| D24 | RVP imports PotPlayer's settings: read from the registry on Windows, or from an exported `.reg` or `.ini` file on both systems, never written back. Only values whose meaning was confirmed in PotPlayer's own Preferences are taken. The user sees what will change before it does and can go back. | A user took RVP's own defaults for imported settings and missed the rest (issue #4); until now RVP takes PotPlayer's playlists only. | Owner, 2026-12-29; M20 (goal AA) |
+| D25 | RVP serves a remote control page of its own to a phone's browser on the local network: off by default, on a listener separate from D15's API (which stays on 127.0.0.1), each phone paired by a QR code RVP shows. | The remote should not need another program (issue #4, the owner's agreement). It opens RVP to the network, so it has its own rules (M21). | Owner, 2026-12-29; M21 (goal AB) |
 
 ## 4. Usability requirements
 
@@ -1325,6 +1333,167 @@ texts fit (Linux under Xvfb and the Windows VM), the installer and the
 desktop file carry them, and the system's language is chosen at the
 first start.
 
+### M20. Import of PotPlayer's settings (M)
+
+Added on 2026-12-29 (D24, issue #4). RVP takes PotPlayer's playlists with
+their resume positions at its first start on Windows, and lists its skins;
+it reads none of its settings. PotPlayer keeps them under
+`HKCU\Software\DAUM\PotPlayerMini64` (`Settings`, `MainShortCutList` and
+others) as numbers, text and two binary values, or in an `.ini` file with
+the same names; its Preferences export both forms. About 260 of the names
+have a likely counterpart in RVP. The meaning of four is confirmed so far,
+and the format of a fifth, the equalizer's, whose sliders need a
+conversion to RVP's bands.
+
+- **The table.** One row per value: PotPlayer's name, RVP's setting, the
+  conversion, the values it may have, and how the meaning was confirmed.
+  A value without a confirmed meaning is not imported: a wrong guess would
+  change how RVP behaves without a word.
+- **Confirming.** A value is confirmed by changing it in PotPlayer's
+  Preferences and comparing the export before and after. That happens on
+  the Windows test VM with a PotPlayer installed for it, never with the
+  owner's PotPlayer on the host. PotPlayer's program files are not
+  disassembled (its licence), and the table's names come from the
+  registry, an export or a published settings file, not from the program's
+  strings.
+- **Order.** Sound, mouse, keys and playback first; then subtitles, the
+  playlist, the skin in use and the window's options; colours, OSD and
+  picture values once their scales are known.
+- **Reading.**
+  - The registry, read only, of 64-bit and 32-bit PotPlayer, or a `.reg`
+    or `.ini` file the user picks, which is how Linux gets it. When
+    PotPlayer keeps its settings in an `.ini` file of its own, the window
+    offers that file: the registry's values may be old then. Which of the
+    two PotPlayer follows is checked on the VM. While PotPlayer runs, the
+    window asks to close it first.
+  - Only the sections the table names are read, never the history of files
+    and addresses.
+  - A file is untrusted input: its size is limited, and scripts, filters
+    and programs it names are left out. A value outside what its row
+    expects is left out and listed, not moved into range; the result then
+    goes through `Settings::validate` and `Settings::bindings`.
+  - PotPlayer's folder comes from its registry key, for the skin in use,
+    and 32-bit PotPlayer's playlists come in as well. On Linux folders are
+    mapped by `drive-map`, and the skin is taken only when the user has
+    its file.
+- **The window.** Import PotPlayer Settings... in the settings window,
+  offered once at the first start when a PotPlayer is found. It lists what
+  will change (old and new value, by group, each group with a check box),
+  what is left out and why, and what RVP cannot take (decoders, renderers,
+  devices, TV, webcam, broadcasting).
+- **The way back.** Nothing changes before the user says so. The import
+  changes the settings in force, the default's or the active preset's,
+  which the window names. Before that it saves them as a preset whose
+  values are filled in at once (a preset holds every setting, the skin,
+  the keys and the mouse too). Undo Import puts the old values back where
+  the import changed them: activating that preset alone would leave the
+  imported ones in the default. The volume and the window's place are
+  RVP's state, not settings, and are not imported.
+- **Values PotPlayer does not store.** It appears to store only what was
+  changed. RVP's defaults differ from PotPlayer's in places (a left click,
+  a double click, the highest volume, probably the volume step and the
+  normalizer). PotPlayer's own are read from the freshly installed one on
+  the VM, and the window offers them as a group of their own.
+- **What is told.** The notice at the first start and the Playlists page
+  say that playlists came in, and that settings are a step of their own.
+- **Tests.** Synthetic `.reg` and `.ini` files and a synthetic registry
+  key: every row of the table, damaged and oversized files, going back,
+  both systems. No export of a real user is committed.
+
+Exit: on the Windows VM a PotPlayer with changed settings in every group
+of the table gives the same behaviour in RVP after the import. The
+exported file gives the same settings on Linux, apart from mapped folders,
+a skin file that is not there and what only Windows has.
+
+### M21. RVP's own remote control page (L)
+
+Added on 2026-12-29 (D25, issue #4), after M20. A page of RVP's in the
+phone's browser, with no other program on the PC or the phone. The
+Unified Remote remote and the API on 127.0.0.1 (M15) stay as they are.
+
+- **What it does.** Playback, a position bar, volume and mute, audio and
+  subtitle tracks and their delays, speed, shuffle and repeat, fullscreen,
+  and the albums with playing an entry. It looks like RVP Default and
+  speaks the interface's language. The API first gets what it lacks
+  (shuffle, repeat, delays and subtitle visibility in the status).
+- **Pairing by QR code** (the owner's wish).
+  - The Remote Control page shows a QR code with the address and a random
+    secret of at least 16 bytes behind `#`, which a browser does not send.
+    The secret serves one phone and expires after a few minutes; the page
+    takes it out of the address at once.
+  - The phone and RVP each derive the phone's own key from the secret and
+    a random number from each side, so neither the secret nor the key
+    crosses the network. RVP asks on the PC before it lets the phone in,
+    and only for a phone that has proved it knows the secret.
+  - Browsers offer no `crypto.subtle` on plain HTTP, so the page brings
+    its own SHA-256 and HMAC, checked against the standard vectors as
+    `remote.lua`'s are.
+  - The Remote Control page lists the paired phones, each with when it was
+    last used and a Remove button. Keys expire.
+- **Where it listens.** Off by default, on a listener separate from the
+  API's.
+  - IPv4, at the PC's address in the one network the user chose from a
+    list, where VPNs and virtual networks are named as such and never
+    preselected. RVP remembers the network, not the address, answers its
+    subnet only, stops when the PC leaves it and starts again when the PC
+    is back.
+  - On Windows it runs only while Windows calls the network private. A new
+    Wi-Fi network is public there until the user changes that: the page
+    says so and opens that Windows setting. On Linux the user's choice of
+    the network decides.
+- **Rules.**
+  - Every request that reads or changes anything is signed with the
+    phone's key over a one-time nonce, as M15's are, and names the phone;
+    the signature covers RVP's address and port. Only the page's own
+    files, the same for everyone, and the nonce come without a signature.
+    Pairing is signed with the QR code's secret.
+  - `Host` must be the address and port RVP gave out. An `Origin` must be
+    RVP's own; a request without one may only be a `GET`, since browsers
+    leave it out there. This is against other sites' pages and DNS
+    rebinding.
+  - Connections are limited per address and in all. A nonce carries its
+    time and RVP's own signature and is stored only once a correctly
+    signed request has spent it, so a device that asks for nonces without
+    end takes none away from a phone.
+  - Phones may run a fixed list of commands. It has no exit, no power
+    actions, no deleting, no clipboard and no opening of paths or
+    addresses.
+  - Nothing sent to a phone (the status, the albums and their entries,
+    errors) has a file path or an address with a user name, a password or
+    a query: titles are made as for the desktop's media controls.
+  - The phones' keys, the page's switch and its network are kept in the
+    state folder, for the user alone, never in settings.json: presets copy
+    the settings and can change as a file loads, and Export writes them
+    out. Keys never go into logs.
+  - The page loads nothing from elsewhere.
+- **To settle in the goal.**
+  - Plain HTTP or a certificate of RVP's own. On plain HTTP others on the
+    same network can read the titles and playlists. Someone who can change
+    the traffic can replace the page and take the phone's key with it; so
+    can a device that has the PC's address in another network, when the
+    phone opens the page there. Such a key controls RVP, within the fixed
+    list, until it expires or is removed. With a certificate of its own
+    the browser shows a warning first.
+  - The PC's address changes: a browser keeps the key by address, so the
+    phone would have to be paired again. Either RVP says so and advises a
+    fixed address in the router, or it also gives out a `.local` name,
+    which not every phone finds. How a home screen icon keeps the key (on
+    an iPhone it does not share the browser's storage).
+  - The Windows firewall rule: RVP's program, private networks, the local
+    subnet, one administrator prompt, made before RVP first listens;
+    otherwise Windows asks by itself, and a refusal leaves a block rule
+    that wins. Finding such a rule, a portable copy that moved, removing
+    the rule, and what to tell users of a firewall on Linux.
+- **Perhaps later.** The subtitle line on the page, and an app.
+- **Tests.** Pairing, a removed and an expired phone, wrong `Host`,
+  `Origin` and signatures, replayed and flooded nonces, every command
+  outside the list refused, nothing blocking the window's thread; the page
+  in a headless browser; a security review by agents that did not write
+  it before it ships.
+
+Exit: the owner controls RVP on Windows and on Linux from a phone's
+browser after scanning the code, and the review found nothing open.
+
 ## 7. Testing strategy
 
 - Unit tests for the tokenizer and preprocessor, using the BlackSpace quirks
@@ -1377,6 +1546,8 @@ first start.
 | The size of PotPlayer parity (about 500 menu commands and the Preferences tree) | Goals that never end | One area per milestone (M10-M14); coverage reports give each gap a reason; Windows first (D14) |
 | Filters or protocols missing from a libmpv build (libmysofa, rubberband, bs2b, dvdnav, libbluray) | A function works on one system only | Check the build's filters first and list the gaps; the kit builds Linux's libmpv with them (M17) |
 | The control API lets other programs control RVP | Unwanted control | Off by default, 127.0.0.1 only, a token on every request, browser requests refused (M15, D15) |
+| Imported PotPlayer values are misread: their format is undocumented | RVP behaves differently without a word | Only confirmed values, a list before anything changes, a way back (M20, D24) |
+| The remote control page opens RVP to the local network | Unwanted control, a phone's key stolen by someone who can change the traffic, titles read by others | Off by default, paired phones only, signed requests, keys that expire and can be removed, a fixed list of commands, no paths, a review before it ships (M21, D25) |
 | Online subtitle search and translation need accounts and keys | Cost and privacy | Deferred by the owner (2026-10-16); when it comes, the owner picks the services, keys stay in the user's settings, and tests use a fake server |
 | Disc menus: mpv's own menus failed and were removed (2014) | A large task that stalls | A study of VLC's and Kodi's code first; a synthetic DVD for tests; titles and chapters already play (M11) |
 | PotPlayer's extensions and shaders from its folder (M12, M13) | Extensions can load native libraries, start programs and reach the network | Load only from folders the user chose; ask before a native library or a program; shaders run as mpv's GLSL |
@@ -1399,6 +1570,8 @@ first start.
    free samples. The online part waits until the owner asks for it.
 4. Remote control (M15): should only Unified Remote on the same PC reach
    the API? The owner's answer, 2026-10-16: yes, 127.0.0.1 only for now.
+   On 2026-12-29 the owner agreed to a page for the phone's browser on
+   the local network, on a listener of its own (D25, M21).
 
 Deferred items (owner decisions, picked up when they become relevant):
 
@@ -1421,7 +1594,8 @@ without SVP) was added on 2026-10-18 at the owner's request and runs
 after goal N. Goals U and U-W (2026-11-14, the owner's request after the
 Ubuntu boot run) fix what the Linux audit found (`docs/audits/linux.md`):
 U on the Ubuntu boot, U-W on the Windows VM for the fixes that reach
-Windows.
+Windows. Goals AA (M20) and AB (M21) were added on 2026-12-29; AA goes
+first. Their `/goal` texts are written when they start.
 
 | Stage | Goal | Covers | Where it runs | Needs the owner |
 |-------|------|--------|---------------|-----------------|
@@ -1449,6 +1623,8 @@ Windows.
 | 10 | U-W | Goal U's Windows part (D19) | WSL, Windows VM | Permission only if a check needs the host |
 | 11 | V | M19 interface languages (D20, added 2026-11-15) | Ubuntu 26.10 boot (Xvfb) | Allows one translating and one reviewing agent per language |
 | 11 | V-W | Goal V's Windows part (D19) | WSL, Windows VM | Permission only if a check needs the host |
+| 12 | AA | M20 import of PotPlayer's settings (D24) | WSL, Windows VM | Agrees to a PotPlayer on the test VM; tries the import with their own settings |
+| 13 | AB | M21 RVP's own remote control page (D25) | WSL, Windows VM, Ubuntu VM | Decides on HTTP or a certificate; tries the page from a phone |
 
 A `/goal` condition holds at most 4000 characters; keep each goal's text
 below that (goal H's first text was 4382 and was refused).
