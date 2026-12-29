@@ -572,6 +572,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PotPlayerImport</name>
+        <message>
+            <source>Import PotPlayer's Settings</source>
+            <translation>PotPlayer ayarlarını içe aktar</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>Oynatma</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Ses</translation>
+        </message>
+        <message>
+            <source>Keys</source>
+            <translation>Tuşlar</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>Fare</translation>
+        </message>
+        <message>
+            <source>Window and start</source>
+            <translation>Pencere ve başlangıç</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Oynatma listesi</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>Altyazılar</translation>
+        </message>
+        <message>
+            <source>Skins</source>
+            <translation>Kaplamalar</translation>
+        </message>
+        <message>
+            <source>Messages and accessibility</source>
+            <translation>Mesajlar ve erişilebilirlik</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>Video</translation>
+        </message>
+        <message>
+            <source>PotPlayer's own defaults where RVP's differ</source>
+            <translation>RVP'den farklı PotPlayer varsayılanları</translation>
+        </message>
+        <message>
+            <source>RVP has nothing that does the same</source>
+            <translation>RVP'de karşılığı yok</translation>
+        </message>
+        <message>
+            <source>RVP has it in another form: set it there</source>
+            <translation>RVP'de başka biçimde var: orada ayarlayın</translation>
+        </message>
+        <message>
+            <source>a value outside what RVP takes</source>
+            <translation>RVP'nin kabul etmediği bir değer</translation>
+        </message>
+        <message>
+            <source>the file is not on this computer</source>
+            <translation>dosya bu bilgisayarda yok</translation>
+        </message>
+        <message>
+            <source>Skin</source>
+            <translation>Kaplama</translation>
+        </message>
+        <message>
+            <source>Level control: input range</source>
+            <translation>Düzey denetimi: giriş aralığı</translation>
+        </message>
+        <message>
+            <source>Level control: output range</source>
+            <translation>Düzey denetimi: çıkış aralığı</translation>
+        </message>
+        <message>
+            <source>From PotPlayer on this computer</source>
+            <translation>Kaynak: bu bilgisayardaki PotPlayer</translation>
+        </message>
+        <message>
+            <source>From %1</source>
+            <translation>Kaynak: %1</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>yok</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation>ayarlanmadı</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>açık</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>kapalı</translation>
+        </message>
+        <message>
+            <source>Some of them apply when RVP starts again.</source>
+            <translation>Bazı ayarlar RVP yeniden başlayınca etkin olur.</translation>
+        </message>
+        <message>
+            <source>Imported. The settings before it are the preset “Before PotPlayer import”.</source>
+            <translation>İçe aktarıldı. Önceki ayarlar “Before PotPlayer import” ön ayarında saklandı.</translation>
+        </message>
+        <message>
+            <source>The settings are as they were before the import.</source>
+            <translation>Ayarlar içe aktarmadan önceki durumuna döndü.</translation>
+        </message>
+        <message>
+            <source>PotPlayer's Settings File</source>
+            <translation>PotPlayer ayar dosyası</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings (*.reg *.ini)</source>
+            <translation>PotPlayer ayarları (*.reg *.ini)</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>Tüm dosyalar (*)</translation>
+        </message>
+        <message>
+            <source>RVP reads what you changed in PotPlayer's Preferences and shows it here before anything changes. PotPlayer is only read, never written to. Close it first: it saves its settings as it closes.</source>
+            <translation>RVP, PotPlayer tercihlerinde değiştirdiklerinizi okur ve hiçbir şeyi değiştirmeden önce burada gösterir. PotPlayer ayarları yalnızca okunur, onlara hiçbir şey yazılmaz. Önce PotPlayer'ı kapatın: ayarlarını kapanırken kaydeder.</translation>
+        </message>
+        <message>
+            <source>This Computer's PotPlayer</source>
+            <translation>Bu bilgisayardaki PotPlayer</translation>
+        </message>
+        <message>
+            <source>Choose a File…</source>
+            <translation>Dosya seç…</translation>
+        </message>
+        <message>
+            <source>In PotPlayer, Preferences &gt; Export Settings writes such a file (.reg); a PotPlayer that keeps its settings in a file has an .ini file.</source>
+            <translation>PotPlayer'da Tercihler &gt; Ayarları dışa aktar (Preferences &gt; Export Settings) komutu böyle bir dosya (.reg) oluşturur; PotPlayer ayarlarını bir dosyada tutuyorsa bu, bir .ini dosyasıdır.</translation>
+        </message>
+        <message>
+            <source>Nothing to import: RVP has the same settings already.</source>
+            <translation>İçe aktarılacak bir şey yok: RVP'de zaten aynı ayarlar var.</translation>
+        </message>
+        <message>
+            <source>%1 more are the same in RVP already.</source>
+            <translation>RVP'de zaten aynı olan %1 ayar daha var.</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Kapat</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>İçe aktar</translation>
+        </message>
+        <message>
+            <source>Undo Import</source>
+            <translation>İçe aktarmayı geri al</translation>
+        </message>
+        <message>
+            <source>Not imported</source>
+            <translation>İçe aktarılmayanlar</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Gizle</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>Göster</translation>
+        </message>
+    </context>
+    <context>
         <name>Settings</name>
         <message>
             <source>Settings</source>
@@ -1352,6 +1527,10 @@ in %2 seconds</source>
         <message>
             <source>Reads PotPlayer's .dpl files; PotPlayer's files are not changed.</source>
             <translation>RVP, PotPlayer'ın .dpl dosyalarını okur; PotPlayer dosyaları değiştirilmez.</translation>
+        </message>
+        <message>
+            <source>Import PotPlayer's Settings…</source>
+            <translation>PotPlayer ayarlarını içe aktar…</translation>
         </message>
         <message>
             <source>Drives in PotPlayer's playlists</source>
@@ -5160,6 +5339,14 @@ in %2 seconds</source>
         <message>
             <source>Import…</source>
             <translation>İçe aktar…</translation>
+        </message>
+        <message>
+            <source>RVP's settings file…</source>
+            <translation>RVP ayar dosyası…</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings…</source>
+            <translation>PotPlayer ayarları…</translation>
         </message>
         <message>
             <source>Export…</source>

@@ -105,6 +105,9 @@ pub mod bridge {
         fn rvp_registry_delete_value(key: &str, name: &str) -> bool;
         fn rvp_registry_delete_key(key: &str) -> bool;
         fn rvp_registry_has_key(key: &str) -> bool;
+        /// A key's values, a line for each: name, type and bytes as
+        /// hexadecimal digits, with tabs between (`pot_settings::read`).
+        fn rvp_registry_values(key: &str) -> String;
         fn rvp_associations_changed();
         /// A file's short (8.3) path on Windows; the path as it is when
         /// the volume keeps no short names, and outside Windows.

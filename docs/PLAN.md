@@ -1335,6 +1335,8 @@ first start.
 
 ### M20. Import of PotPlayer's settings (M)
 
+Status: built (goal AA, `docs/goals/goal-aa-status.md`).
+
 Added on 2026-12-29 (D24, issue #4). RVP takes PotPlayer's playlists with
 their resume positions at its first start on Windows, and lists its skins;
 it reads none of its settings. PotPlayer keeps them under

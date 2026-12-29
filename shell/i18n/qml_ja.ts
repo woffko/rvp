@@ -572,6 +572,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PotPlayerImport</name>
+        <message>
+            <source>Import PotPlayer's Settings</source>
+            <translation>PotPlayer の設定のインポート</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>再生</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>音声</translation>
+        </message>
+        <message>
+            <source>Keys</source>
+            <translation>キー</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>マウス</translation>
+        </message>
+        <message>
+            <source>Window and start</source>
+            <translation>ウィンドウと起動</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>プレイリスト</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>字幕</translation>
+        </message>
+        <message>
+            <source>Skins</source>
+            <translation>スキン</translation>
+        </message>
+        <message>
+            <source>Messages and accessibility</source>
+            <translation>メッセージとアクセシビリティ</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>ビデオ</translation>
+        </message>
+        <message>
+            <source>PotPlayer's own defaults where RVP's differ</source>
+            <translation>RVP と異なる PotPlayer の既定値</translation>
+        </message>
+        <message>
+            <source>RVP has nothing that does the same</source>
+            <translation>RVP には相当する機能なし</translation>
+        </message>
+        <message>
+            <source>RVP has it in another form: set it there</source>
+            <translation>RVP では別の形で対応: RVP 側で設定</translation>
+        </message>
+        <message>
+            <source>a value outside what RVP takes</source>
+            <translation>RVP の対応範囲外の値</translation>
+        </message>
+        <message>
+            <source>the file is not on this computer</source>
+            <translation>このコンピューターにないファイル</translation>
+        </message>
+        <message>
+            <source>Skin</source>
+            <translation>スキン</translation>
+        </message>
+        <message>
+            <source>Level control: input range</source>
+            <translation>レベル補正: 入力範囲</translation>
+        </message>
+        <message>
+            <source>Level control: output range</source>
+            <translation>レベル補正: 出力範囲</translation>
+        </message>
+        <message>
+            <source>From PotPlayer on this computer</source>
+            <translation>読み込み元: このコンピューターの PotPlayer</translation>
+        </message>
+        <message>
+            <source>From %1</source>
+            <translation>読み込み元: %1</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>なし</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation>未設定</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>オン</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>Some of them apply when RVP starts again.</source>
+            <translation>一部の設定は RVP の次回起動時から有効になります。</translation>
+        </message>
+        <message>
+            <source>Imported. The settings before it are the preset “Before PotPlayer import”.</source>
+            <translation>インポートしました。インポート前の設定はプリセット「Before PotPlayer import」に保存されています。</translation>
+        </message>
+        <message>
+            <source>The settings are as they were before the import.</source>
+            <translation>設定をインポート前の状態に戻しました。</translation>
+        </message>
+        <message>
+            <source>PotPlayer's Settings File</source>
+            <translation>PotPlayer の設定ファイル</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings (*.reg *.ini)</source>
+            <translation>PotPlayer の設定 (*.reg *.ini)</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>すべてのファイル (*)</translation>
+        </message>
+        <message>
+            <source>RVP reads what you changed in PotPlayer's Preferences and shows it here before anything changes. PotPlayer is only read, never written to. Close it first: it saves its settings as it closes.</source>
+            <translation>RVP は、PotPlayer の「環境設定」で変更した項目を読み取り、実際に変更する前にここに表示します。PotPlayer の設定は読み取るだけで、書き込みは行いません。PotPlayer は終了時に設定を保存するため、先に PotPlayer を終了してください。</translation>
+        </message>
+        <message>
+            <source>This Computer's PotPlayer</source>
+            <translation>このコンピューターの PotPlayer</translation>
+        </message>
+        <message>
+            <source>Choose a File…</source>
+            <translation>ファイルを選択…</translation>
+        </message>
+        <message>
+            <source>In PotPlayer, Preferences &gt; Export Settings writes such a file (.reg); a PotPlayer that keeps its settings in a file has an .ini file.</source>
+            <translation>このようなファイル (.reg) は、PotPlayer の「環境設定 &gt; プリセットを保存」で書き出せます。設定をファイルに保存する PotPlayer には、.ini ファイルがあります。</translation>
+        </message>
+        <message>
+            <source>Nothing to import: RVP has the same settings already.</source>
+            <translation>インポートする項目はありません。RVP はすでに同じ設定になっています。</translation>
+        </message>
+        <message>
+            <source>%1 more are the same in RVP already.</source>
+            <translation>ほかの %1 個の設定は、すでに RVP と同じです。</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>閉じる</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>インポート</translation>
+        </message>
+        <message>
+            <source>Undo Import</source>
+            <translation>インポートを元に戻す</translation>
+        </message>
+        <message>
+            <source>Not imported</source>
+            <translation>インポート対象外</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>非表示</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>表示</translation>
+        </message>
+    </context>
+    <context>
         <name>Settings</name>
         <message>
             <source>Settings</source>
@@ -1352,6 +1527,10 @@ in %2 seconds</source>
         <message>
             <source>Reads PotPlayer's .dpl files; PotPlayer's files are not changed.</source>
             <translation>PotPlayer の .dpl ファイルを読み込みます。PotPlayer のファイルは変更しません。</translation>
+        </message>
+        <message>
+            <source>Import PotPlayer's Settings…</source>
+            <translation>PotPlayer の設定をインポート…</translation>
         </message>
         <message>
             <source>Drives in PotPlayer's playlists</source>
@@ -5160,6 +5339,14 @@ in %2 seconds</source>
         <message>
             <source>Import…</source>
             <translation>インポート…</translation>
+        </message>
+        <message>
+            <source>RVP's settings file…</source>
+            <translation>RVP の設定ファイル…</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings…</source>
+            <translation>PotPlayer の設定…</translation>
         </message>
         <message>
             <source>Export…</source>

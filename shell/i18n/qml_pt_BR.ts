@@ -572,6 +572,181 @@ em %2 segundos</translation>
         </message>
     </context>
     <context>
+        <name>PotPlayerImport</name>
+        <message>
+            <source>Import PotPlayer's Settings</source>
+            <translation>Importar configurações do PotPlayer</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>Reprodução</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Áudio</translation>
+        </message>
+        <message>
+            <source>Keys</source>
+            <translation>Teclas</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>Mouse</translation>
+        </message>
+        <message>
+            <source>Window and start</source>
+            <translation>Janela e inicialização</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Playlist</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>Legendas</translation>
+        </message>
+        <message>
+            <source>Skins</source>
+            <translation>Skins</translation>
+        </message>
+        <message>
+            <source>Messages and accessibility</source>
+            <translation>Mensagens e acessibilidade</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>Vídeo</translation>
+        </message>
+        <message>
+            <source>PotPlayer's own defaults where RVP's differ</source>
+            <translation>Valores padrão do PotPlayer diferentes dos do RVP</translation>
+        </message>
+        <message>
+            <source>RVP has nothing that does the same</source>
+            <translation>sem equivalente no RVP</translation>
+        </message>
+        <message>
+            <source>RVP has it in another form: set it there</source>
+            <translation>existe no RVP em outra forma: configure lá</translation>
+        </message>
+        <message>
+            <source>a value outside what RVP takes</source>
+            <translation>valor que o RVP não aceita</translation>
+        </message>
+        <message>
+            <source>the file is not on this computer</source>
+            <translation>o arquivo não está neste computador</translation>
+        </message>
+        <message>
+            <source>Skin</source>
+            <translation>Skin</translation>
+        </message>
+        <message>
+            <source>Level control: input range</source>
+            <translation>Controle de nível: faixa de entrada</translation>
+        </message>
+        <message>
+            <source>Level control: output range</source>
+            <translation>Controle de nível: faixa de saída</translation>
+        </message>
+        <message>
+            <source>From PotPlayer on this computer</source>
+            <translation>Do PotPlayer deste computador</translation>
+        </message>
+        <message>
+            <source>From %1</source>
+            <translation>Do arquivo %1</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>nenhum</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation>não definida</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>ligado</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>desligado</translation>
+        </message>
+        <message>
+            <source>Some of them apply when RVP starts again.</source>
+            <translation>Algumas configurações passam a valer na próxima inicialização do RVP.</translation>
+        </message>
+        <message>
+            <source>Imported. The settings before it are the preset “Before PotPlayer import”.</source>
+            <translation>Importado. As configurações anteriores estão no perfil “Before PotPlayer import”.</translation>
+        </message>
+        <message>
+            <source>The settings are as they were before the import.</source>
+            <translation>As configurações voltaram a ser as de antes da importação.</translation>
+        </message>
+        <message>
+            <source>PotPlayer's Settings File</source>
+            <translation>Arquivo de configurações do PotPlayer</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings (*.reg *.ini)</source>
+            <translation>Configurações do PotPlayer (*.reg *.ini)</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>Todos os arquivos (*)</translation>
+        </message>
+        <message>
+            <source>RVP reads what you changed in PotPlayer's Preferences and shows it here before anything changes. PotPlayer is only read, never written to. Close it first: it saves its settings as it closes.</source>
+            <translation>O RVP lê o que você mudou nas Preferências do PotPlayer e mostra aqui antes de qualquer alteração. Os dados do PotPlayer são apenas lidos, nunca alterados. Feche o PotPlayer primeiro: ele salva as configurações ao fechar.</translation>
+        </message>
+        <message>
+            <source>This Computer's PotPlayer</source>
+            <translation>PotPlayer deste computador</translation>
+        </message>
+        <message>
+            <source>Choose a File…</source>
+            <translation>Escolher arquivo…</translation>
+        </message>
+        <message>
+            <source>In PotPlayer, Preferences &gt; Export Settings writes such a file (.reg); a PotPlayer that keeps its settings in a file has an .ini file.</source>
+            <translation>No PotPlayer, Preferências &gt; Salvar como arquivo de configuração atual (Export Settings) grava um arquivo desse tipo (.reg); se o PotPlayer mantém as configurações em um arquivo, trata-se de um arquivo .ini.</translation>
+        </message>
+        <message>
+            <source>Nothing to import: RVP has the same settings already.</source>
+            <translation>Nada a importar: o RVP já tem as mesmas configurações.</translation>
+        </message>
+        <message>
+            <source>%1 more are the same in RVP already.</source>
+            <translation>Outras configurações, já iguais no RVP: %1.</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Fechar</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>Importar</translation>
+        </message>
+        <message>
+            <source>Undo Import</source>
+            <translation>Desfazer importação</translation>
+        </message>
+        <message>
+            <source>Not imported</source>
+            <translation>Não importadas</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Ocultar</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>Mostrar</translation>
+        </message>
+    </context>
+    <context>
         <name>Settings</name>
         <message>
             <source>Settings</source>
@@ -1352,6 +1527,10 @@ em %2 segundos</translation>
         <message>
             <source>Reads PotPlayer's .dpl files; PotPlayer's files are not changed.</source>
             <translation>Lê os arquivos .dpl do PotPlayer; os arquivos do PotPlayer não são alterados.</translation>
+        </message>
+        <message>
+            <source>Import PotPlayer's Settings…</source>
+            <translation>Importar configurações do PotPlayer…</translation>
         </message>
         <message>
             <source>Drives in PotPlayer's playlists</source>
@@ -5160,6 +5339,14 @@ em %2 segundos</translation>
         <message>
             <source>Import…</source>
             <translation>Importar…</translation>
+        </message>
+        <message>
+            <source>RVP's settings file…</source>
+            <translation>Configurações do RVP…</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings…</source>
+            <translation>Configurações do PotPlayer…</translation>
         </message>
         <message>
             <source>Export…</source>

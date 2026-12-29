@@ -1074,6 +1074,33 @@ smoothing for users without SVP, after a study of the engines.
   `rvp --selftest=m16 --dvd-menus=DIR --bd-menus=DIR`; the VM's check is
   `tools/windows-vm/m16-all.ps1` (the discs in `C:\rvp-test\m16`).
 
+## PotPlayer's settings (M20)
+
+- The import (`crates/app/src/pot_settings`, D24) reads PotPlayer's own
+  `.ini` file when it keeps one ("Store settings into .ini file": in the
+  program's folder, or `%APPDATA%\PotPlayerMini64` when that folder takes
+  no files; PotPlayer follows it before the registry), else the
+  registry, or a `.reg` or `.ini` file the user picks. Nothing is written
+  to PotPlayer's settings.
+- A row of `table.rs` or a rule of `parts.rs` exists only for a value
+  whose meaning was seen: the option changed in PotPlayer's Preferences on
+  the test VM and the registry compared before and after. Never add one
+  from a name alone. PotPlayer stores only what differs from its
+  defaults; a check box may have a third state (2) without a counterpart;
+  colours are 0xBBGGRR; the `.ini` file writes bytes as two letters each,
+  A to P, the lower half first. `known.tsv` names the options seen that
+  have no row, with the reason the window gives.
+- The window's names of settings come from `Settings.qml` itself
+  (`labels.rs` reads each control's `path`, label and choices): a new row
+  needs a control there, or a name in `view.rs`; the tests say so.
+- An import saves the settings in force as the preset "Before PotPlayer
+  import" first; Undo Import puts back what it changed.
+- `--selftest=m20 --potplayer-file=testdata/settings/potplayer.reg` (a
+  synthetic file) checks the window; the VM's check is
+  `tools/windows-vm/m20-all.ps1`, which writes PotPlayer's key into the
+  test user's registry: never on the host. No real user's export is
+  committed.
+
 ## Other players' skins (M9)
 
 - The study is `docs/spikes/s6-other-skins.md`; the owner chose all three

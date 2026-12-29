@@ -572,6 +572,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PotPlayerImport</name>
+        <message>
+            <source>Import PotPlayer's Settings</source>
+            <translation>PotPlayer 설정 가져오기</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>재생</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>오디오</translation>
+        </message>
+        <message>
+            <source>Keys</source>
+            <translation>키</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>마우스</translation>
+        </message>
+        <message>
+            <source>Window and start</source>
+            <translation>창 및 시작</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>재생 목록</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>자막</translation>
+        </message>
+        <message>
+            <source>Skins</source>
+            <translation>스킨</translation>
+        </message>
+        <message>
+            <source>Messages and accessibility</source>
+            <translation>메시지 및 접근성</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>비디오</translation>
+        </message>
+        <message>
+            <source>PotPlayer's own defaults where RVP's differ</source>
+            <translation>RVP와 다른 PotPlayer 기본값</translation>
+        </message>
+        <message>
+            <source>RVP has nothing that does the same</source>
+            <translation>RVP에 같은 기능 없음</translation>
+        </message>
+        <message>
+            <source>RVP has it in another form: set it there</source>
+            <translation>RVP에는 다른 형태로 있음: RVP에서 직접 설정</translation>
+        </message>
+        <message>
+            <source>a value outside what RVP takes</source>
+            <translation>RVP의 허용 범위를 벗어난 값</translation>
+        </message>
+        <message>
+            <source>the file is not on this computer</source>
+            <translation>이 컴퓨터에 없는 파일</translation>
+        </message>
+        <message>
+            <source>Skin</source>
+            <translation>스킨</translation>
+        </message>
+        <message>
+            <source>Level control: input range</source>
+            <translation>레벨 조정: 입력 범위</translation>
+        </message>
+        <message>
+            <source>Level control: output range</source>
+            <translation>레벨 조정: 출력 범위</translation>
+        </message>
+        <message>
+            <source>From PotPlayer on this computer</source>
+            <translation>출처: 이 컴퓨터의 PotPlayer</translation>
+        </message>
+        <message>
+            <source>From %1</source>
+            <translation>출처: %1</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>없음</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation>설정 안 됨</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>켬</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>끔</translation>
+        </message>
+        <message>
+            <source>Some of them apply when RVP starts again.</source>
+            <translation>일부 설정은 RVP를 다시 시작하면 적용됩니다.</translation>
+        </message>
+        <message>
+            <source>Imported. The settings before it are the preset “Before PotPlayer import”.</source>
+            <translation>가져왔습니다. 가져오기 전의 설정은 “Before PotPlayer import” 프리셋에 저장되어 있습니다.</translation>
+        </message>
+        <message>
+            <source>The settings are as they were before the import.</source>
+            <translation>설정을 가져오기 전 상태로 되돌렸습니다.</translation>
+        </message>
+        <message>
+            <source>PotPlayer's Settings File</source>
+            <translation>PotPlayer 설정 파일</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings (*.reg *.ini)</source>
+            <translation>PotPlayer 설정 (*.reg *.ini)</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>모든 파일 (*)</translation>
+        </message>
+        <message>
+            <source>RVP reads what you changed in PotPlayer's Preferences and shows it here before anything changes. PotPlayer is only read, never written to. Close it first: it saves its settings as it closes.</source>
+            <translation>RVP는 PotPlayer의 “환경 설정”에서 변경한 내용을 읽어, 실제로 바꾸기 전에 여기에 표시합니다. PotPlayer의 설정은 읽기만 하고 바꾸지 않습니다. PotPlayer는 종료될 때 설정을 저장하므로 먼저 PotPlayer를 종료하십시오.</translation>
+        </message>
+        <message>
+            <source>This Computer's PotPlayer</source>
+            <translation>이 컴퓨터의 PotPlayer</translation>
+        </message>
+        <message>
+            <source>Choose a File…</source>
+            <translation>파일 선택…</translation>
+        </message>
+        <message>
+            <source>In PotPlayer, Preferences &gt; Export Settings writes such a file (.reg); a PotPlayer that keeps its settings in a file has an .ini file.</source>
+            <translation>PotPlayer의 “환경 설정 &gt; 현재 설정 파일로 저장”에서 이러한 파일(.reg)을 만들 수 있습니다. 설정을 파일에 보관하는 PotPlayer에는 .ini 파일이 있습니다.</translation>
+        </message>
+        <message>
+            <source>Nothing to import: RVP has the same settings already.</source>
+            <translation>가져올 항목이 없습니다. RVP의 설정이 이미 같습니다.</translation>
+        </message>
+        <message>
+            <source>%1 more are the same in RVP already.</source>
+            <translation>그 밖의 설정 %1개는 이미 RVP와 같습니다.</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>닫기</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>가져오기</translation>
+        </message>
+        <message>
+            <source>Undo Import</source>
+            <translation>가져오기 실행 취소</translation>
+        </message>
+        <message>
+            <source>Not imported</source>
+            <translation>가져오지 않는 항목</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>숨기기</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>표시</translation>
+        </message>
+    </context>
+    <context>
         <name>Settings</name>
         <message>
             <source>Settings</source>
@@ -1352,6 +1527,10 @@ in %2 seconds</source>
         <message>
             <source>Reads PotPlayer's .dpl files; PotPlayer's files are not changed.</source>
             <translation>PotPlayer의 .dpl 파일을 읽으며, PotPlayer의 파일은 바꾸지 않습니다.</translation>
+        </message>
+        <message>
+            <source>Import PotPlayer's Settings…</source>
+            <translation>PotPlayer 설정 가져오기…</translation>
         </message>
         <message>
             <source>Drives in PotPlayer's playlists</source>
@@ -5160,6 +5339,14 @@ in %2 seconds</source>
         <message>
             <source>Import…</source>
             <translation>가져오기…</translation>
+        </message>
+        <message>
+            <source>RVP's settings file…</source>
+            <translation>RVP 설정 파일…</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings…</source>
+            <translation>PotPlayer 설정…</translation>
         </message>
         <message>
             <source>Export…</source>

@@ -1,0 +1,228 @@
+2xMinSizeVal	scale	Playback > Window Size Control	On playback start, when 2x window width
+2xSizeVal	scale	Playback > Window Size Control	Change to 2X Size
+APSurfaceUsage	none	Video	VMR Surface
+AlignDashLine	none	Subtitles	Ovrd center-align to left if starts with a
+AttachOpenFullScreen	none	Playback > Fullscreen Mode	Pop up the docked window pane even if it's closed in windowed mode
+AudioDenoiseLevel	none	Audio > Crystality/Noise Reduction	Threshold
+AudioNormalizeType0	none	Audio > Normalizer/Freeverb	Method (normalizer)
+AudioPreferFirst	none	Playback > Advanced	Prioritize the specified folders
+AudioRen	scale	Audio	Audio Renderer
+AudioRenSecond	scale	Audio	2nd Audio Renderer
+AudioRenSpdif	scale	Audio	Pass-through Renderer
+AutoAddPL	scale	Playback > Playlist	Auto add similar files in play folder
+AutoDownloadFile	scale	General	Auto download files if an update is available
+AvisynthDelayUse	none	Video > AviSynth	Delay
+AvisynthEnableBuffering	none	Video > AviSynth	Buffer (back/ahead)
+AvisynthFastOutput	none	Video > AviSynth	Fast output
+AvisynthScript	none	Video > AviSynth	Load script
+AvisynthSeekReset	none	Video > AviSynth	Reset on seek
+AvisynthSource	none	Video > AviSynth	Add "potplayer_source()"
+AvisynthUse	none	Video > AviSynth	Enable AviSynth processing
+AvisynthUseProgressive	none	Video > AviSynth	Operate only in progressive frames
+Blur	scale	Video > Effects	Soften
+Caption3DAuto	none	Subtitles > Fade/3D/Location	Auto determine 3D subtitle mode from video filename
+Caption3DMode	none	Subtitles > Fade/3D/Location	Mode
+Caption3DParellUser	none	Subtitles > Fade/3D/Location	Override depth of 3D subtitles
+Caption3DParellX	none	Subtitles > Fade/3D/Location	Width depth
+Caption3DParellY	none	Subtitles > Fade/3D/Location	Height depth
+Caption3DSize	none	Subtitles > Fade/3D/Location	Scaling
+CaptionAdjustTime	none	Subtitles	Adjust time offsets in SMI subtitles
+CaptionAnimation	none	Subtitles	Enable subtitle animations
+CaptionCheckBR	none	Subtitles	Add <BR> tags in SMI subtitles
+CaptionDynamicTexture	none	Subtitles	Dynamic texture
+CaptionFadeInVal	none	Subtitles > Fade/3D/Location	Fade In
+CaptionFadeOutVal	none	Subtitles > Fade/3D/Location	Fade Out
+CaptionIgnoreAbsSize	scale	Subtitles	Absolute size
+CaptionIgnoreAll	none	Subtitles	All styles
+CaptionIgnoreBR	none	Subtitles	Ignore the paragraph tags (<BR>)
+CaptionIgnoreFont	none	Subtitles	All fonts
+CaptionIgnoreRelSize	scale	Subtitles	Relative size
+CaptionLineSpace	scale	Subtitles > Font Style	Line spacing
+CaptionMaxRes	none	Subtitles	Max texture res
+CaptionMaxVisUse	none	Subtitles > Language/Sync/Other	Max showing period
+CaptionMinVisAuto	none	Subtitles > Language/Sync/Other	Allow overlapping subtitle time periods
+CaptionMinVisUse	none	Subtitles > Language/Sync/Other	Min showing period
+CaptionOne2TwoLine	none	Subtitles	Add a line break when subs have 1 line
+CaptionOppositePos	none	Subtitles > Language/Sync/Other	Invert screen position of multiple languages if preferred langs doesn't match
+CaptionPreferFirst	none	Subtitles > Fade/3D/Location	Prioritize the specified folders
+CaptionPreferMulti	none	Subtitles > Language/Sync/Other	Prefer multiple languages of SMI subtitles
+CaptionPutMode	none	Subtitles	Output
+CaptionQueueSize	none	Subtitles	Sub pictures to buffer
+CaptionRubyPos	none	Subtitles > Font Style	Ruby position
+CaptionTrim	none	Subtitles	Remove left and right whitespaces
+CaptionUseFading	none	Subtitles > Fade/3D/Location	Enable (fading)
+CaptionUseOpaque	scale	Subtitles > Font Style	Opaque box
+CheckAutoUpdate	scale	General	Auto check for updates
+ColorThemeIndex	scale	General > Skin Advanced	Color theme
+D3DFullScreen	none	Video	Fullscreen exclusive mode
+D3DFullScreenUi	none	Video	Fullscreen exclusive mode
+DX11Device	none	Video	Direct3D Render Device
+DX9Device	none	Video	Direct3D Render Device
+DX9SurfaceFormat	none	Video	Surface Format
+Deblocking2	scale	Video > Effects	Deblock
+DeinterlaceBaseField	scale	Video > Deinterlacing	Default field order (in forced deinterlacing)
+DeinterlaceHwField	scale	Video > Deinterlacing	Field order
+DeinterlaceHwMethod	scale	Video > Deinterlacing	Method (hardware)
+DeinterlaceMethodExist	scale	Video > Deinterlacing	On videos which are flagged as interlaced
+DeinterlaceMethodNoExist	scale	Video > Deinterlacing	On videos which are not flagged as interlaced
+DeinterlaceSwMethod	scale	Video > Deinterlacing	Method (software)
+DeinterlaceSwapField	scale	Video > Deinterlacing	Swap fields (Top <-> Bottom)
+DeleteFtpWebDAV	none	Playback > Playlist	Support FTP/WebDAV file deletion funct
+DenoiseD	scale	Video > Effects	Denoise 3D
+DenoiseDHq	scale	Video > Effects	High quality
+DenoiseG	scale	Video > Effects	Gradual Denoise
+DenoiseT	scale	Video > Effects	Temporal noise reducer
+DialogBaseFontNameUse	none	General > Dialog box	Font
+DialogBaseFontSize	none	General > Dialog box	You can change the font and size of the general dialog box here if you don't like the default font or you want to see something different in it. Please note that applying some values here will result in a dialog box that may look strange
+DialogBaseFontSizeUse	scale	General > Dialog box	Font size
+DialogCharset	none	General > Dialog box	Charset
+Direct3D11Mode	none	Video	Direct3D Presentation
+Direct3D9Mode	none	Video	Direct3D Presentation
+DirectConv	none	Video > Colorspaces	Direct conversion
+DisplayExtPL	none	Playback > Playlist	Show extensions
+DisplayIconOnlyPL	none	Playback > Playlist	Override thumbs with icons
+DisplayIconPL	none	Playback > Playlist	Show/Overlay icons
+DisplayIdxPL	none	Playback > Playlist	Show numbers
+DisplayTimePL	none	Playback > Playlist	Show durations
+DisplayTooltipPL	none	Playback > Playlist	Show tooltips
+DropMousePos	none	Playback > Playlist	Insert dragged files at the drop point
+EngineTTS	scale	Accessibility	TTS Engine
+EvrBuffers	none	Video	Buffers
+FilteringPL	none	Playback > Playlist	Process playlist search using filtering
+FixDirect3D9Flip	none	Video	Enable flip mode compatibility
+FormatH264MVC	none	Video > 3D Mode	Output Mode
+FullScreenFitOverride	scale	Playback > Aspect Ratio	Enable the selected Aspect Ratio Mode when if the margin around the video
+FullScreenOverridePercent	scale	Playback > Aspect Ratio	is less than
+FullScreenRes	none	Playback > Fullscreen Mode	Resolution
+HqRgbConv	none	Video > Colorspaces	High quality YUY2/RGB24/32 conversion
+IdxSubOverridePos	none	Subtitles	Override placement of bitmap subs
+IdxSubScale	none	Subtitles	Scale bitmap subtitles
+Ignore3DDepth	none	Video	Disable 3D subtitle depth correction
+LibAssUsage	none	Subtitles	Display engine
+LowerCaseCC	none	Subtitles	Capitalize only 1st letter in CC/TTX subs
+MergePlaylistPL	none	Playback > Playlist	Open ext DPL files as a temp album
+MessageFontSize	scale	General > OSD Messages	Font size
+MessageTextColor	scale	General > OSD Messages	Text color
+MinimizeFixVidWindow	none	General	Fixed window position when minimized
+MotionBlur	none	Video > Effects	Frame Doubler (intermediate frame generation)
+OsdFontSize	scale	General > OSD Messages	Font Size
+OutCsp1	none	Video > Colorspaces	Output color space
+PixelShader3DSrcOffX	scale	Video > 3D Mode	Offset X
+PixelShader3DSrcOffY	scale	Video > 3D Mode	Offset Y
+PlayScreenRatio	none	Playback	Default window aspect ratio
+PlayScreenRatioWidth	none	Playback	Default window aspect ratio
+PlayUseThread2	none	Playback	Open a file using worker thread
+PlaybackTimeMS	none	Playback	Display playback time in MS units
+PrefCapOrder	none	Subtitles > Language/Sync/Other	Subtitle priority
+PreviewAudioScr	none	Device > Screen Capture	Preview audio
+RandomPlayAudio	scale	Playback	Shuffle audio playback
+RepeatPlayAudio	scale	Playback	Repeat audio playback
+ReplayGain	none	Audio > Volume Control	ReplayGain
+ReplayGainClip	none	Audio > Volume Control	Prevent clipping
+ResizeAdjustPercent	none	Video > Resize	Level
+RotateVideo	none	Video > Effects	Rotate
+SO_16_9	none	General > Navigation	Use 16
+SO_BaseFolder	none	General > Navigation	Home Folder
+SO_Bookmark	none	General > Navigation	Bookmarks/Chapters
+SO_Cover	none	General > Navigation	Prioritize cover images
+SO_Desktop	none	General > Navigation	Desktop
+SO_Document	none	General > Navigation	Documents
+SO_Download	none	General > Navigation	Downloads
+SO_FastLink	none	General > Navigation	Navigation Pane
+SO_Fav	none	General > Navigation	Favorites
+SO_FolderOpen	none	General > Navigation	Show "Add all supported files in the navigation path to playlist"
+SO_FolderOpenSub	none	General > Navigation	Show "Add all supported files in the navigation path tree to playlist"
+SO_FontSize	none	General > Navigation	Font Size
+SO_History	none	General > Navigation	Recent item list
+SO_LargeFrame	none	General > Navigation	Enlarge the dialog's title bar and border
+SO_LargeSelect	none	General > Navigation	Enlarge rollover items
+SO_LeftSize	none	General > Navigation	Width (%)
+SO_Lib	none	General > Navigation	Libraries
+SO_LineSpace	none	General > Navigation	Line spacing
+SO_Link	none	General > Navigation	Links
+SO_Movie	none	General > Navigation	Videos
+SO_Music	none	General > Navigation	Music
+SO_Network	none	General > Navigation	Network
+SO_NoClose	none	General > Navigation	Don't close file navigator dialog when an item is selected
+SO_NoMouseMove	none	General > Navigation	Disable mouse rollover feature
+SO_Picture	none	General > Navigation	Pictures
+SO_Playlist	none	General > Navigation	Current playlist
+SO_Preview	none	General > Navigation	Show preview in navigation pane
+SO_Recent	none	General > Navigation	Recent
+SO_RightList	none	General > Navigation	Content Pane
+SO_SaveGame	none	General > Navigation	Saved Games
+SO_SceneCaption	none	General > Navigation	Scenes (Subs-based)
+SO_SceneChapter	none	General > Navigation	Scenes (Marker-based)
+SO_SceneTime	none	General > Navigation	Scenes (Time-based)
+SO_SysFav	none	General > Navigation	Favorites
+SO_Thumbnail	none	General > Navigation	Show video thumbnails
+SO_Toolbar	none	General > Navigation	Show search box at the top of content pane
+SO_Transparent	none	General > Navigation	Opacity
+SO_TransparentBkgnd	none	General > Navigation	Make only background transparent
+SO_WindowSize	none	General > Navigation	Window Size
+SO_WindowSizePercent	none	General > Navigation	Window Size
+SaveConfigPause	none	General	Save settings instantly when paused
+SceneExpAutoClose_Caption	scale	Playback > Preview	Close on scene changes
+SceneExpAutoClose_Chapter	scale	Playback > Preview	Close on scene changes
+SceneExpBkgnd	none	Playback > Preview	Make only background transparent
+SceneExpBkgnd_Caption	none	Playback > Preview	Make only background transparent
+SceneExpBkgnd_Chapter	none	Playback > Preview	Make only background transparent
+SceneExpDir	none	Playback > Preview	Scrollbar type
+SceneExpDir_Caption	none	Playback > Preview	Scrollbar type
+SceneExpDir_Chapter	none	Playback > Preview	Scrollbar type
+SceneExpMaxSize_Caption	scale	Playback > Preview	Scene size
+SceneExpMaxSize_Chapter	scale	Playback > Preview	Scene size
+SceneExpNoExist_Caption	scale	Playback > Preview	Prompt for time-based one when there are no subtitles to display
+SceneExpTrans_Caption	none	Playback > Preview	Opacity
+SceneExpTrans_Chapter	none	Playback > Preview	Opacity
+ScrVideoDevice2	none	Device > Screen Capture	Method (screen capture)
+SeamlessCount	none	Playback > Advanced	Max files to process
+SeamlessOnceOpen	none	Playback > Advanced	Preload files before starting playback
+SeamlessPlay	none	Playback > Advanced	Seamless playback
+SecondCaptionPos	scale	Subtitles > Language/Sync/Other	2nd subtitle position
+Sharpen	scale	Video > Effects	Sharpen
+ShortMessageSysTime	none	General > OSD Messages	Current time
+SkinScaleCamera	none	General > Skin Advanced	Capture
+SkinScaleChat	none	General > Skin Advanced	Chat/Browser
+SkinScaleList	none	General > Skin Advanced	Playlist
+SortByFolderPL	none	Playback > Playlist	Sort by folder
+StreamTimeShiftTime	none	Playback > Advanced	Time
+SupportH264MVC	none	Video > 3D Mode	Enable H.264 MVC 3D Decoder
+ThreadConv	none	Video > Colorspaces	Multi-threaded conversion
+ToneMappingDynamic	none	Video > Pixel Shaders	HDR10+ dynamic tone mapping
+UseATextOut	none	General > Dialog box	Use gdipp font renderer (ATextOut.dll)
+UseCaptionBinFilter	none	Subtitles	Use smooth output on VMR/EVR surfa
+UseD3D11VSR	scale	Video	D3D11 GPU Super Resolution
+UseMultiCore	none	Video > Effects	Multi-threaded video processing
+UseNewSync	scale	Video	Use a new vsync method
+UsePostPixelShader	scale	Video > Pixel Shaders	Enable (post-resize)
+UsePostPixelShaderVideo	none	Video > Pixel Shaders	Apply only to video image
+UsePrePixelShader	scale	Video > Pixel Shaders	Enable (pre-resize)
+UseStreamTimeShift	none	Playback > Advanced	Enable timeshift
+UseYCgCoShader	none	Video > Pixel Shaders	Enable YCgCo Colorspace Correction
+VMR9MixerMode	none	Video	Enable VMR Mixing Mode
+VMR9MixerYUV	none	Video	Video Renderer
+VMR9VSyncInternal	none	Video	Use Vsync time calculate
+VSyncNoWait	none	Video	Don't wait for vertical sync
+VapoursynthDelayUse	none	Video > VapourSynth	Delay
+VapoursynthFastOutput	scale	Video > VapourSynth	Fast output
+VapoursynthScript	scale	Video > VapourSynth	Load script
+VapoursynthUse	scale	Video > VapourSynth	Enable VapourSynth processing
+VapoursynthUseProgressive	none	Video > VapourSynth	Operate only in progressive frames
+VideoBottomMarginUsePanScan	none	Video > Extend/Crop	Use Pan&Scan method when Transform Filter fails
+VideoDeband	scale	Video > Effects	Deband - Threshold
+VideoExtXPixel	scale	Video > Extend/Crop	Pixel
+VideoPropertyHwFirst	none	Video > Colorspaces	Use hardware color controls (if possible)
+VideoResW	scale	Device > Screen Capture	Resolution, FPS
+VideoResizeParam	none	Video > Resize	Parameter
+VisualMajor	none	Playback > Visualization	WMP Visualization
+VisualRandomWMP	scale	Playback > Visualization	Change visuali
+VisualSwitchTime	scale	Playback > Visualization	every # sec
+VisualTransSpeed	scale	Playback > Visualization	Trans speed
+VisualTransType	scale	Playback > Visualization	Slide Effect
+WarpSharp	scale	Video > Effects	Warpsharp - Depth
+WebCaptionLoad	none	Subtitles	Process subtitles with online videos
+YUV2RGBLevel	none	Video > Colorspaces	RGB processing area
+YUVLevel	none	Video > Colorspaces	YCbCr processing area
+sCaptionFontType	none	Subtitles	Font rendering
+sPlayListFontSize	none	Playback > Playlist	Font Size

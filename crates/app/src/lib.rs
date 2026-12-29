@@ -51,6 +51,7 @@ pub mod playback;
 pub mod playlist;
 pub mod playlist_files;
 pub mod pointer;
+pub mod pot_settings;
 pub mod power;
 pub mod preferences;
 pub mod presets;

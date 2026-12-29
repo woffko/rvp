@@ -572,6 +572,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PotPlayerImport</name>
+        <message>
+            <source>Import PotPlayer's Settings</source>
+            <translation>Імпортувати налаштування PotPlayer</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>Відтворення</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Аудіо</translation>
+        </message>
+        <message>
+            <source>Keys</source>
+            <translation>Клавіші</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>Миша</translation>
+        </message>
+        <message>
+            <source>Window and start</source>
+            <translation>Вікно й запуск</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Список відтворення</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>Субтитри</translation>
+        </message>
+        <message>
+            <source>Skins</source>
+            <translation>Скіни</translation>
+        </message>
+        <message>
+            <source>Messages and accessibility</source>
+            <translation>Повідомлення й спеціальні можливості</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>Відео</translation>
+        </message>
+        <message>
+            <source>PotPlayer's own defaults where RVP's differ</source>
+            <translation>Типові значення PotPlayer, відмінні від RVP</translation>
+        </message>
+        <message>
+            <source>RVP has nothing that does the same</source>
+            <translation>у RVP немає відповідника</translation>
+        </message>
+        <message>
+            <source>RVP has it in another form: set it there</source>
+            <translation>у RVP це є в іншому вигляді: налаштуйте там</translation>
+        </message>
+        <message>
+            <source>a value outside what RVP takes</source>
+            <translation>значення, якого RVP не приймає</translation>
+        </message>
+        <message>
+            <source>the file is not on this computer</source>
+            <translation>файлу немає на цьому комп’ютері</translation>
+        </message>
+        <message>
+            <source>Skin</source>
+            <translation>Скін</translation>
+        </message>
+        <message>
+            <source>Level control: input range</source>
+            <translation>Регулювання рівнів: вхідний діапазон</translation>
+        </message>
+        <message>
+            <source>Level control: output range</source>
+            <translation>Регулювання рівнів: вихідний діапазон</translation>
+        </message>
+        <message>
+            <source>From PotPlayer on this computer</source>
+            <translation>З PotPlayer на цьому комп’ютері</translation>
+        </message>
+        <message>
+            <source>From %1</source>
+            <translation>З файлу %1</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>немає</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation>не задано</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>увімкнено</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>вимкнено</translation>
+        </message>
+        <message>
+            <source>Some of them apply when RVP starts again.</source>
+            <translation>Деякі параметри почнуть діяти після наступного запуску RVP.</translation>
+        </message>
+        <message>
+            <source>Imported. The settings before it are the preset “Before PotPlayer import”.</source>
+            <translation>Імпортовано. Попередні налаштування збережено в пресеті «Before PotPlayer import».</translation>
+        </message>
+        <message>
+            <source>The settings are as they were before the import.</source>
+            <translation>Налаштування знову такі, як до імпорту.</translation>
+        </message>
+        <message>
+            <source>PotPlayer's Settings File</source>
+            <translation>Файл налаштувань PotPlayer</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings (*.reg *.ini)</source>
+            <translation>Налаштування PotPlayer (*.reg *.ini)</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>Усі файли (*)</translation>
+        </message>
+        <message>
+            <source>RVP reads what you changed in PotPlayer's Preferences and shows it here before anything changes. PotPlayer is only read, never written to. Close it first: it saves its settings as it closes.</source>
+            <translation>RVP читає, що змінено в налаштуваннях PotPlayer, і показує це тут, перш ніж щось змінити. Налаштування самого PotPlayer лише читаються й ніколи не змінюються. Спершу закрийте PotPlayer: він зберігає налаштування під час закриття.</translation>
+        </message>
+        <message>
+            <source>This Computer's PotPlayer</source>
+            <translation>PotPlayer на цьому комп’ютері</translation>
+        </message>
+        <message>
+            <source>Choose a File…</source>
+            <translation>Вибрати файл…</translation>
+        </message>
+        <message>
+            <source>In PotPlayer, Preferences &gt; Export Settings writes such a file (.reg); a PotPlayer that keeps its settings in a file has an .ini file.</source>
+            <translation>У PotPlayer такий файл (.reg) створюють через Налаштування &gt; Експорт налаштувань (Preferences &gt; Export Settings); якщо PotPlayer зберігає налаштування у файлі, це файл .ini.</translation>
+        </message>
+        <message>
+            <source>Nothing to import: RVP has the same settings already.</source>
+            <translation>Немає чого імпортувати: у RVP вже такі самі налаштування.</translation>
+        </message>
+        <message>
+            <source>%1 more are the same in RVP already.</source>
+            <translation>Ще параметрів, які вже збігаються з RVP: %1.</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Закрити</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>Імпортувати</translation>
+        </message>
+        <message>
+            <source>Undo Import</source>
+            <translation>Скасувати імпорт</translation>
+        </message>
+        <message>
+            <source>Not imported</source>
+            <translation>Не імпортовано</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Сховати</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>Показати</translation>
+        </message>
+    </context>
+    <context>
         <name>Settings</name>
         <message>
             <source>Settings</source>
@@ -1352,6 +1527,10 @@ in %2 seconds</source>
         <message>
             <source>Reads PotPlayer's .dpl files; PotPlayer's files are not changed.</source>
             <translation>Читає файли .dpl з PotPlayer; файли PotPlayer не змінюються.</translation>
+        </message>
+        <message>
+            <source>Import PotPlayer's Settings…</source>
+            <translation>Імпортувати налаштування PotPlayer…</translation>
         </message>
         <message>
             <source>Drives in PotPlayer's playlists</source>
@@ -5160,6 +5339,14 @@ in %2 seconds</source>
         <message>
             <source>Import…</source>
             <translation>Імпортувати…</translation>
+        </message>
+        <message>
+            <source>RVP's settings file…</source>
+            <translation>Файл налаштувань RVP…</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings…</source>
+            <translation>Налаштування PotPlayer…</translation>
         </message>
         <message>
             <source>Export…</source>

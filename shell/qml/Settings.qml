@@ -35,6 +35,16 @@ ApplicationWindow {
     }
     Loader { id: calibrationLoader }
 
+    // The import of PotPlayer's settings (PotPlayerImport.qml), made on
+    // first use too.
+    function openPotPlayerImport() {
+        if (!importLoader.item)
+            importLoader.setSource("PotPlayerImport.qml", { player: win.player, owner: win })
+        importLoader.item.begin()
+        return importLoader.item
+    }
+    Loader { id: importLoader }
+
     // Keys of rvp_app::SettingsPage, in the order of the pages in `stack`.
     readonly property var pages: [
         { key: "playback", title: qsTr("Playback") },
@@ -1246,6 +1256,10 @@ ApplicationWindow {
                                 }
                             }
                             Note { text: qsTr("Reads PotPlayer's .dpl files; PotPlayer's files are not changed.") }
+                        }
+                        Button {
+                            text: qsTr("Import PotPlayer's Settings…")
+                            onClicked: win.openPotPlayerImport()
                         }
                         Heading {
                             text: qsTr("Drives in PotPlayer's playlists")
@@ -3757,7 +3771,19 @@ ApplicationWindow {
             }
             Button {
                 text: qsTr("Import…")
-                onClicked: importChooser.open()
+                onClicked: importMenu.popup(0, -importMenu.height)
+                Menu {
+                    id: importMenu
+                    // As wide as its longest text (Menus.qml says why).
+                    width: {
+                        let widest = 0
+                        for (let i = 0; i < count; ++i)
+                            widest = Math.max(widest, itemAt(i).implicitWidth)
+                        return Math.max(implicitBackgroundWidth, widest + leftPadding + rightPadding)
+                    }
+                    MenuItem { text: qsTr("RVP's settings file…"); onTriggered: importChooser.open() }
+                    MenuItem { text: qsTr("PotPlayer's settings…"); onTriggered: win.openPotPlayerImport() }
+                }
             }
             Button {
                 text: qsTr("Export…")

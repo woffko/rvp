@@ -5,6 +5,8 @@
 
 #include "shell.h"
 
+#include <vector>
+
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shlobj_core.h>
@@ -83,6 +85,40 @@ bool rvp_registry_has_key(rust::Str key)
     (void)key;
     return false;
 #endif
+}
+
+rust::String rvp_registry_values(rust::Str key)
+{
+    // The import of PotPlayer's settings (rvp_app::pot_settings::read, whose
+    // limits these are): 4096 values, names of 256 characters, 16 KiB each.
+    QByteArray lines;
+#ifdef Q_OS_WIN
+    const std::wstring path = wide(key);
+    HKEY opened = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, KEY_QUERY_VALUE, &opened) != ERROR_SUCCESS)
+        return rust::String();
+    std::vector<wchar_t> name(257);
+    std::vector<BYTE> data(16 * 1024);
+    for (DWORD index = 0; index < 4096; ++index) {
+        DWORD length = static_cast<DWORD>(name.size());
+        DWORD size = static_cast<DWORD>(data.size());
+        DWORD type = 0;
+        const LSTATUS status
+            = RegEnumValueW(opened, index, name.data(), &length, nullptr, &type, data.data(), &size);
+        if (status == ERROR_NO_MORE_ITEMS)
+            break;
+        // One too long (ERROR_MORE_DATA) is left out, the next ones read.
+        const QString field = QString::fromWCharArray(name.data(), static_cast<qsizetype>(length));
+        if (status != ERROR_SUCCESS || field.contains(QLatin1Char('\t')) || field.contains(QLatin1Char('\n')))
+            continue;
+        lines += field.toUtf8() + '\t' + QByteArray::number(static_cast<uint>(type)) + '\t'
+            + QByteArray(reinterpret_cast<const char *>(data.data()), static_cast<qsizetype>(size)).toHex() + '\n';
+    }
+    RegCloseKey(opened);
+#else
+    (void)key;
+#endif
+    return rust::String(lines.constData(), static_cast<std::size_t>(lines.size()));
 }
 
 rust::String rvp_short_path(rust::Str path)

@@ -572,6 +572,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PotPlayerImport</name>
+        <message>
+            <source>Import PotPlayer's Settings</source>
+            <translation>导入 PotPlayer 设置</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>播放</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>音频</translation>
+        </message>
+        <message>
+            <source>Keys</source>
+            <translation>按键</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>鼠标</translation>
+        </message>
+        <message>
+            <source>Window and start</source>
+            <translation>窗口和启动</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>播放列表</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>字幕</translation>
+        </message>
+        <message>
+            <source>Skins</source>
+            <translation>皮肤</translation>
+        </message>
+        <message>
+            <source>Messages and accessibility</source>
+            <translation>消息和辅助功能</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>视频</translation>
+        </message>
+        <message>
+            <source>PotPlayer's own defaults where RVP's differ</source>
+            <translation>与 RVP 不同的 PotPlayer 默认值</translation>
+        </message>
+        <message>
+            <source>RVP has nothing that does the same</source>
+            <translation>RVP 没有对应的功能</translation>
+        </message>
+        <message>
+            <source>RVP has it in another form: set it there</source>
+            <translation>RVP 以其他形式提供：需在 RVP 中设置</translation>
+        </message>
+        <message>
+            <source>a value outside what RVP takes</source>
+            <translation>超出 RVP 可接受范围的值</translation>
+        </message>
+        <message>
+            <source>the file is not on this computer</source>
+            <translation>本机上没有该文件</translation>
+        </message>
+        <message>
+            <source>Skin</source>
+            <translation>皮肤</translation>
+        </message>
+        <message>
+            <source>Level control: input range</source>
+            <translation>色阶调整：输入范围</translation>
+        </message>
+        <message>
+            <source>Level control: output range</source>
+            <translation>色阶调整：输出范围</translation>
+        </message>
+        <message>
+            <source>From PotPlayer on this computer</source>
+            <translation>来源：本机上的 PotPlayer</translation>
+        </message>
+        <message>
+            <source>From %1</source>
+            <translation>来源：%1</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>无</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation>未设置</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>开</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>关</translation>
+        </message>
+        <message>
+            <source>Some of them apply when RVP starts again.</source>
+            <translation>部分设置在 RVP 下次启动时生效。</translation>
+        </message>
+        <message>
+            <source>Imported. The settings before it are the preset “Before PotPlayer import”.</source>
+            <translation>已导入。导入前的设置已保存为预设“Before PotPlayer import”。</translation>
+        </message>
+        <message>
+            <source>The settings are as they were before the import.</source>
+            <translation>设置已恢复到导入前的状态。</translation>
+        </message>
+        <message>
+            <source>PotPlayer's Settings File</source>
+            <translation>PotPlayer 设置文件</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings (*.reg *.ini)</source>
+            <translation>PotPlayer 设置 (*.reg *.ini)</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>所有文件 (*)</translation>
+        </message>
+        <message>
+            <source>RVP reads what you changed in PotPlayer's Preferences and shows it here before anything changes. PotPlayer is only read, never written to. Close it first: it saves its settings as it closes.</source>
+            <translation>RVP 读取您在 PotPlayer 的“选项”中更改过的设置，并在作出任何更改之前先显示在此处。RVP 只读取 PotPlayer 的设置，从不写入。请先退出 PotPlayer：它在退出时会保存自己的设置。</translation>
+        </message>
+        <message>
+            <source>This Computer's PotPlayer</source>
+            <translation>本机上的 PotPlayer</translation>
+        </message>
+        <message>
+            <source>Choose a File…</source>
+            <translation>选择文件…</translation>
+        </message>
+        <message>
+            <source>In PotPlayer, Preferences &gt; Export Settings writes such a file (.reg); a PotPlayer that keeps its settings in a file has an .ini file.</source>
+            <translation>在 PotPlayer 中，“选项 &gt; 导出当前配置”可生成此类文件（.reg）；将设置保存在文件中的 PotPlayer 则有一个 .ini 文件。</translation>
+        </message>
+        <message>
+            <source>Nothing to import: RVP has the same settings already.</source>
+            <translation>没有需要导入的设置：RVP 的设置已经相同。</translation>
+        </message>
+        <message>
+            <source>%1 more are the same in RVP already.</source>
+            <translation>另有 %1 项设置已与 RVP 相同。</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>导入</translation>
+        </message>
+        <message>
+            <source>Undo Import</source>
+            <translation>撤销导入</translation>
+        </message>
+        <message>
+            <source>Not imported</source>
+            <translation>不导入的设置</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>隐藏</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>显示</translation>
+        </message>
+    </context>
+    <context>
         <name>Settings</name>
         <message>
             <source>Settings</source>
@@ -1352,6 +1527,10 @@ in %2 seconds</source>
         <message>
             <source>Reads PotPlayer's .dpl files; PotPlayer's files are not changed.</source>
             <translation>读取 PotPlayer 的 .dpl 文件；不会更改 PotPlayer 的文件。</translation>
+        </message>
+        <message>
+            <source>Import PotPlayer's Settings…</source>
+            <translation>导入 PotPlayer 设置…</translation>
         </message>
         <message>
             <source>Drives in PotPlayer's playlists</source>
@@ -5160,6 +5339,14 @@ in %2 seconds</source>
         <message>
             <source>Import…</source>
             <translation>导入…</translation>
+        </message>
+        <message>
+            <source>RVP's settings file…</source>
+            <translation>RVP 设置文件…</translation>
+        </message>
+        <message>
+            <source>PotPlayer's settings…</source>
+            <translation>PotPlayer 设置…</translation>
         </message>
         <message>
             <source>Export…</source>

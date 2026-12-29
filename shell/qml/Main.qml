@@ -490,6 +490,21 @@ Window {
         if (!root.isFullscreen && root.updateWaits)
             root.showUpdate(false)
     }
+    // The import of PotPlayer's settings, offered once at the first start
+    // (PotPlayerImport.qml; later it is in the settings window's Import…).
+    function offerImport() {
+        importLoader.active = true
+        importLoader.item.begin()
+        return importLoader.item
+    }
+    Timer {
+        interval: 1500
+        running: true
+        onTriggered: {
+            if (selftest.mode === "" && !root.isFullscreen && player.potplayer_offered())
+                root.offerImport()
+        }
+    }
     // The update window waits for the end of fullscreen.
     property bool updateWaits: false
     function showUpdate(asked) {
@@ -1514,6 +1529,11 @@ Window {
         active: false
         Component.onCompleted: setSource("SystemInfo.qml", { player: player, owner: root })
     }
+    Loader {
+        id: importLoader
+        active: false
+        Component.onCompleted: setSource("PotPlayerImport.qml", { player: player, owner: root })
+    }
     // RVP's own update: a window of its own.
     Loader {
         id: updateLoader
@@ -2043,6 +2063,11 @@ Window {
     //                         HDMV menu, the top menu, the streams and
     //                         chapters its buttons choose; each part
     //                         skipped without its library
+    //   --selftest=m20        M20's import of PotPlayer's settings
+    //                         (SelfTestM20.qml) from --potplayer-file=FILE
+    //                         (testdata/settings/potplayer.reg) or the
+    //                         registry: listed, imported, undone; the
+    //                         file: fixture-60s.mkv
     //   --selftest=m9         M9's on-screen controller (SelfTestM9.qml) with
     //                         --controller=osc (mpv's OSC) or
     //                         --controller=scripts (the scripts in the
@@ -2231,6 +2256,8 @@ Window {
             return m15Tick()
         if (selftest.mode === "m16")
             return m16Tick()
+        if (selftest.mode === "m20")
+            return m20Tick()
         if (selftest.mode === "m9")
             return m9Tick()
         if (selftest.mode === "classic")
@@ -2300,6 +2327,20 @@ Window {
             return
         }
         m9Loader.item.tick()
+    }
+
+    // --selftest=m20: the import of PotPlayer's settings (SelfTestM20.qml).
+    Loader {
+        id: m20Loader
+        active: false
+        Component.onCompleted: setSource("SelfTestM20.qml", { player: player, t: selftest, host: root, settings: settingsLoader })
+    }
+    function m20Tick() {
+        if (!m20Loader.item) {
+            m20Loader.active = true
+            return
+        }
+        m20Loader.item.tick()
     }
 
     // --selftest=m16: M16's DVD menus (SelfTestM16.qml).

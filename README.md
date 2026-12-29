@@ -58,7 +58,8 @@ mpv cannot draw; searching for subtitles online is put off for later.
 **Playlist**
 
 - Albums in tabs, as in PotPlayer, with shuffle, repeat and a queue.
-- Imports PotPlayer's own playlists.
+- Imports PotPlayer's own playlists and settings: a list shows what will
+  change before it does, and Undo Import takes it back.
 - Thumbnails over the seek bar and a scene browser.
 
 **Picture**

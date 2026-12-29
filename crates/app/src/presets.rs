@@ -296,7 +296,7 @@ impl PresetsSettings {
 }
 
 /// The settings' values without the presets.
-fn values(settings: &Settings) -> Value {
+pub(crate) fn values(settings: &Settings) -> Value {
     let mut value = serde_json::to_value(settings).unwrap_or(Value::Null);
     if let Some(map) = value.as_object_mut() {
         map.remove("presets");

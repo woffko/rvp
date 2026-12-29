@@ -474,6 +474,8 @@ pub struct App {
     /// system runs on its battery (for the conditions).
     pub(crate) default_values: Option<serde_json::Value>,
     pub(crate) preset_before_auto: Option<String>,
+    /// The import of PotPlayer's settings (`crate::pot_settings`).
+    pub(crate) pot_import: crate::pot_settings::Import,
     pub(crate) on_battery: Option<bool>,
     /// The skin the command line or `RVP_SKIN` chose (`Some(None)`: RVP
     /// Default) until the user picks one.
@@ -621,6 +623,7 @@ impl App {
             attention_holds: 0,
             default_values: None,
             preset_before_auto: None,
+            pot_import: crate::pot_settings::Import::default(),
             on_battery: None,
             skin_override: crate::skins::SkinOverride::Off,
             shown_skin: crate::skins::ShownSkin::default(),
@@ -760,6 +763,13 @@ impl App {
     /// must not work on the owner's albums).
     pub fn skip_first_import(&mut self) {
         self.first_start = false;
+    }
+
+    /// Whether this is RVP's first start on its folder: the import of
+    /// PotPlayer's settings is offered then.
+    #[must_use]
+    pub fn is_first_start(&self) -> bool {
+        self.first_start
     }
 
     #[must_use]

@@ -331,6 +331,35 @@ pub mod qobject {
         #[qinvokable]
         fn import_settings(self: Pin<&mut Self>, path: &QString) -> QString;
 
+        /// Whether PotPlayer's settings are in this computer's registry.
+        #[qinvokable]
+        fn potplayer_found(self: &Player) -> bool;
+
+        /// Whether to offer the import of PotPlayer's settings: at the first
+        /// start on a computer with a PotPlayer.
+        #[qinvokable]
+        fn potplayer_offered(self: &Player) -> bool;
+
+        /// Reads PotPlayer's settings, from the registry or from `file`
+        /// (a `.reg` or `.ini`), for the import's window; what
+        /// `potplayer_import_view` gives, with an `error`.
+        #[qinvokable]
+        fn open_potplayer_import(self: Pin<&mut Self>, file: &QString) -> QString;
+
+        /// What the import would change now (JSON,
+        /// `rvp_app::pot_settings::view`; `undo`: whether there is an
+        /// import to undo).
+        #[qinvokable]
+        fn potplayer_import_view(self: &Player) -> QString;
+
+        /// Imports the groups of a JSON list; JSON as `set_setting`.
+        #[qinvokable]
+        fn import_potplayer(self: Pin<&mut Self>, groups: &QString) -> QString;
+
+        /// Puts back what the last import changed; JSON as `set_setting`.
+        #[qinvokable]
+        fn undo_potplayer_import(self: Pin<&mut Self>) -> QString;
+
         /// Renames a preset (`App::rename_preset`: the list and the active
         /// name in one change); JSON as `set_setting`.
         #[qinvokable]
