@@ -820,10 +820,17 @@ bool Tools::cover_screen(QWindow *window, bool cover) const
             return false;
         covering = false;
         const bool maximized = before.showCmd == SW_SHOWMAXIMIZED;
-        if (maximized || IsZoomed(handle) || IsIconic(handle))
+        // No place to go back to: a minimized window has none, and a screen
+        // that went took the window's with it.
+        const bool lost = before.showCmd == SW_SHOWMINIMIZED
+            || MonitorFromRect(&placeBefore, MONITOR_DEFAULTTONULL) == nullptr;
+        if (lost && !maximized)
+            before.showCmd = SW_SHOWNORMAL;
+        // Windows moves a placement that no screen shows onto one.
+        if (maximized || lost || IsZoomed(handle) || IsIconic(handle))
             SetWindowPlacement(handle, &before);
         // A window's normal place is not where a snapped one was.
-        if (!maximized)
+        if (!maximized && !lost)
             move(placeBefore);
         tellTaskbar(false);
         return true;

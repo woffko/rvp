@@ -58,6 +58,8 @@ Item {
             && (host.width === host.minimumWidth || host.height === host.minimumHeight)
     }
     function size() { return host.width + "x" + host.height }
+    // A screen shows the window's title bar.
+    function onAScreen() { return host.onScreen(host.x + host.width / 2, host.y + 10) }
     // The file the last "Saved NAME" notice named.
     function saved(s) {
         const osd = s.osd || ""
@@ -597,7 +599,50 @@ Item {
                           && host.height === before.height, 3000,
                       () => size() + " at " + host.x + "," + host.y + " before " + JSON.stringify(before))
             break
+        // Fullscreen left with no place to go back to: the window's screen
+        // is gone (here: it stood where none is), or it was minimized. It
+        // comes back onto a screen. In the test VM's session 0 Windows
+        // does not really minimize it.
         case 29:
+            host.setGeometry(-6000, before.y, before.width, before.height)
+            t.next()
+            break
+        case 30:
+            if (t.waitFor("window_on_no_screen", () => host.x === -6000, 3000, () => size() + " at " + host.x + "," + host.y))
+                player.run_action("toggle-fullscreen")
+            break
+        case 31:
+            if (t.waitFor("fullscreen_from_no_screen", () => host.isFullscreen && s.fullscreen && host.covering, 3000,
+                          () => "visibility " + host.shownState + " " + size() + " at " + host.x + "," + host.y))
+                player.run_action("toggle-fullscreen")
+            break
+        case 32:
+            if (t.waitFor("back_onto_a_screen", () => host.shownState === Window.Windowed && !s.fullscreen
+                              && onAScreen(), 3000,
+                          () => size() + " at " + host.x + "," + host.y))
+                host.setGeometry(before.x, before.y, before.width, before.height)
+            break
+        case 33:
+            if (t.waitFor("window_put_back", () => host.x === before.x && host.width === before.width, 3000,
+                          () => size() + " at " + host.x + "," + host.y))
+                player.run_action("minimize")
+            break
+        case 34:
+            if (t.waitFor("window_minimized", () => host.shownState === Window.Minimized, 3000,
+                          () => "visibility " + host.shownState))
+                player.run_action("toggle-fullscreen")
+            break
+        case 35:
+            if (t.waitFor("fullscreen_from_minimized", () => host.isFullscreen && s.fullscreen && host.covering, 3000,
+                          () => "visibility " + host.shownState + " " + size() + " at " + host.x + "," + host.y))
+                player.run_action("toggle-fullscreen")
+            break
+        case 36:
+            t.waitFor("minimized_back_to_the_window", () => host.shownState === Window.Windowed && !s.fullscreen
+                          && onAScreen() && host.width === before.width && host.height === before.height, 3000,
+                      () => size() + " at " + host.x + "," + host.y + " before " + JSON.stringify(before))
+            break
+        case 37:
             t.finish()
             break
         }
