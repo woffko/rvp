@@ -447,6 +447,8 @@ end
 
 events.focus = function ()
 	stop_polling()
+	-- The app draws the layout anew with its own text in the list.
+	tracks_shown = nil
 	tick(chain)
 end
 

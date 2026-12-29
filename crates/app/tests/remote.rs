@@ -456,6 +456,11 @@ events.focus()
 for _, item in ipairs(tracklist or {}) do
 	print("tracklist\t" .. item.text)
 end
+-- The remote is left and opened again: the list is sent anew.
+tracklist = nil
+events.blur()
+events.focus()
+print("again\t" .. #(tracklist or {}))
 requests = {}
 actions.track_tapped(1)
 actions.track_tapped(3)
@@ -816,6 +821,11 @@ fn check_track_list(output: &str) {
             vec!["> Subtitles: off"]
         ],
         "{output}"
+    );
+    assert_eq!(
+        records(output, "again"),
+        [vec!["4"]],
+        "opened again, the list comes again: {output}"
     );
     assert_eq!(
         records(output, "trackpost"),
