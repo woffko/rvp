@@ -41,6 +41,10 @@ encoding_rs = "=0.8.35"
 # bytes, which std does not offer; already in the tree through tempfile and
 # jobserver; MIT or Apache-2.0.
 getrandom = "=0.4.3"
+# The QR code that pairs a phone with the remote control page (M21, D25,
+# crates/app/src/phone/qr.rs): Project Nayuki's generator, one file of safe
+# Rust without dependencies; MIT.
+qrcodegen = "=1.8.0"
 # D-Bus for MPRIS, idle inhibit, the launcher's progress and the screen lock
 # on Linux (M8, M17, crates/platform): pure Rust, so the packages need no
 # libdbus; MIT. zbus 6 (goal S) merged zvariant and zbus_names, whose 5.x
@@ -78,6 +82,11 @@ windows = { version = "=0.62.2", features = [
     "Win32_Media",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_Networking_NetworkListManager",
+    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
@@ -91,12 +100,15 @@ windows = { version = "=0.62.2", features = [
     "Win32_System_Ole",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
     "Win32_System_Shutdown",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_System_WinRT",
     "Win32_Media_DirectShow",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [patch.crates-io]

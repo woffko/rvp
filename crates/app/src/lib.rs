@@ -46,6 +46,7 @@ pub mod misc;
 pub mod normalizer;
 pub mod osd;
 pub mod panel;
+pub mod phone;
 pub mod picture;
 pub mod playback;
 pub mod playlist;

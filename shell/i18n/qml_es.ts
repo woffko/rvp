@@ -381,6 +381,181 @@ en %2 segundos</translation>
         </message>
     </context>
     <context>
+        <name>PhoneTexts</name>
+        <message>
+            <source>RVP remote control</source>
+            <translation>Control remoto de RVP</translation>
+        </message>
+        <message>
+            <source>In RVP on the computer open Settings, Remote Control, and scan the QR code shown there with this phone.</source>
+            <translation>En RVP, en el equipo, abra Configuración, página “Control remoto”, y escanee con este teléfono el código QR que aparece allí.</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>Conectando…</translation>
+        </message>
+        <message>
+            <source>Allow this phone on the computer</source>
+            <translation>Autorice este teléfono desde el equipo</translation>
+        </message>
+        <message>
+            <source>RVP asks there and shows the same four digits.</source>
+            <translation>RVP lo pregunta allí y muestra los mismos cuatro dígitos.</translation>
+        </message>
+        <message>
+            <source>RVP did not let this phone in</source>
+            <translation>RVP no ha autorizado este teléfono</translation>
+        </message>
+        <message>
+            <source>This code is no longer valid</source>
+            <translation>Este código ya no es válido</translation>
+        </message>
+        <message>
+            <source>This phone is not paired with RVP</source>
+            <translation>Este teléfono no está vinculado con RVP</translation>
+        </message>
+        <message>
+            <source>No connection to RVP</source>
+            <translation>Sin conexión con RVP</translation>
+        </message>
+        <message>
+            <source>RVP cannot do that now</source>
+            <translation>RVP no puede hacerlo ahora</translation>
+        </message>
+        <message>
+            <source>Nothing is playing</source>
+            <translation>Nada en reproducción</translation>
+        </message>
+        <message>
+            <source>Player</source>
+            <translation>Reproductor</translation>
+        </message>
+        <message>
+            <source>Tracks</source>
+            <translation>Pistas</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Lista</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>Reproducir</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>Pausar</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Detener</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>Anterior</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>Siguiente</translation>
+        </message>
+        <message>
+            <source>10 seconds back</source>
+            <translation>Retroceder 10 segundos</translation>
+        </message>
+        <message>
+            <source>10 seconds forward</source>
+            <translation>Avanzar 10 segundos</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>Silenciar</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>Volumen</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>Posición</translation>
+        </message>
+        <message>
+            <source>Shuffle</source>
+            <translation>Orden aleatorio</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>Repetir</translation>
+        </message>
+        <message>
+            <source>Repeat: off</source>
+            <translation>Repetición: desactivada</translation>
+        </message>
+        <message>
+            <source>Repeat: playlist</source>
+            <translation>Repetición: lista de reproducción</translation>
+        </message>
+        <message>
+            <source>Repeat: this item</source>
+            <translation>Repetición: este elemento</translation>
+        </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>Pantalla completa</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Audio</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>Subtítulos</translation>
+        </message>
+        <message>
+            <source>Show subtitles</source>
+            <translation>Mostrar subtítulos</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>Ninguno</translation>
+        </message>
+        <message>
+            <source>No tracks</source>
+            <translation>Sin pistas</translation>
+        </message>
+        <message>
+            <source>Audio delay</source>
+            <translation>Retardo de audio</translation>
+        </message>
+        <message>
+            <source>Subtitle delay</source>
+            <translation>Retardo de subtítulos</translation>
+        </message>
+        <message>
+            <source>Speed</source>
+            <translation>Velocidad</translation>
+        </message>
+        <message>
+            <source>Less</source>
+            <translation>Reducir</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Aumentar</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Restablecer</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 s</translation>
+        </message>
+        <message>
+            <source>This playlist is empty</source>
+            <translation>Esta lista está vacía</translation>
+        </message>
+    </context>
+    <context>
         <name>PlaybackDialogs</name>
         <message>
             <source>Blu-ray playlists (%1)</source>
@@ -5217,8 +5392,8 @@ en %2 segundos</translation>
             <translation>A reproduce y pausa, B alterna la pantalla completa, X silencia, Y muestra la información de reproducción, los botones superiores van al elemento anterior y al siguiente, Back cierra la reproducción, Start reproduce y pausa, y los botones de dirección cambian el volumen (arriba y abajo) y la posición (izquierda y derecha). En Windows usa XInput; en Linux, los dispositivos de joystick del núcleo.</translation>
         </message>
         <message>
-            <source>Remote control</source>
-            <translation>Control remoto</translation>
+            <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>El control remoto funciona mientras RVP está abierto, solo para los teléfonos vinculados y en esta red. La página no está cifrada: otras personas de la red pueden ver qué se reproduce y los nombres de sus listas de reproducción, y alguien capaz de modificar el tráfico de la página podría controlar RVP en lugar de un teléfono vinculado. Active el control remoto solo en una red de confianza. Un teléfono que no se usa durante 90 días se quita de la lista.</translation>
         </message>
         <message>
             <source>Let remotes control RVP (its control API on this computer)</source>
@@ -5267,6 +5442,102 @@ en %2 segundos</translation>
         <message>
             <source>Off.</source>
             <translation>Desactivado.</translation>
+        </message>
+        <message>
+            <source>Remote control in the phone's browser</source>
+            <translation>Control remoto en el navegador del teléfono</translation>
+        </message>
+        <message>
+            <source>Let phones in this computer's network control RVP</source>
+            <translation>Permitir que los teléfonos de la red de este equipo controlen RVP</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>Red</translation>
+        </message>
+        <message>
+            <source>%1 (%2, VPN or virtual)</source>
+            <translation>%1 (%2, VPN o virtual)</translation>
+        </message>
+        <message>
+            <source>Choose a network</source>
+            <translation>Elegir una red</translation>
+        </message>
+        <message>
+            <source>Phones reach it at %1</source>
+            <translation>Dirección para teléfonos: %1</translation>
+        </message>
+        <message>
+            <source>Choose the network your phone is in.</source>
+            <translation>Elija la red en la que está su teléfono.</translation>
+        </message>
+        <message>
+            <source>Off while this computer is not in the network %1.</source>
+            <translation>Desactivado mientras este equipo no esté en la red %1.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.</source>
+            <translation>Desactivado: Windows no trata esta red como privada. Esto se cambia en la configuración de Windows, en las propiedades de la red.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall does not let phones reach RVP.</source>
+            <translation>Desactivado: el firewall de Windows no permite que los teléfonos se conecten a RVP.</translation>
+        </message>
+        <message>
+            <source>Off: a rule in Windows' firewall blocks RVP.</source>
+            <translation>Desactivado: una regla del firewall de Windows bloquea RVP.</translation>
+        </message>
+        <message>
+            <source>Open Windows' settings…</source>
+            <translation>Abrir configuración de Windows…</translation>
+        </message>
+        <message>
+            <source>Let phones in…</source>
+            <translation>Permitir el acceso…</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
+            <translation>Windows pide la autorización de un administrador y luego permite que los dispositivos de redes privadas se conecten a RVP por el puerto %1.</translation>
+        </message>
+        <message>
+            <source>Pair a phone…</source>
+            <translation>Vincular un teléfono…</translation>
+        </message>
+        <message>
+            <source>Scan this code with the phone's camera and open the address it shows. The code serves one phone.</source>
+            <translation>Escanee este código con la cámara del teléfono y abra la dirección que aparece. El código sirve para un solo teléfono.</translation>
+        </message>
+        <message>
+            <source>If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.</source>
+            <translation>Si el teléfono no puede abrir la dirección, es posible que el firewall de este equipo bloquee la conexión: permita la entrada por el puerto TCP %1.</translation>
+        </message>
+        <message>
+            <source>Let the phone “%1” control RVP? It must show these four digits:</source>
+            <translation>¿Autorizar al teléfono “%1” a controlar RVP? Debe mostrar estos cuatro dígitos:</translation>
+        </message>
+        <message>
+            <source>Allow</source>
+            <translation>Autorizar</translation>
+        </message>
+        <message>
+            <source>Refuse</source>
+            <translation>Rechazar</translation>
+        </message>
+        <message>
+            <source>%1, last used %2</source>
+            <translation>%1, último uso: %2</translation>
+        </message>
+        <message>
+            <source>It did not work: %1</source>
+            <translation>No se pudo completar: %1</translation>
+        </message>
+        <message>
+            <source>When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.</source>
+            <translation>Si el router asigna otra dirección a este equipo, vuelva a vincular el teléfono. Una dirección fija en la configuración del router lo evita.</translation>
+        </message>
+        <message>
+            <source>Unified Remote and scripts on this computer</source>
+            <translation>Unified Remote y scripts en este equipo</translation>
         </message>
         <message>
             <source>Remotes on a phone reach RVP through a program on this computer, such as Unified Remote's server: give its RVP remote the port and the token. Add to Unified Remote copies RVP's remote into the server's custom remotes. On the phone, custom remotes such as RVP's need Unified Remote's Full app. Renew makes a new token: remotes with the old one are refused.</source>

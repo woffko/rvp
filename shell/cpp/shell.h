@@ -257,6 +257,8 @@ bool rvp_video_chrome_waits();
 rust::String rvp_gpu_power_read(bool nvidia);
 void rvp_gpu_power_close();
 rust::String rvp_hardware();
+// The IPv4 addresses of the interfaces that are up (instance.cpp, M21).
+rust::String rvp_interfaces();
 rust::String rvp_pointer_state();
 rust::String rvp_display_facts();
 rust::String rvp_gl_names();

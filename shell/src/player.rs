@@ -42,6 +42,9 @@ mod m14;
 mod m15;
 mod m16;
 mod m20;
+mod m21;
+
+pub(crate) use m15::keep_private;
 mod m9;
 mod pointer_log;
 
@@ -3795,6 +3798,7 @@ impl qobject::Player {
         }
         // Saved: from now on the process ends in time or is ended.
         crate::process::watch_the_end();
+        core.remote.phone.stop();
         // Let mpv unload the file and its filter chain (SVP's included)
         // before the process goes on to shut libmpv down.
         let deadline = Instant::now() + std::time::Duration::from_secs(3);

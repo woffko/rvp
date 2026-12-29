@@ -503,6 +503,14 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Opti
     Ok(load_json(path)?.map(|(value, _)| value))
 }
 
+/// [`read_json`], tried again while another program has the file open: for
+/// a file whose content decides what is written next.
+pub(crate) fn read_json_patiently<T: serde::de::DeserializeOwned>(
+    path: &Path,
+) -> io::Result<Option<T>> {
+    retry(|| read_json(path), RENAME_TRIES, in_use)
+}
+
 /// [`read_json`] with the bytes the value came from (for
 /// [`Writer::merge_into`]).
 ///
@@ -655,7 +663,7 @@ fn lock_path(path: &Path) -> PathBuf {
 /// another RVP's write. `None` when the write goes on without it: the
 /// wait ran out (logged), or the folder or its file system gives no lock.
 /// The lock is released when the file is dropped.
-fn take_lock(path: &Path) -> Option<fs::File> {
+pub(crate) fn take_lock(path: &Path) -> Option<fs::File> {
     let lock = lock_path(path);
     if let Some(dir) = lock.parent() {
         let _ = create_private_dir(dir);

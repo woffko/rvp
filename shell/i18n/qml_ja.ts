@@ -381,6 +381,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PhoneTexts</name>
+        <message>
+            <source>RVP remote control</source>
+            <translation>RVP のリモート操作</translation>
+        </message>
+        <message>
+            <source>In RVP on the computer open Settings, Remote Control, and scan the QR code shown there with this phone.</source>
+            <translation>コンピューターの RVP で「設定」の「リモート操作」を開き、表示された QR コードをこのスマートフォンで読み取ってください。</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>接続中…</translation>
+        </message>
+        <message>
+            <source>Allow this phone on the computer</source>
+            <translation>コンピューターで許可してください</translation>
+        </message>
+        <message>
+            <source>RVP asks there and shows the same four digits.</source>
+            <translation>コンピューターの RVP に、同じ 4 桁の数字と確認メッセージが表示されます。</translation>
+        </message>
+        <message>
+            <source>RVP did not let this phone in</source>
+            <translation>RVP への接続が許可されませんでした</translation>
+        </message>
+        <message>
+            <source>This code is no longer valid</source>
+            <translation>このコードは無効になりました</translation>
+        </message>
+        <message>
+            <source>This phone is not paired with RVP</source>
+            <translation>RVP とペアリングされていません</translation>
+        </message>
+        <message>
+            <source>No connection to RVP</source>
+            <translation>RVP に接続できません</translation>
+        </message>
+        <message>
+            <source>RVP cannot do that now</source>
+            <translation>現在この操作はできません</translation>
+        </message>
+        <message>
+            <source>Nothing is playing</source>
+            <translation>何も再生していません</translation>
+        </message>
+        <message>
+            <source>Player</source>
+            <translation>プレーヤー</translation>
+        </message>
+        <message>
+            <source>Tracks</source>
+            <translation>トラック</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>プレイリスト</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>再生</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>一時停止</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>前へ</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>次へ</translation>
+        </message>
+        <message>
+            <source>10 seconds back</source>
+            <translation>10 秒戻る</translation>
+        </message>
+        <message>
+            <source>10 seconds forward</source>
+            <translation>10 秒進む</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>ミュート</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>音量</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>再生位置</translation>
+        </message>
+        <message>
+            <source>Shuffle</source>
+            <translation>シャッフル</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>リピート</translation>
+        </message>
+        <message>
+            <source>Repeat: off</source>
+            <translation>リピート: オフ</translation>
+        </message>
+        <message>
+            <source>Repeat: playlist</source>
+            <translation>リピート: プレイリスト</translation>
+        </message>
+        <message>
+            <source>Repeat: this item</source>
+            <translation>リピート: 現在の項目</translation>
+        </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>全画面</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>音声</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>字幕</translation>
+        </message>
+        <message>
+            <source>Show subtitles</source>
+            <translation>字幕を表示</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>なし</translation>
+        </message>
+        <message>
+            <source>No tracks</source>
+            <translation>トラックなし</translation>
+        </message>
+        <message>
+            <source>Audio delay</source>
+            <translation>音声の遅延</translation>
+        </message>
+        <message>
+            <source>Subtitle delay</source>
+            <translation>字幕の遅延</translation>
+        </message>
+        <message>
+            <source>Speed</source>
+            <translation>速度</translation>
+        </message>
+        <message>
+            <source>Less</source>
+            <translation>減らす</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>増やす</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>リセット</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 秒</translation>
+        </message>
+        <message>
+            <source>This playlist is empty</source>
+            <translation>このプレイリストは空です</translation>
+        </message>
+    </context>
+    <context>
         <name>PlaybackDialogs</name>
         <message>
             <source>Blu-ray playlists (%1)</source>
@@ -5217,8 +5392,8 @@ in %2 seconds</source>
             <translation>A で再生/一時停止、B で全画面、X でミュート、Y で再生情報、ショルダーボタンで前/次、Back で再生を終了、Start で再生/一時停止、方向パッドの上下で音量、左右でシークします。Windows では XInput、Linux ではカーネルのジョイスティックデバイスを使います。</translation>
         </message>
         <message>
-            <source>Remote control</source>
-            <translation>リモート操作</translation>
+            <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>RVP の実行中に、このネットワークにあるペアリング済みのスマートフォンからのみ使えます。通信は暗号化されません。ネットワーク内のほかの人は再生中の内容やプレイリスト内の名前を見ることができ、通信を改ざんできる人は、ペアリング済みのスマートフォンになりすまして RVP を操作できる可能性があります。信頼できるネットワークでのみオンにしてください。90 日間使われなかったスマートフォンは一覧から削除されます。</translation>
         </message>
         <message>
             <source>Let remotes control RVP (its control API on this computer)</source>
@@ -5267,6 +5442,102 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>オフ。</translation>
+        </message>
+        <message>
+            <source>Remote control in the phone's browser</source>
+            <translation>スマートフォンのブラウザーでリモート操作</translation>
+        </message>
+        <message>
+            <source>Let phones in this computer's network control RVP</source>
+            <translation>同じネットワークのスマートフォンから RVP を操作できるようにする</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>ネットワーク</translation>
+        </message>
+        <message>
+            <source>%1 (%2, VPN or virtual)</source>
+            <translation>%1 (%2、VPN/仮想ネットワーク)</translation>
+        </message>
+        <message>
+            <source>Choose a network</source>
+            <translation>ネットワークを選択</translation>
+        </message>
+        <message>
+            <source>Phones reach it at %1</source>
+            <translation>スマートフォンからの接続先: %1</translation>
+        </message>
+        <message>
+            <source>Choose the network your phone is in.</source>
+            <translation>スマートフォンと同じネットワークを選択してください。</translation>
+        </message>
+        <message>
+            <source>Off while this computer is not in the network %1.</source>
+            <translation>このコンピューターがネットワーク「%1」に接続していない間はオフになります。</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.</source>
+            <translation>オフ: Windows でこのネットワークが「プライベート」に設定されていません。変更するには、Windows の設定でこのネットワークのプロパティを開いてください。</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall does not let phones reach RVP.</source>
+            <translation>オフ: Windows のファイアウォールにより、スマートフォンから RVP に接続できません。</translation>
+        </message>
+        <message>
+            <source>Off: a rule in Windows' firewall blocks RVP.</source>
+            <translation>オフ: Windows のファイアウォールの規則が RVP をブロックしています。</translation>
+        </message>
+        <message>
+            <source>Open Windows' settings…</source>
+            <translation>Windows の設定を開く…</translation>
+        </message>
+        <message>
+            <source>Let phones in…</source>
+            <translation>接続を許可…</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
+            <translation>Windows が管理者の許可を求めます。許可すると、プライベートネットワークのデバイスがポート %1 で RVP に接続できるようになります。</translation>
+        </message>
+        <message>
+            <source>Pair a phone…</source>
+            <translation>ペアリング…</translation>
+        </message>
+        <message>
+            <source>Scan this code with the phone's camera and open the address it shows. The code serves one phone.</source>
+            <translation>スマートフォンのカメラでこのコードを読み取り、表示されたアドレスを開いてください。1 つのコードでペアリングできるのは 1 台だけです。</translation>
+        </message>
+        <message>
+            <source>If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.</source>
+            <translation>スマートフォンでアドレスを開けない場合は、このコンピューターのファイアウォールが接続をブロックしている可能性があります。TCP ポート %1 への接続を許可してください。</translation>
+        </message>
+        <message>
+            <source>Let the phone “%1” control RVP? It must show these four digits:</source>
+            <translation>スマートフォン「%1」に RVP の操作を許可しますか? 次の 4 桁の数字がスマートフォンにも表示されていることを確認してください:</translation>
+        </message>
+        <message>
+            <source>Allow</source>
+            <translation>許可</translation>
+        </message>
+        <message>
+            <source>Refuse</source>
+            <translation>拒否</translation>
+        </message>
+        <message>
+            <source>%1, last used %2</source>
+            <translation>%1、最終使用日: %2</translation>
+        </message>
+        <message>
+            <source>It did not work: %1</source>
+            <translation>失敗しました: %1</translation>
+        </message>
+        <message>
+            <source>When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.</source>
+            <translation>ルーターがこのコンピューターに別のアドレスを割り当てたときは、スマートフォンをもう一度ペアリングしてください。ルーターの設定でアドレスを固定しておけば、その必要はありません。</translation>
+        </message>
+        <message>
+            <source>Unified Remote and scripts on this computer</source>
+            <translation>このコンピューター上の Unified Remote とスクリプト</translation>
         </message>
         <message>
             <source>Remotes on a phone reach RVP through a program on this computer, such as Unified Remote's server: give its RVP remote the port and the token. Add to Unified Remote copies RVP's remote into the server's custom remotes. On the phone, custom remotes such as RVP's need Unified Remote's Full app. Renew makes a new token: remotes with the old one are refused.</source>

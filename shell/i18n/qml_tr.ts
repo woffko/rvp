@@ -381,6 +381,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PhoneTexts</name>
+        <message>
+            <source>RVP remote control</source>
+            <translation>RVP uzaktan kumandası</translation>
+        </message>
+        <message>
+            <source>In RVP on the computer open Settings, Remote Control, and scan the QR code shown there with this phone.</source>
+            <translation>Bilgisayardaki RVP'de “Ayarlar” penceresinin “Uzaktan kumanda” sayfasını açın ve orada görünen QR kodunu bu telefonla tarayın.</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>Bağlanıyor…</translation>
+        </message>
+        <message>
+            <source>Allow this phone on the computer</source>
+            <translation>Bilgisayarda “İzin ver” düğmesine basın</translation>
+        </message>
+        <message>
+            <source>RVP asks there and shows the same four digits.</source>
+            <translation>RVP orada izin ister ve aynı dört rakamı gösterir.</translation>
+        </message>
+        <message>
+            <source>RVP did not let this phone in</source>
+            <translation>RVP bu telefona izin vermedi</translation>
+        </message>
+        <message>
+            <source>This code is no longer valid</source>
+            <translation>Bu kod artık geçerli değil</translation>
+        </message>
+        <message>
+            <source>This phone is not paired with RVP</source>
+            <translation>Bu telefon RVP ile eşleştirilmemiş</translation>
+        </message>
+        <message>
+            <source>No connection to RVP</source>
+            <translation>RVP ile bağlantı yok</translation>
+        </message>
+        <message>
+            <source>RVP cannot do that now</source>
+            <translation>RVP bunu şu anda yapamıyor</translation>
+        </message>
+        <message>
+            <source>Nothing is playing</source>
+            <translation>Hiçbir şey oynatılmıyor</translation>
+        </message>
+        <message>
+            <source>Player</source>
+            <translation>Oynatıcı</translation>
+        </message>
+        <message>
+            <source>Tracks</source>
+            <translation>Parçalar</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Liste</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>Oynat</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>Duraklat</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Durdur</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>Önceki</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>Sonraki</translation>
+        </message>
+        <message>
+            <source>10 seconds back</source>
+            <translation>10 saniye geri</translation>
+        </message>
+        <message>
+            <source>10 seconds forward</source>
+            <translation>10 saniye ileri</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>Sessiz</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>Ses düzeyi</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>Konum</translation>
+        </message>
+        <message>
+            <source>Shuffle</source>
+            <translation>Karışık oynat</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>Tekrar</translation>
+        </message>
+        <message>
+            <source>Repeat: off</source>
+            <translation>Tekrar: kapalı</translation>
+        </message>
+        <message>
+            <source>Repeat: playlist</source>
+            <translation>Tekrar: oynatma listesi</translation>
+        </message>
+        <message>
+            <source>Repeat: this item</source>
+            <translation>Tekrar: bu öğe</translation>
+        </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>Tam ekran</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Ses</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>Altyazılar</translation>
+        </message>
+        <message>
+            <source>Show subtitles</source>
+            <translation>Altyazıları göster</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>Yok</translation>
+        </message>
+        <message>
+            <source>No tracks</source>
+            <translation>Parça yok</translation>
+        </message>
+        <message>
+            <source>Audio delay</source>
+            <translation>Ses gecikmesi</translation>
+        </message>
+        <message>
+            <source>Subtitle delay</source>
+            <translation>Altyazı gecikmesi</translation>
+        </message>
+        <message>
+            <source>Speed</source>
+            <translation>Hız</translation>
+        </message>
+        <message>
+            <source>Less</source>
+            <translation>Azalt</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Artır</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Sıfırla</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 sn</translation>
+        </message>
+        <message>
+            <source>This playlist is empty</source>
+            <translation>Bu oynatma listesi boş</translation>
+        </message>
+    </context>
+    <context>
         <name>PlaybackDialogs</name>
         <message>
             <source>Blu-ray playlists (%1)</source>
@@ -5217,8 +5392,8 @@ in %2 seconds</source>
             <translation>A oynatır ve duraklatır, B tam ekran, X sessiz, Y oynatma bilgisi, omuz tuşları önceki ve sonraki, Back oynatmayı kapatır, Start oynatır ve duraklatır; yön tuşlarının yukarı ve aşağısı ses düzeyini değiştirir, sol ve sağı sarar. Windows'ta XInput, Linux'ta çekirdeğin oyun kolu aygıtları.</translation>
         </message>
         <message>
-            <source>Remote control</source>
-            <translation>Uzaktan kumanda</translation>
+            <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>RVP açıkken, yalnızca bu ağdaki eşleştirilmiş telefonlarla çalışır. Sayfa şifreli değildir: ağdaki başkaları ne oynatıldığını ve oynatma listelerinizdeki adları görebilir, sayfanın trafiğini değiştirebilen biri de eşleştirilmiş bir telefonun yerine RVP'yi denetleyebilir. Uzaktan kumandayı yalnızca güvendiğiniz bir ağda açın. 90 gün kullanılmayan telefon listeden kaldırılır.</translation>
         </message>
         <message>
             <source>Let remotes control RVP (its control API on this computer)</source>
@@ -5267,6 +5442,102 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>Kapalı.</translation>
+        </message>
+        <message>
+            <source>Remote control in the phone's browser</source>
+            <translation>Telefon tarayıcısında uzaktan kumanda</translation>
+        </message>
+        <message>
+            <source>Let phones in this computer's network control RVP</source>
+            <translation>Bu bilgisayarın ağındaki telefonların RVP'yi denetlemesine izin ver</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>Ağ</translation>
+        </message>
+        <message>
+            <source>%1 (%2, VPN or virtual)</source>
+            <translation>%1 (%2, VPN veya sanal)</translation>
+        </message>
+        <message>
+            <source>Choose a network</source>
+            <translation>Ağ seçin</translation>
+        </message>
+        <message>
+            <source>Phones reach it at %1</source>
+            <translation>Telefonlar için adres: %1</translation>
+        </message>
+        <message>
+            <source>Choose the network your phone is in.</source>
+            <translation>Telefonunuzun bağlı olduğu ağı seçin.</translation>
+        </message>
+        <message>
+            <source>Off while this computer is not in the network %1.</source>
+            <translation>Bu bilgisayar “%1” ağında değilken kapalı.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.</source>
+            <translation>Kapalı: Windows bu ağı özel ağ saymıyor. Bunu Windows ayarlarında, ağın özelliklerinden değiştirebilirsiniz.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall does not let phones reach RVP.</source>
+            <translation>Kapalı: Windows güvenlik duvarı telefonların RVP'ye ulaşmasına izin vermiyor.</translation>
+        </message>
+        <message>
+            <source>Off: a rule in Windows' firewall blocks RVP.</source>
+            <translation>Kapalı: Windows güvenlik duvarındaki bir kural RVP'yi engelliyor.</translation>
+        </message>
+        <message>
+            <source>Open Windows' settings…</source>
+            <translation>Windows ayarlarını aç…</translation>
+        </message>
+        <message>
+            <source>Let phones in…</source>
+            <translation>Erişimi aç…</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
+            <translation>Windows yönetici izni ister, ardından özel ağlardaki aygıtların %1 numaralı porttan RVP'ye ulaşmasına izin verir.</translation>
+        </message>
+        <message>
+            <source>Pair a phone…</source>
+            <translation>Telefon eşleştir…</translation>
+        </message>
+        <message>
+            <source>Scan this code with the phone's camera and open the address it shows. The code serves one phone.</source>
+            <translation>Bu kodu telefonun kamerasıyla tarayın ve çıkan adresi açın. Kod tek bir telefon için geçerlidir.</translation>
+        </message>
+        <message>
+            <source>If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.</source>
+            <translation>Telefon adresi açamıyorsa bu bilgisayarın güvenlik duvarı engelliyor olabilir: güvenlik duvarında %1 numaralı TCP portunu açın.</translation>
+        </message>
+        <message>
+            <source>Let the phone “%1” control RVP? It must show these four digits:</source>
+            <translation>“%1” telefonunun RVP'yi denetlemesine izin verilsin mi? Telefonda şu dört rakam görünmelidir:</translation>
+        </message>
+        <message>
+            <source>Allow</source>
+            <translation>İzin ver</translation>
+        </message>
+        <message>
+            <source>Refuse</source>
+            <translation>Reddet</translation>
+        </message>
+        <message>
+            <source>%1, last used %2</source>
+            <translation>%1, son kullanım: %2</translation>
+        </message>
+        <message>
+            <source>It did not work: %1</source>
+            <translation>İşlem başarısız oldu: %1</translation>
+        </message>
+        <message>
+            <source>When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.</source>
+            <translation>Yönlendirici bu bilgisayara başka bir adres verirse telefonu yeniden eşleştirin. Yönlendirici ayarlarında sabit bir adres belirlemek bunu önler.</translation>
+        </message>
+        <message>
+            <source>Unified Remote and scripts on this computer</source>
+            <translation>Bu bilgisayardaki Unified Remote ve betikler</translation>
         </message>
         <message>
             <source>Remotes on a phone reach RVP through a program on this computer, such as Unified Remote's server: give its RVP remote the port and the token. Add to Unified Remote copies RVP's remote into the server's custom remotes. On the phone, custom remotes such as RVP's need Unified Remote's Full app. Renew makes a new token: remotes with the old one are refused.</source>

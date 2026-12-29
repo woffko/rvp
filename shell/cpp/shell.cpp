@@ -47,6 +47,7 @@
 #include <QtGui/QWindow>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkInterface>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 #include <QtNetwork/QTcpServer>
@@ -972,14 +973,22 @@ namespace {
 // request at once with an error (an empty address), so a text that is
 // taken for HTML somewhere (a title's <img>) still loads nothing.
 // Text from outside RVP is shown as plain text in the first place.
-// The one caller is a self-test's: SelfTestM15.qml asks RVP's own control
-// API on this computer (`/api/...`), which passes while a self-test runs.
+// The callers that pass are self-tests, while one runs: SelfTestM15.qml
+// asks RVP's own control API on this computer (`/api/...`) and
+// SelfTestM21.qml RVP's own page for phones.
 bool selfTestRuns = false;
 
 bool ownApi(const QUrl &url)
 {
-    return url.scheme() == QLatin1String("http") && url.path().startsWith(QLatin1String("/api/"))
-        && QHostAddress(url.host()).isLoopback();
+    if (url.scheme() != QLatin1String("http"))
+        return false;
+    const QHostAddress host(url.host());
+    if (url.path().startsWith(QLatin1String("/api/")) && host.isLoopback())
+        return true;
+    // The page for a phone's browser (M21), on this computer's own address
+    // in its network; the self-test's own servers, which must hear nothing,
+    // are on the loopback addresses.
+    return !host.isLoopback() && QNetworkInterface::allAddresses().contains(host);
 }
 
 class NoNetworkManager : public QNetworkAccessManager

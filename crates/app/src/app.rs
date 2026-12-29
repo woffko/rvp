@@ -1450,6 +1450,15 @@ impl App {
         }
     }
 
+    /// Whether Play has something to play; without it RVP's window asks for
+    /// a file, which a remote control can neither see nor answer.
+    #[must_use]
+    pub fn can_play(&self) -> bool {
+        self.model.media_loaded()
+            || self.library.playing().is_some()
+            || !self.library.shown().entries.is_empty()
+    }
+
     /// Carries out a playlist action on the shown album. `extend` (Shift)
     /// turns cursor moves into selecting; `visible` is the number of rows
     /// the panel shows (for paging and scrolling).

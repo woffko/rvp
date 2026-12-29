@@ -381,6 +381,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PhoneTexts</name>
+        <message>
+            <source>RVP remote control</source>
+            <translation>Дистанційне керування RVP</translation>
+        </message>
+        <message>
+            <source>In RVP on the computer open Settings, Remote Control, and scan the QR code shown there with this phone.</source>
+            <translation>У RVP на комп’ютері відкрийте «Налаштування», сторінку «Дистанційне керування», і відскануйте цим телефоном показаний там QR-код.</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>Підключення…</translation>
+        </message>
+        <message>
+            <source>Allow this phone on the computer</source>
+            <translation>Натисніть «Дозволити» на комп’ютері</translation>
+        </message>
+        <message>
+            <source>RVP asks there and shows the same four digits.</source>
+            <translation>Там RVP просить дозволу й показує ті самі чотири цифри.</translation>
+        </message>
+        <message>
+            <source>RVP did not let this phone in</source>
+            <translation>Цьому телефону відмовлено в доступі</translation>
+        </message>
+        <message>
+            <source>This code is no longer valid</source>
+            <translation>Цей код уже не діє</translation>
+        </message>
+        <message>
+            <source>This phone is not paired with RVP</source>
+            <translation>Цей телефон не прив’язано до RVP</translation>
+        </message>
+        <message>
+            <source>No connection to RVP</source>
+            <translation>Немає зв’язку з RVP</translation>
+        </message>
+        <message>
+            <source>RVP cannot do that now</source>
+            <translation>Зараз це неможливо</translation>
+        </message>
+        <message>
+            <source>Nothing is playing</source>
+            <translation>Нічого не відтворюється</translation>
+        </message>
+        <message>
+            <source>Player</source>
+            <translation>Програвач</translation>
+        </message>
+        <message>
+            <source>Tracks</source>
+            <translation>Доріжки</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>Список</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>Відтворити</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>Призупинити</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Зупинити</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>Попередній</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>Наступний</translation>
+        </message>
+        <message>
+            <source>10 seconds back</source>
+            <translation>На 10 секунд назад</translation>
+        </message>
+        <message>
+            <source>10 seconds forward</source>
+            <translation>На 10 секунд уперед</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>Без звуку</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>Гучність</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>Позиція</translation>
+        </message>
+        <message>
+            <source>Shuffle</source>
+            <translation>Випадковий порядок</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>Повтор</translation>
+        </message>
+        <message>
+            <source>Repeat: off</source>
+            <translation>Повтор: вимкнено</translation>
+        </message>
+        <message>
+            <source>Repeat: playlist</source>
+            <translation>Повтор: весь список</translation>
+        </message>
+        <message>
+            <source>Repeat: this item</source>
+            <translation>Повтор: цей елемент</translation>
+        </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>На весь екран</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Аудіо</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>Субтитри</translation>
+        </message>
+        <message>
+            <source>Show subtitles</source>
+            <translation>Показувати субтитри</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>Немає</translation>
+        </message>
+        <message>
+            <source>No tracks</source>
+            <translation>Немає доріжок</translation>
+        </message>
+        <message>
+            <source>Audio delay</source>
+            <translation>Затримка звуку</translation>
+        </message>
+        <message>
+            <source>Subtitle delay</source>
+            <translation>Затримка субтитрів</translation>
+        </message>
+        <message>
+            <source>Speed</source>
+            <translation>Швидкість</translation>
+        </message>
+        <message>
+            <source>Less</source>
+            <translation>Менше</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Більше</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Скинути</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 с</translation>
+        </message>
+        <message>
+            <source>This playlist is empty</source>
+            <translation>Цей список порожній</translation>
+        </message>
+    </context>
+    <context>
         <name>PlaybackDialogs</name>
         <message>
             <source>Blu-ray playlists (%1)</source>
@@ -5217,8 +5392,8 @@ in %2 seconds</source>
             <translation>A — відтворення й пауза, B — на весь екран, X — без звуку, Y — відомості про відтворення, плечові кнопки — попередній і наступний, Back завершує відтворення, Start — відтворення й пауза, хрестовина вгору й униз — гучність, ліворуч і праворуч — перемотування. У Windows — XInput, у Linux — пристрої джойстиків ядра.</translation>
         </message>
         <message>
-            <source>Remote control</source>
-            <translation>Дистанційне керування</translation>
+            <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>Працює, поки RVP запущено, і лише для прив’язаних телефонів у цій мережі. Сторінка не шифрується: інші в мережі можуть бачити, що відтворюється, і назви у ваших списках відтворення, а той, хто здатен змінювати трафік сторінки, зможе керувати RVP замість прив’язаного телефона. Вмикайте лише в мережі, якій довіряєте. Телефон, яким не користувалися 90 днів, вилучається зі списку.</translation>
         </message>
         <message>
             <source>Let remotes control RVP (its control API on this computer)</source>
@@ -5267,6 +5442,102 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>Вимкнено.</translation>
+        </message>
+        <message>
+            <source>Remote control in the phone's browser</source>
+            <translation>Дистанційне керування з браузера телефона</translation>
+        </message>
+        <message>
+            <source>Let phones in this computer's network control RVP</source>
+            <translation>Дозволити телефонам у мережі цього комп’ютера керувати RVP</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>Мережа</translation>
+        </message>
+        <message>
+            <source>%1 (%2, VPN or virtual)</source>
+            <translation>%1 (%2, VPN або віртуальна)</translation>
+        </message>
+        <message>
+            <source>Choose a network</source>
+            <translation>Виберіть мережу</translation>
+        </message>
+        <message>
+            <source>Phones reach it at %1</source>
+            <translation>Адреса для телефонів: %1</translation>
+        </message>
+        <message>
+            <source>Choose the network your phone is in.</source>
+            <translation>Виберіть мережу, до якої підключено телефон.</translation>
+        </message>
+        <message>
+            <source>Off while this computer is not in the network %1.</source>
+            <translation>Вимкнено, поки цей комп’ютер не в мережі «%1».</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.</source>
+            <translation>Вимкнено: Windows не вважає цю мережу приватною. Змінити це можна в налаштуваннях Windows, у властивостях мережі.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall does not let phones reach RVP.</source>
+            <translation>Вимкнено: брандмауер Windows не пропускає телефони до RVP.</translation>
+        </message>
+        <message>
+            <source>Off: a rule in Windows' firewall blocks RVP.</source>
+            <translation>Вимкнено: правило брандмауера Windows блокує RVP.</translation>
+        </message>
+        <message>
+            <source>Open Windows' settings…</source>
+            <translation>Відкрити налаштування Windows…</translation>
+        </message>
+        <message>
+            <source>Let phones in…</source>
+            <translation>Відкрити доступ…</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
+            <translation>Windows просить дозволу адміністратора, а потім відкриває пристроям із приватних мереж доступ до RVP через порт %1.</translation>
+        </message>
+        <message>
+            <source>Pair a phone…</source>
+            <translation>Прив’язати телефон…</translation>
+        </message>
+        <message>
+            <source>Scan this code with the phone's camera and open the address it shows. The code serves one phone.</source>
+            <translation>Відскануйте цей код камерою телефона й відкрийте адресу, що з’явиться. Код діє для одного телефона.</translation>
+        </message>
+        <message>
+            <source>If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.</source>
+            <translation>Якщо адреса на телефоні не відкривається, можливо, заважає брандмауер цього комп’ютера: відкрийте в ньому TCP-порт %1.</translation>
+        </message>
+        <message>
+            <source>Let the phone “%1” control RVP? It must show these four digits:</source>
+            <translation>Дозволити телефону «%1» керувати RVP? На його екрані мають бути ці чотири цифри:</translation>
+        </message>
+        <message>
+            <source>Allow</source>
+            <translation>Дозволити</translation>
+        </message>
+        <message>
+            <source>Refuse</source>
+            <translation>Відмовити</translation>
+        </message>
+        <message>
+            <source>%1, last used %2</source>
+            <translation>%1, востаннє використано %2</translation>
+        </message>
+        <message>
+            <source>It did not work: %1</source>
+            <translation>Не вдалося: %1</translation>
+        </message>
+        <message>
+            <source>When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.</source>
+            <translation>Якщо роутер надасть цьому комп’ютеру іншу адресу, прив’яжіть телефон знову. Щоб цього уникнути, задайте в налаштуваннях роутера постійну адресу.</translation>
+        </message>
+        <message>
+            <source>Unified Remote and scripts on this computer</source>
+            <translation>Unified Remote і скрипти на цьому комп’ютері</translation>
         </message>
         <message>
             <source>Remotes on a phone reach RVP through a program on this computer, such as Unified Remote's server: give its RVP remote the port and the token. Add to Unified Remote copies RVP's remote into the server's custom remotes. On the phone, custom remotes such as RVP's need Unified Remote's Full app. Renew makes a new token: remotes with the old one are refused.</source>

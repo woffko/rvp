@@ -381,6 +381,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PhoneTexts</name>
+        <message>
+            <source>RVP remote control</source>
+            <translation>RVP 遙控</translation>
+        </message>
+        <message>
+            <source>In RVP on the computer open Settings, Remote Control, and scan the QR code shown there with this phone.</source>
+            <translation>請在電腦上的 RVP 中開啟「設定」的「遙控」頁面，然後用這支手機掃描其中顯示的 QR Code。</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>正在連線…</translation>
+        </message>
+        <message>
+            <source>Allow this phone on the computer</source>
+            <translation>請在電腦上允許這支手機連線</translation>
+        </message>
+        <message>
+            <source>RVP asks there and shows the same four digits.</source>
+            <translation>RVP 會在電腦上詢問，並顯示相同的四位數字。</translation>
+        </message>
+        <message>
+            <source>RVP did not let this phone in</source>
+            <translation>RVP 未允許這支手機連線</translation>
+        </message>
+        <message>
+            <source>This code is no longer valid</source>
+            <translation>此 QR Code 已失效</translation>
+        </message>
+        <message>
+            <source>This phone is not paired with RVP</source>
+            <translation>這支手機尚未與 RVP 配對</translation>
+        </message>
+        <message>
+            <source>No connection to RVP</source>
+            <translation>無法連線到 RVP</translation>
+        </message>
+        <message>
+            <source>RVP cannot do that now</source>
+            <translation>RVP 目前無法執行此操作</translation>
+        </message>
+        <message>
+            <source>Nothing is playing</source>
+            <translation>沒有正在播放的內容</translation>
+        </message>
+        <message>
+            <source>Player</source>
+            <translation>播放器</translation>
+        </message>
+        <message>
+            <source>Tracks</source>
+            <translation>音軌/字幕</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>播放清單</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>播放</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>暫停</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>上一個</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>下一個</translation>
+        </message>
+        <message>
+            <source>10 seconds back</source>
+            <translation>倒轉 10 秒</translation>
+        </message>
+        <message>
+            <source>10 seconds forward</source>
+            <translation>快轉 10 秒</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>靜音</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>音量</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>播放位置</translation>
+        </message>
+        <message>
+            <source>Shuffle</source>
+            <translation>隨機播放</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>重複</translation>
+        </message>
+        <message>
+            <source>Repeat: off</source>
+            <translation>重複：關閉</translation>
+        </message>
+        <message>
+            <source>Repeat: playlist</source>
+            <translation>重複：播放清單</translation>
+        </message>
+        <message>
+            <source>Repeat: this item</source>
+            <translation>重複：目前項目</translation>
+        </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>全螢幕</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>音訊</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>字幕</translation>
+        </message>
+        <message>
+            <source>Show subtitles</source>
+            <translation>顯示字幕</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>無</translation>
+        </message>
+        <message>
+            <source>No tracks</source>
+            <translation>沒有軌道</translation>
+        </message>
+        <message>
+            <source>Audio delay</source>
+            <translation>音訊延遲</translation>
+        </message>
+        <message>
+            <source>Subtitle delay</source>
+            <translation>字幕延遲</translation>
+        </message>
+        <message>
+            <source>Speed</source>
+            <translation>速度</translation>
+        </message>
+        <message>
+            <source>Less</source>
+            <translation>減少</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>增加</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>重設</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 秒</translation>
+        </message>
+        <message>
+            <source>This playlist is empty</source>
+            <translation>此播放清單是空的</translation>
+        </message>
+    </context>
+    <context>
         <name>PlaybackDialogs</name>
         <message>
             <source>Blu-ray playlists (%1)</source>
@@ -5217,8 +5392,8 @@ in %2 seconds</source>
             <translation>A 播放與暫停，B 全螢幕，X 靜音，Y 播放資訊，肩鍵為上一個與下一個，Back 關閉播放，Start 播放與暫停，方向鍵上下調整音量、左右跳轉。Windows 使用 XInput，Linux 使用核心的搖桿裝置。</translation>
         </message>
         <message>
-            <source>Remote control</source>
-            <translation>遙控</translation>
+            <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>只在 RVP 執行時可用，且只限此網路中已配對的手機。頁面未加密：網路中的其他人可以看到正在播放的內容和播放清單中的名稱，能夠竄改頁面流量的人則可能代替已配對的手機控制 RVP。只應在您信任的網路中啟用。90 天未使用的手機會自動移除。</translation>
         </message>
         <message>
             <source>Let remotes control RVP (its control API on this computer)</source>
@@ -5267,6 +5442,102 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>已關閉。</translation>
+        </message>
+        <message>
+            <source>Remote control in the phone's browser</source>
+            <translation>透過手機瀏覽器遙控</translation>
+        </message>
+        <message>
+            <source>Let phones in this computer's network control RVP</source>
+            <translation>允許同一網路中的手機控制 RVP</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>網路</translation>
+        </message>
+        <message>
+            <source>%1 (%2, VPN or virtual)</source>
+            <translation>%1（%2，VPN 或虛擬網路）</translation>
+        </message>
+        <message>
+            <source>Choose a network</source>
+            <translation>選擇網路</translation>
+        </message>
+        <message>
+            <source>Phones reach it at %1</source>
+            <translation>手機連線網址：%1</translation>
+        </message>
+        <message>
+            <source>Choose the network your phone is in.</source>
+            <translation>請選擇手機所連線的網路。</translation>
+        </message>
+        <message>
+            <source>Off while this computer is not in the network %1.</source>
+            <translation>此電腦未連線到網路「%1」時會保持關閉。</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.</source>
+            <translation>已關閉：Windows 未將此網路設為私人網路。可在 Windows 設定中該網路的「內容」裡變更。</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall does not let phones reach RVP.</source>
+            <translation>已關閉：Windows 防火牆不允許手機連線到 RVP。</translation>
+        </message>
+        <message>
+            <source>Off: a rule in Windows' firewall blocks RVP.</source>
+            <translation>已關閉：Windows 防火牆中有規則封鎖了 RVP。</translation>
+        </message>
+        <message>
+            <source>Open Windows' settings…</source>
+            <translation>開啟 Windows 設定…</translation>
+        </message>
+        <message>
+            <source>Let phones in…</source>
+            <translation>允許手機連線…</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
+            <translation>Windows 會要求系統管理員授權，然後允許私人網路中的裝置透過連接埠 %1 連線到 RVP。</translation>
+        </message>
+        <message>
+            <source>Pair a phone…</source>
+            <translation>配對手機…</translation>
+        </message>
+        <message>
+            <source>Scan this code with the phone's camera and open the address it shows. The code serves one phone.</source>
+            <translation>請用手機相機掃描此 QR Code，然後開啟顯示的網址。每個 QR Code 只能供一支手機使用。</translation>
+        </message>
+        <message>
+            <source>If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.</source>
+            <translation>如果手機無法開啟此網址，可能是此電腦的防火牆封鎖了連線：請允許 TCP 連接埠 %1 的連入連線。</translation>
+        </message>
+        <message>
+            <source>Let the phone “%1” control RVP? It must show these four digits:</source>
+            <translation>要允許手機「%1」控制 RVP 嗎？手機上必須顯示以下四位數字：</translation>
+        </message>
+        <message>
+            <source>Allow</source>
+            <translation>允許</translation>
+        </message>
+        <message>
+            <source>Refuse</source>
+            <translation>拒絕</translation>
+        </message>
+        <message>
+            <source>%1, last used %2</source>
+            <translation>%1，上次使用：%2</translation>
+        </message>
+        <message>
+            <source>It did not work: %1</source>
+            <translation>操作失敗：%1</translation>
+        </message>
+        <message>
+            <source>When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.</source>
+            <translation>如果路由器指派其他位址給此電腦，需重新配對手機。在路由器設定中指定固定位址可避免此情況。</translation>
+        </message>
+        <message>
+            <source>Unified Remote and scripts on this computer</source>
+            <translation>此電腦上的 Unified Remote 與腳本</translation>
         </message>
         <message>
             <source>Remotes on a phone reach RVP through a program on this computer, such as Unified Remote's server: give its RVP remote the port and the token. Add to Unified Remote copies RVP's remote into the server's custom remotes. On the phone, custom remotes such as RVP's need Unified Remote's Full app. Renew makes a new token: remotes with the old one are refused.</source>

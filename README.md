@@ -135,8 +135,9 @@ mpv cannot draw; searching for subtitles online is put off for later.
   settings do not push the card to its limit.
 - **Other players' skins.** Classic Winamp skins, VLC skins, and mpv's
   on-screen controllers.
-- **Remote control.** From your phone, with a ready-made remote for
-  Unified Remote ([below](#remote-control-from-your-phone)).
+- **Remote control.** From your phone's browser with nothing to install,
+  or with a ready-made remote for Unified Remote
+  ([below](#remote-control-from-your-phone)).
 
 Some things cannot work everywhere. On Linux, a Wayland desktop does not
 let programs place their windows or keep them on top, and Direct3D's HDR
@@ -147,8 +148,26 @@ output and NVIDIA's RTX Video are Windows-only. Such limits are listed in
 
 <img src="docs/images/remote-phone.webp" width="280" alt="RVP's remote in Unified Remote's app on an Android phone">
 
-RVP brings its own remote for [Unified Remote](https://www.unifiedremote.com),
-on Windows and Linux. It plays and pauses, seeks, sets the volume, goes to
+**In the phone's browser.** RVP can serve a remote control page to phones
+in your home network, on Windows and Linux: playback, position, volume,
+audio and subtitle tracks and their delays, speed, and your albums.
+
+1. In RVP open Preferences > Remote Control, let phones control RVP and
+   choose your network. On Windows, press **Let phones in…** once if RVP
+   says that the firewall holds them back.
+2. Press **Pair a phone…** and scan the QR code with the phone's camera.
+3. RVP shows four digits. When the phone shows the same ones, press
+   **Allow**.
+
+The page is off until you turn it on, works only in the network you chose
+and only for phones you allowed, and cannot open files, close RVP or turn
+the computer off. It is not encrypted: others in the same network could see
+what plays and the names in your playlists, and someone who can change the
+network's traffic could control RVP in a paired phone's place. Use it only
+in a network you trust.
+
+**With Unified Remote.** RVP brings its own remote for
+[Unified Remote](https://www.unifiedremote.com), on Windows and Linux. It plays and pauses, seeks, sets the volume, goes to
 the next or previous file and to fullscreen, chooses the audio track and
 the subtitles, changes the speed and plays any entry of your albums.
 
@@ -161,9 +180,9 @@ the subtitles, changes the speed and plays any entry of your albums.
 
 ![Preferences: Remote Control](docs/images/settings-remote.webp)
 
-The remote control is off until you turn it on. RVP itself listens on your
-computer only and refuses requests without its secret token; the phone
-talks to Unified Remote's server.
+This way is off until you turn it on too. RVP then listens on your computer
+only and refuses requests without its secret token; the phone talks to
+Unified Remote's server.
 
 ## How it was made
 

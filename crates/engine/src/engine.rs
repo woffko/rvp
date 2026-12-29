@@ -277,7 +277,7 @@ pub struct Track {
     pub main_selection: Option<i64>,
     /// Loaded from a separate file (a subtitle added later).
     pub external: bool,
-    /// That file (`external-filename`).
+    /// That file, or its address (`external-filename`).
     pub external_file: Option<String>,
     /// An audio track's channels, sample rate (Hz) and bitrate (bit/s),
     /// as the demuxer reports them.

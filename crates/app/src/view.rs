@@ -59,20 +59,19 @@ pub fn title(model: &PlayerModel, lists: &Playlists) -> String {
     title_for(model, lists, false)
 }
 
-/// The title as it leaves RVP (the desktop's media controls): an address
-/// that has no title of its own is named without its query
-/// ([`crate::media::url_name`]), which may carry a key.
+/// The title as it leaves RVP (the desktop's media controls, a phone):
+/// [`crate::media::published_entry`].
 #[must_use]
 pub fn published_title(model: &PlayerModel, lists: &Playlists) -> String {
     title_for(model, lists, true)
 }
 
 fn title_for(model: &PlayerModel, lists: &Playlists, published: bool) -> String {
-    let name = |path: &'_ str| -> String {
-        if published && crate::playlist::is_url(path) {
-            crate::media::url_name(path).to_owned()
+    let name = |path: &str, title: Option<&str>| -> String {
+        if published {
+            crate::media::published_entry(path, title)
         } else {
-            file_name(path).to_owned()
+            title.unwrap_or_else(|| file_name(path)).to_owned()
         }
     };
     let Some(path) = model.loaded_path().or_else(|| model.text(PropertyId::Path)) else {
@@ -86,13 +85,13 @@ fn title_for(model: &PlayerModel, lists: &Playlists, published: bool) -> String 
         (entry.path == path || crate::disc::play::is_segment(path)).then_some((
             index,
             album.entries.len(),
-            entry.title.clone().unwrap_or_else(|| name(&entry.path)),
+            name(&entry.path, entry.title.as_deref()),
         ))
     });
     match playing {
         Some((index, count, label)) if count > 1 => format!("[{}/{count}] {label}", index + 1),
         Some((_, _, label)) => label,
-        None => name(path),
+        None => name(path, None),
     }
 }
 

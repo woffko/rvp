@@ -254,6 +254,18 @@ Window {
     // (i18n/qml_<code>.qm beside this file, whichever the build found),
     // which the engine loads when Qt.uiLanguage changes; "auto" takes the
     // one the system's UI languages ask for by Qt's rules, else English.
+    // The remote control page for a phone's browser (M21) starts with the
+    // first texts it gets, a moment after the window shows.
+    Loader {
+        id: phoneTextsLoader
+        active: false
+        Component.onCompleted: setSource("PhoneTexts.qml", { player: player })
+    }
+    Timer {
+        interval: 1000
+        running: true
+        onTriggered: phoneTextsLoader.active = player.phone_wanted()
+    }
     function applyLanguage() {
         const wanted = generalLook.language || "auto"
         const language = wanted === "auto" ? Tools.system_language() : wanted
@@ -2053,6 +2065,13 @@ Window {
     //                         --remote-serve=SECONDS it waits that long for
     //                         --remote-expect=N commands from outside; the
     //                         file: fixture-60s.mkv
+    //   --selftest=m21        M21's page for a phone's browser
+    //                         (SelfTestM21.qml) in the network of
+    //                         --phone-network=ADDRESS; with
+    //                         --phone-serve=SECONDS it waits for a browser
+    //                         (tools/phone/rvp.mjs); --phone-firewall=1
+    //                         presses the button for Windows' firewall; the
+    //                         file: fixture-60s.mkv
     //   --selftest=m16        M16's disc menus (SelfTestM16.qml) on the
     //                         synthetic DVD of --dvd-menus=FOLDER
     //                         (make-m16-dvd.sh): the highlight, the arrows,
@@ -2263,6 +2282,8 @@ Window {
             return m16Tick()
         if (selftest.mode === "m20")
             return m20Tick()
+        if (selftest.mode === "m21")
+            return m21Tick()
         if (selftest.mode === "m9")
             return m9Tick()
         if (selftest.mode === "classic")
@@ -2332,6 +2353,20 @@ Window {
             return
         }
         m9Loader.item.tick()
+    }
+
+    // --selftest=m21: the page for a phone's browser (SelfTestM21.qml).
+    Loader {
+        id: m21Loader
+        active: false
+        Component.onCompleted: setSource("SelfTestM21.qml", { player: player, t: selftest, host: root, settings: settingsLoader })
+    }
+    function m21Tick() {
+        if (!m21Loader.item) {
+            m21Loader.active = true
+            return
+        }
+        m21Loader.item.tick()
     }
 
     // --selftest=m20: the import of PotPlayer's settings (SelfTestM20.qml).

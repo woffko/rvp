@@ -13,7 +13,7 @@ use super::Limits;
 
 /// One request, its header names in lower case.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Request {
+pub(crate) struct Request {
     pub method: String,
     /// The request line's target as sent: the path and its query, not
     /// decoded (signatures cover it).
@@ -44,7 +44,7 @@ impl Request {
 
 /// Why a request was not read; each has its answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ReadError {
+pub(crate) enum ReadError {
     /// The client closed the connection without a request: no answer.
     Closed,
     /// 400.
@@ -75,7 +75,7 @@ impl ReadError {
 /// Reads one request within the limits: the whole request, headers and
 /// body, must arrive within [`Limits::request`] (a slow client cannot
 /// hold a connection longer).
-pub(super) fn read_request(stream: &mut TcpStream, limits: &Limits) -> Result<Request, ReadError> {
+pub(crate) fn read_request(stream: &mut TcpStream, limits: &Limits) -> Result<Request, ReadError> {
     let deadline = Instant::now() + limits.request;
     let mut buffer = Vec::with_capacity(1024);
     let mut chunk = [0u8; 2048];
@@ -248,16 +248,34 @@ pub(super) fn decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// The content type of the answers' JSON.
+pub(crate) const JSON: &str = "application/json; charset=utf-8";
+
 /// Writes an answer with a JSON body and closes the exchange.
 pub(super) fn respond(stream: &mut TcpStream, status: u16, body: &str) -> io::Result<()> {
-    let head = format!(
-        "HTTP/1.1 {status} {}\r\nContent-Type: application/json; charset=utf-8\r\n\
-         Content-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+    respond_with(stream, status, JSON, &[], body.as_bytes())
+}
+
+/// [`respond`] with a body of another type and more headers.
+pub(crate) fn respond_with(
+    stream: &mut TcpStream,
+    status: u16,
+    content: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> io::Result<()> {
+    let mut head = format!(
+        "HTTP/1.1 {status} {}\r\nContent-Type: {content}\r\n\
+         Content-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
         reason(status),
         body.len()
     );
+    for (name, value) in headers {
+        head.extend([*name, ": ", *value, "\r\n"]);
+    }
+    head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
-    stream.write_all(body.as_bytes())?;
+    stream.write_all(body)?;
     stream.flush()
 }
 

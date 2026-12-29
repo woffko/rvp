@@ -33,6 +33,7 @@ mod hardware;
 #[cfg(windows)]
 mod media_controls;
 mod metrics;
+mod networks;
 mod player;
 mod player_qobject;
 mod power;

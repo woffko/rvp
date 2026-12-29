@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1a1c20">
+<title>RVP</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/page.css">
+<script src="/page.js" defer></script>
+</head>
+<body>
+<!-- The symbols are RVP Default's (crates/look/art/skin/icons.svg);
+     fullscreen, shuffle, repeat and list are drawn for this page on the same
+     24-unit grid. -->
+<svg class="symbols" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8.5 5.5 L18.5 12 L8.5 18.5 Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.3" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.3" fill="currentColor"/></symbol>
+  <symbol id="previous" viewBox="0 0 24 24"><path d="M18 6.5 L10.5 12 L18 17.5 Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/><path d="M6.5 6 V18"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M6 6.5 L13.5 12 L6 17.5 Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/><path d="M17.5 6 V18"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z" fill="currentColor"/><path d="M15.5 9 C16.7 10.6 16.7 13.4 15.5 15 M18.3 6.5 C20.6 9.6 20.6 14.4 18.3 17.5"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z" fill="currentColor"/><path d="M15.5 9.5 L20.5 14.5 M20.5 9.5 L15.5 14.5"/></symbol>
+  <symbol id="subtitles" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M7 11 H12 M14.5 11 H17 M7 14.5 H9.5 M12 14.5 H17"/></symbol>
+  <symbol id="fullscreen" viewBox="0 0 24 24"><path d="M4.5 9 V4.5 H9 M15 4.5 H19.5 V9 M19.5 15 V19.5 H15 M9 19.5 H4.5 V15"/></symbol>
+  <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3.5 7 H7 C11.5 7 12.5 17 17 17 H20 M3.5 17 H7 C8.6 17 9.8 15.8 10.8 14.2 M13.2 9.8 C14.2 8.2 15.4 7 17 7 H20 M17.8 4.5 L20.3 7 L17.8 9.5 M17.8 14.5 L20.3 17 L17.8 19.5"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="M4 11.5 V10 C4 8.3 5.3 7 7 7 H19.5 M17 4.5 L19.5 7 L17 9.5 M20 12.5 V14 C20 15.7 18.7 17 17 17 H4.5 M7 14.5 L4.5 17 L7 19.5"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M18.5 12 A6.5 6.5 0 1 1 16.6 7.4 M17.2 4 V7.9 H13.3"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M4 7 H20 M4 12 H20 M4 17 H14"/></symbol>
+</svg>
+
+<template id="reset-icon"><svg><use href="#reset"/></svg></template>
+
+<main id="pairing" hidden>
+  <img src="/icon.png" alt="" width="96" height="96">
+  <h1 id="pairing-title"></h1>
+  <p id="pairing-code" class="digits" hidden></p>
+  <p id="pairing-text"></p>
+</main>
+
+<main id="remote" hidden>
+  <p id="lost" class="lost" role="status" hidden></p>
+
+  <section id="tab-player" role="tabpanel" aria-labelledby="show-player">
+    <header>
+      <p id="album" class="dim"></p>
+      <h1 id="title"></h1>
+    </header>
+    <div class="bar">
+      <input type="range" id="position" min="0" max="1" step="any" value="0" disabled>
+      <div class="times"><span id="time">0:00</span><span id="duration">0:00</span></div>
+    </div>
+    <div class="row main">
+      <button data-command="previous" data-label="previous"><svg><use href="#previous"/></svg></button>
+      <button data-by="-10" data-label="back" class="text">&minus;10</button>
+      <button id="play-pause" data-command="play-pause" data-label="play" class="big"><svg><use href="#play"/></svg></button>
+      <button data-by="10" data-label="forward" class="text">+10</button>
+      <button data-command="next" data-label="next"><svg><use href="#next"/></svg></button>
+    </div>
+    <div class="row sound">
+      <button id="mute-button" data-command="toggle-mute" data-label="mute"><svg><use href="#volume"/></svg></button>
+      <input type="range" id="volume-bar" min="0" max="100" step="1" value="0">
+      <output id="volume-text">0</output>
+    </div>
+    <div class="row">
+      <button data-command="close-media" data-label="stop"><svg><use href="#stop"/></svg></button>
+      <button id="shuffle-button" data-command="shuffle" data-label="shuffle"><svg><use href="#shuffle"/></svg></button>
+      <button id="repeat-button" data-label="repeat"><svg><use href="#repeat"/></svg><small id="repeat-one" hidden>1</small></button>
+      <button id="fullscreen-button" data-command="toggle-fullscreen" data-label="fullscreen"><svg><use href="#fullscreen"/></svg></button>
+    </div>
+  </section>
+
+  <section id="tab-tracks" role="tabpanel" aria-labelledby="show-tracks" hidden>
+    <h2 data-text="audio"></h2>
+    <div id="audio" class="choices"></div>
+    <div class="step" data-down="audio-delay-down" data-up="audio-delay-up" data-reset="audio-delay-reset" data-name="audio-delay"></div>
+    <h2 data-text="subtitles"></h2>
+    <div id="subtitle" class="choices"></div>
+    <label class="switch"><span data-text="show-subtitles"></span><input type="checkbox" id="shown"></label>
+    <div class="step" data-down="subtitle-delay-down" data-up="subtitle-delay-up" data-reset="subtitle-delay-reset" data-name="subtitle-delay"></div>
+    <div class="step last" data-down="speed-down" data-up="speed-up" data-reset="speed-default" data-name="speed"></div>
+  </section>
+
+  <section id="tab-list" role="tabpanel" aria-labelledby="show-list" hidden>
+    <select id="albums"></select>
+    <ol id="entries"></ol>
+    <p id="empty" class="dim" data-text="empty" hidden></p>
+  </section>
+
+  <nav role="tablist">
+    <button role="tab" id="show-player" aria-controls="tab-player"><svg><use href="#play"/></svg><span data-text="player"></span></button>
+    <button role="tab" id="show-tracks" aria-controls="tab-tracks"><svg><use href="#subtitles"/></svg><span data-text="tracks"></span></button>
+    <button role="tab" id="show-list" aria-controls="tab-list"><svg><use href="#list"/></svg><span data-text="playlist"></span></button>
+  </nav>
+</main>
+<noscript>RVP's remote control page needs JavaScript.</noscript>
+</body>
+</html>

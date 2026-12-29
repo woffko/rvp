@@ -148,6 +148,12 @@ pub mod bridge {
         /// its vendor and device IDs and its driver's version (the
         /// smoothing calibration's key); empty elsewhere.
         fn rvp_hardware() -> String;
+        /// The IPv4 addresses of the interfaces that are up, a line each
+        /// (`interface<TAB>address<TAB>prefix`; `cpp/instance.cpp`), without
+        /// this computer's own and the link-local ones.
+        /// Windows asks its own calls instead.
+        #[allow(dead_code)]
+        fn rvp_interfaces() -> String;
         /// What the system says of the mouse pointer, for the log's Debug
         /// level (`cpp/pointer.cpp`): `x,y<TAB>state`, the place in the
         /// main window's pixels; empty outside Windows.

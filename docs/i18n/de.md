@@ -349,7 +349,7 @@ the settings window's 240-pixel labels and 300-pixel choice lists.
 | subtitles / subtitle track | Untertitel / Untertitelspur | Plural the same. |
 | external / embedded subtitles | externe / eingebettete Untertitel | |
 | font / outline / shadow | Schriftart / Kontur / Schatten | "Schriftgröße", "Konturbreite"; a border is "Rahmen". |
-| subtitle position / subtitle delay | Untertitelposition / Untertitelverzögerung | |
+| subtitle position / subtitle delay | Untertitelposition / Untertitel-Verzögerung | |
 | encoding | Codierung | A text file's encoding is "Zeichencodierung" or "Textcodierung"; re-encoding is "Neucodierung". |
 | subtitle browser / subtitle editor | Untertitelübersicht / Untertiteleditor | |
 | subtitles from audio / speech recognition | Untertitel aus Audio / Spracherkennung | |

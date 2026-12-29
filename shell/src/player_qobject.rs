@@ -714,6 +714,26 @@ pub mod qobject {
         #[qinvokable]
         fn control_info(self: &Self) -> QString;
 
+        /// Whether the page for a phone's browser is on (M21).
+        #[qinvokable]
+        fn phone_wanted(self: &Self) -> bool;
+
+        /// Its texts as JSON (`PhoneTexts.qml`); the first start it.
+        #[qinvokable]
+        fn phone_texts(self: Pin<&mut Self>, texts: &QString);
+
+        /// What the Remote Control page shows of it, as JSON.
+        #[qinvokable]
+        fn phone_info(self: Pin<&mut Self>) -> QString;
+
+        /// The Remote Control page's orders (`m21.rs` lists them).
+        #[qinvokable]
+        fn phone_order(self: Pin<&mut Self>, order: &QString, value: &QString);
+
+        /// The QR code's address, in a self-test only.
+        #[qinvokable]
+        fn phone_code(self: &Self) -> QString;
+
         /// The control API's token (made on first use); never logged.
         #[qinvokable]
         fn control_token(self: &Self) -> QString;

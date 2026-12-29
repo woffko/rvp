@@ -99,7 +99,7 @@
 //! Fields without a value are left out rather than `null` (Unified
 //! Remote's JSON reader documents no `null`).
 
-mod http;
+pub(crate) mod http;
 pub mod sign;
 pub mod token;
 pub mod unified;
@@ -108,7 +108,7 @@ use std::io::Write as _;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -116,7 +116,7 @@ use rvp_engine::{Engine, PropertyId, Seek, TrackKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::action::{ACTIONS, Action};
+use crate::action::{ACTIONS, Action, Repeat};
 use crate::app::{App, UiRequest};
 
 use http::{ReadError, Request};
@@ -167,7 +167,7 @@ const MAX_PATH: usize = 4096;
 
 /// How long the server reads what a client still sends after an early
 /// answer (a refusal or an error), in all, and how much of it at most.
-const LINGER: Duration = Duration::from_millis(200);
+pub(crate) const LINGER: Duration = Duration::from_millis(200);
 const LINGER_BYTES: usize = 64 * 1024;
 
 /// The same for a connection over [`Limits::connections`], whose 503 is
@@ -227,11 +227,22 @@ pub enum Command {
     Open(String),
     /// The audio or subtitle track to play (`None`: no subtitles).
     Track(TrackKind, Option<i64>),
-    Albums,
-    Album(usize),
+    Albums {
+        /// Names as they leave this computer
+        /// ([`crate::media::published_text`]).
+        published: bool,
+    },
+    Album {
+        album: usize,
+        /// The album's name and the titles as they leave this computer.
+        published: bool,
+    },
     Play {
         album: usize,
         entry: usize,
+        /// The entry's [`entry_tag`] the client got: nothing plays when
+        /// the entry there is another by now.
+        tag: Option<String>,
     },
 }
 
@@ -262,6 +273,10 @@ pub struct Track {
     pub id: i64,
     /// The title, language or codec, as the menus name it.
     pub title: String,
+    /// The same as it leaves this computer
+    /// ([`crate::media::published_track`]).
+    #[serde(skip)]
+    pub published: String,
     pub language: Option<String>,
     pub selected: bool,
 }
@@ -306,6 +321,13 @@ pub struct State {
     pub subtitle_tracks: Vec<Track>,
     pub normalizer: bool,
     pub equalizer: bool,
+    pub shuffle: bool,
+    /// "off", "album" or "item".
+    pub repeat: String,
+    /// Seconds; subtitles are shown unless they are hidden.
+    pub audio_delay: f64,
+    pub subtitle_delay: f64,
+    pub subtitles_shown: bool,
 }
 
 struct Published {
@@ -580,7 +602,7 @@ fn serve(stream: &mut TcpStream, shared: &Shared) {
 /// could lose the answer. One deadline for the whole of it, and at most
 /// [`LINGER_BYTES`]: a client that sends a byte now and then cannot
 /// stretch it.
-fn linger(stream: &mut TcpStream, wait: Duration) {
+pub(crate) fn linger(stream: &mut TcpStream, wait: Duration) {
     let _ = stream.shutdown(std::net::Shutdown::Write);
     let deadline = Instant::now() + wait;
     let mut rest = [0u8; 4096];
@@ -602,7 +624,7 @@ fn linger(stream: &mut TcpStream, wait: Duration) {
     }
 }
 
-fn read_error_text(failure: ReadError) -> &'static str {
+pub(crate) fn read_error_text(failure: ReadError) -> &'static str {
     match failure {
         ReadError::Closed | ReadError::Malformed => "malformed request",
         ReadError::Timeout => "the request took too long",
@@ -612,7 +634,7 @@ fn read_error_text(failure: ReadError) -> &'static str {
     }
 }
 
-fn error(message: &str) -> String {
+pub(crate) fn error(message: &str) -> String {
     json!({ "error": message }).to_string()
 }
 
@@ -722,13 +744,26 @@ fn route(shared: &Shared, request: &Request) -> (u16, String) {
             Ok((kind, id)) => ask(shared, Command::Track(kind, id)),
             Err(message) => (400, error(message)),
         },
-        ["api", "albums"] if get => ask(shared, Command::Albums),
+        ["api", "albums"] if get => ask(shared, Command::Albums { published: false }),
         ["api", "albums", album] if get => match album.parse() {
-            Ok(album) => ask(shared, Command::Album(album)),
+            Ok(album) => ask(
+                shared,
+                Command::Album {
+                    album,
+                    published: false,
+                },
+            ),
             Err(_) => (404, error("no such album")),
         },
         ["api", "albums", album, "play", entry] if post => match (album.parse(), entry.parse()) {
-            (Ok(album), Ok(entry)) => ask(shared, Command::Play { album, entry }),
+            (Ok(album), Ok(entry)) => ask(
+                shared,
+                Command::Play {
+                    album,
+                    entry,
+                    tag: None,
+                },
+            ),
             _ => (404, error("no such entry")),
         },
         [
@@ -780,7 +815,7 @@ fn status(shared: &Shared, request: &Request) -> (u16, String) {
 }
 
 /// The value with its objects' `null` members left out.
-fn without_nulls(value: Value) -> Value {
+pub(crate) fn without_nulls(value: Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
             map.into_iter()
@@ -812,7 +847,7 @@ struct SeekBody {
     fraction: Option<f64>,
 }
 
-fn seek_body(body: &[u8]) -> Result<SeekTo, &'static str> {
+pub(crate) fn seek_body(body: &[u8]) -> Result<SeekTo, &'static str> {
     let body: SeekBody = serde_json::from_slice(body)
         .map_err(|_| "expected {\"to\"|\"by\"|\"fraction\": number}")?;
     let to = match (body.to, body.by, body.fraction) {
@@ -835,7 +870,7 @@ struct VolumeBody {
     mute: Option<bool>,
 }
 
-fn volume_body(body: &[u8]) -> Result<(Option<f64>, Option<bool>), &'static str> {
+pub(crate) fn volume_body(body: &[u8]) -> Result<(Option<f64>, Option<bool>), &'static str> {
     let body: VolumeBody = serde_json::from_slice(body)
         .map_err(|_| "expected {\"percent\": number, \"mute\": bool}")?;
     if body.percent.is_none() && body.mute.is_none() {
@@ -864,7 +899,7 @@ fn open_body(body: &[u8]) -> Result<String, &'static str> {
 
 /// `POST /api/track`'s body: one member, `audio` with a track's ID, or
 /// `subtitle` with an ID or `false` for none.
-fn track_body(body: &[u8]) -> Result<(TrackKind, Option<i64>), &'static str> {
+pub(crate) fn track_body(body: &[u8]) -> Result<(TrackKind, Option<i64>), &'static str> {
     const EXPECTED: &str = "expected {\"audio\": id}, {\"subtitle\": id} or {\"subtitle\": false}";
     let Ok(Value::Object(members)) = serde_json::from_slice::<Value>(body) else {
         return Err(EXPECTED);
@@ -928,6 +963,16 @@ impl App {
             subtitle_tracks: subtitles.to_vec(),
             normalizer: self.settings.normalizer.enabled,
             equalizer: self.settings.equalizer.enabled,
+            shuffle: self.settings.playback.shuffle,
+            repeat: match self.settings.repeat {
+                Repeat::Off => "off",
+                Repeat::Album => "album",
+                Repeat::Item => "item",
+            }
+            .to_owned(),
+            audio_delay: seconds(model.double(PropertyId::AudioDelay)),
+            subtitle_delay: seconds(model.double(PropertyId::SubDelay)),
+            subtitles_shown: model.flag(PropertyId::SubVisibility) != Some(false),
         }
     }
 
@@ -1011,7 +1056,7 @@ impl App {
             }
             Command::Open(path) => (self.control_open(engine, &path), None),
             Command::Track(kind, id) => (self.control_track(engine, kind, id), None),
-            Command::Albums => {
+            Command::Albums { published } => {
                 let lists = self.library().lists();
                 let albums: Vec<Value> = lists
                     .albums
@@ -1020,7 +1065,7 @@ impl App {
                     .map(|(index, album)| {
                         json!({
                             "index": index,
-                            "name": album.name,
+                            "name": album_name(album, published),
                             "entries": album.entries.len(),
                             "playing": lists.playing == Some(index),
                             "current": album.current,
@@ -1029,7 +1074,10 @@ impl App {
                     .collect();
                 (Ok(Value::from(albums)), None)
             }
-            Command::Album(index) => {
+            Command::Album {
+                album: index,
+                published,
+            } => {
                 let lists = self.library().lists();
                 let Some(album) = lists.albums.get(index) else {
                     return (Err((404, "no such album".to_owned())), None);
@@ -1039,17 +1087,25 @@ impl App {
                     .iter()
                     .enumerate()
                     .map(|(at, entry)| {
-                        json!({
+                        let mut shown = json!({
                             "index": at,
-                            "title": entry.label(),
+                            "title": if published {
+                                crate::media::published_entry(&entry.path, entry.title.as_deref())
+                            } else {
+                                entry.label().to_owned()
+                            },
                             "duration": entry.duration,
-                        })
+                        });
+                        if published {
+                            shown["tag"] = entry_tag(&entry.path).into();
+                        }
+                        shown
                     })
                     .collect();
                 (
                     Ok(json!({
                         "index": index,
-                        "name": album.name,
+                        "name": album_name(album, published),
                         "playing": lists.playing == Some(index),
                         "current": album.current,
                         "entries": entries,
@@ -1057,39 +1113,78 @@ impl App {
                     None,
                 )
             }
-            Command::Play { album, entry } => {
-                let exists = self
-                    .library()
-                    .lists()
-                    .albums
-                    .get(album)
-                    .is_some_and(|target| entry < target.entries.len());
-                if !exists {
-                    return (Err((404, "no such entry".to_owned())), None);
-                }
-                match self.play_entry(engine, album, entry, false) {
-                    Ok(()) => (done(), None),
-                    Err(failure) => (Err((409, failure.to_string())), None),
-                }
-            }
+            Command::Play { album, entry, tag } => (
+                self.control_play(engine, album, entry, tag.as_deref()),
+                None,
+            ),
         }
     }
+
+    fn control_play(
+        &mut self,
+        engine: &Engine,
+        album: usize,
+        entry: usize,
+        tag: Option<&str>,
+    ) -> Answer {
+        let albums = &self.library().lists().albums;
+        let found = albums.get(album).and_then(|album| album.entries.get(entry));
+        let found = found.ok_or_else(|| (404, "no such entry".to_owned()))?;
+        if tag.is_some_and(|tag| entry_tag(&found.path).as_deref() != Some(tag)) {
+            return Err((409, "another entry is there by now".to_owned()));
+        }
+        self.play_entry(engine, album, entry, false)
+            .map_err(|failure| (409, failure.to_string()))?;
+        Ok(json!({}))
+    }
+}
+
+/// Which file an entry is, without saying its path: a title does not tell
+/// two of the same name apart. Good for this run of RVP; `None` when the
+/// system gives no random bytes.
+fn entry_tag(path: &str) -> Option<String> {
+    static KEY: OnceLock<Option<[u8; 32]>> = OnceLock::new();
+    let key = KEY.get_or_init(|| {
+        let mut key = [0; 32];
+        getrandom::fill(&mut key).ok().map(|()| key)
+    });
+    let tag = sign::hmac_sha256(key.as_ref()?, path.as_bytes());
+    Some(sign::hex(&tag[..8]))
+}
+
+fn album_name(album: &crate::playlist::Album, published: bool) -> String {
+    if published {
+        crate::media::published_text(&album.name)
+    } else {
+        album.name.clone()
+    }
+}
+
+/// A delay to the millisecond (mpv's sums of steps end in 0.30000000000000004).
+fn seconds(delay: Option<f64>) -> f64 {
+    delay
+        .filter(|delay| delay.is_finite())
+        .map_or(0.0, |delay| (delay * 1000.0).round() / 1000.0)
 }
 
 /// Splits a file's tracks into the control API's audio and subtitle
 /// lists.
 #[must_use]
 pub fn tracks(all: &[rvp_engine::Track]) -> (Vec<Track>, Vec<Track>) {
-    let convert = |track: &rvp_engine::Track| Track {
-        id: track.id,
-        title: track
+    let convert = |track: &rvp_engine::Track| {
+        let title = track
             .title
             .clone()
             .or_else(|| track.language.clone())
             .or_else(|| track.codec.clone())
-            .unwrap_or_else(|| format!("Track {}", track.id)),
-        language: track.language.clone(),
-        selected: track.selected,
+            .unwrap_or_else(|| format!("Track {}", track.id));
+        Track {
+            id: track.id,
+            published: crate::media::published_track(&title, track.external_file.as_deref()),
+            title,
+            language: track.language.clone(),
+            selected: track.selected,
+        }
     };
     let of = |kind| {
         all.iter()

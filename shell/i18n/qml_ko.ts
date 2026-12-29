@@ -381,6 +381,181 @@ in %2 seconds</source>
         </message>
     </context>
     <context>
+        <name>PhoneTexts</name>
+        <message>
+            <source>RVP remote control</source>
+            <translation>RVP 원격 제어</translation>
+        </message>
+        <message>
+            <source>In RVP on the computer open Settings, Remote Control, and scan the QR code shown there with this phone.</source>
+            <translation>컴퓨터의 RVP에서 “설정”의 “원격 제어” 페이지를 열고, 표시된 QR 코드를 이 휴대폰으로 스캔하십시오.</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>연결 중…</translation>
+        </message>
+        <message>
+            <source>Allow this phone on the computer</source>
+            <translation>컴퓨터에서 이 휴대폰을 허용하십시오</translation>
+        </message>
+        <message>
+            <source>RVP asks there and shows the same four digits.</source>
+            <translation>컴퓨터의 RVP가 같은 네 자리 숫자를 표시하고 허용할지 묻습니다.</translation>
+        </message>
+        <message>
+            <source>RVP did not let this phone in</source>
+            <translation>RVP가 이 휴대폰을 허용하지 않았습니다</translation>
+        </message>
+        <message>
+            <source>This code is no longer valid</source>
+            <translation>이 코드는 더 이상 유효하지 않습니다</translation>
+        </message>
+        <message>
+            <source>This phone is not paired with RVP</source>
+            <translation>이 휴대폰은 RVP와 페어링되어 있지 않습니다</translation>
+        </message>
+        <message>
+            <source>No connection to RVP</source>
+            <translation>RVP에 연결할 수 없음</translation>
+        </message>
+        <message>
+            <source>RVP cannot do that now</source>
+            <translation>지금은 할 수 없는 작업입니다</translation>
+        </message>
+        <message>
+            <source>Nothing is playing</source>
+            <translation>재생 중인 항목 없음</translation>
+        </message>
+        <message>
+            <source>Player</source>
+            <translation>플레이어</translation>
+        </message>
+        <message>
+            <source>Tracks</source>
+            <translation>트랙</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>재생 목록</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>재생</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>일시 정지</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>정지</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>이전</translation>
+        </message>
+        <message>
+            <source>Next</source>
+            <translation>다음</translation>
+        </message>
+        <message>
+            <source>10 seconds back</source>
+            <translation>10초 뒤로</translation>
+        </message>
+        <message>
+            <source>10 seconds forward</source>
+            <translation>10초 앞으로</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>음소거</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>볼륨</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>재생 위치</translation>
+        </message>
+        <message>
+            <source>Shuffle</source>
+            <translation>무작위 재생</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>반복</translation>
+        </message>
+        <message>
+            <source>Repeat: off</source>
+            <translation>반복: 끔</translation>
+        </message>
+        <message>
+            <source>Repeat: playlist</source>
+            <translation>반복: 재생 목록</translation>
+        </message>
+        <message>
+            <source>Repeat: this item</source>
+            <translation>반복: 현재 항목</translation>
+        </message>
+        <message>
+            <source>Fullscreen</source>
+            <translation>전체 화면</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>오디오</translation>
+        </message>
+        <message>
+            <source>Subtitles</source>
+            <translation>자막</translation>
+        </message>
+        <message>
+            <source>Show subtitles</source>
+            <translation>자막 표시</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>없음</translation>
+        </message>
+        <message>
+            <source>No tracks</source>
+            <translation>트랙 없음</translation>
+        </message>
+        <message>
+            <source>Audio delay</source>
+            <translation>오디오 지연</translation>
+        </message>
+        <message>
+            <source>Subtitle delay</source>
+            <translation>자막 지연</translation>
+        </message>
+        <message>
+            <source>Speed</source>
+            <translation>속도</translation>
+        </message>
+        <message>
+            <source>Less</source>
+            <translation>감소</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>증가</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>초기화</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1초</translation>
+        </message>
+        <message>
+            <source>This playlist is empty</source>
+            <translation>이 재생 목록은 비어 있습니다</translation>
+        </message>
+    </context>
+    <context>
         <name>PlaybackDialogs</name>
         <message>
             <source>Blu-ray playlists (%1)</source>
@@ -5217,8 +5392,8 @@ in %2 seconds</source>
             <translation>A는 재생/일시 정지, B는 전체 화면, X는 음소거, Y는 재생 정보, 숄더 버튼은 이전/다음, Back은 재생 종료, Start는 재생/일시 정지, 방향 패드 위아래는 볼륨, 좌우는 탐색입니다. Windows에서는 XInput을, Linux에서는 커널의 조이스틱 장치를 사용합니다.</translation>
         </message>
         <message>
-            <source>Remote control</source>
-            <translation>원격 제어</translation>
+            <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>RVP가 실행되는 동안 이 네트워크에 있는 페어링된 휴대폰에서만 작동합니다. 페이지는 암호화되지 않습니다. 네트워크의 다른 사람이 무엇이 재생되는지와 재생 목록에 있는 이름을 볼 수 있고, 페이지의 트래픽을 변조할 수 있는 사람은 페어링된 휴대폰인 것처럼 RVP를 제어할 수도 있습니다. 신뢰하는 네트워크에서만 켜십시오. 90일 동안 사용하지 않은 휴대폰은 목록에서 제거됩니다.</translation>
         </message>
         <message>
             <source>Let remotes control RVP (its control API on this computer)</source>
@@ -5267,6 +5442,102 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>꺼져 있습니다.</translation>
+        </message>
+        <message>
+            <source>Remote control in the phone's browser</source>
+            <translation>휴대폰 브라우저로 원격 제어</translation>
+        </message>
+        <message>
+            <source>Let phones in this computer's network control RVP</source>
+            <translation>같은 네트워크의 휴대폰으로 RVP 제어 허용</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>네트워크</translation>
+        </message>
+        <message>
+            <source>%1 (%2, VPN or virtual)</source>
+            <translation>%1(%2, VPN 또는 가상 네트워크)</translation>
+        </message>
+        <message>
+            <source>Choose a network</source>
+            <translation>네트워크 선택</translation>
+        </message>
+        <message>
+            <source>Phones reach it at %1</source>
+            <translation>휴대폰 접속 주소: %1</translation>
+        </message>
+        <message>
+            <source>Choose the network your phone is in.</source>
+            <translation>휴대폰이 연결된 네트워크를 선택하십시오.</translation>
+        </message>
+        <message>
+            <source>Off while this computer is not in the network %1.</source>
+            <translation>이 컴퓨터가 “%1” 네트워크에 연결되어 있지 않은 동안에는 꺼져 있습니다.</translation>
+        </message>
+        <message>
+            <source>Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.</source>
+            <translation>꺼짐: Windows에서 이 네트워크가 개인 네트워크로 설정되어 있지 않습니다. Windows 설정의 네트워크 속성에서 바꿀 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Off: Windows' firewall does not let phones reach RVP.</source>
+            <translation>꺼짐: Windows 방화벽 때문에 휴대폰에서 RVP에 연결할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Off: a rule in Windows' firewall blocks RVP.</source>
+            <translation>꺼짐: Windows 방화벽의 규칙이 RVP를 차단하고 있습니다.</translation>
+        </message>
+        <message>
+            <source>Open Windows' settings…</source>
+            <translation>Windows 설정 열기…</translation>
+        </message>
+        <message>
+            <source>Let phones in…</source>
+            <translation>휴대폰 연결 허용…</translation>
+        </message>
+        <message>
+            <source>Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.</source>
+            <translation>Windows가 관리자 권한을 요청한 뒤, 개인 네트워크의 장치가 %1 포트로 RVP에 연결할 수 있게 합니다.</translation>
+        </message>
+        <message>
+            <source>Pair a phone…</source>
+            <translation>휴대폰 페어링…</translation>
+        </message>
+        <message>
+            <source>Scan this code with the phone's camera and open the address it shows. The code serves one phone.</source>
+            <translation>휴대폰 카메라로 이 코드를 스캔한 다음 표시되는 주소를 여십시오. 코드 하나로 휴대폰 한 대만 페어링할 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.</source>
+            <translation>휴대폰에서 주소가 열리지 않으면 이 컴퓨터의 방화벽이 연결을 막고 있을 수 있습니다. TCP %1 포트로 들어오는 연결을 허용하십시오.</translation>
+        </message>
+        <message>
+            <source>Let the phone “%1” control RVP? It must show these four digits:</source>
+            <translation>휴대폰 “%1”의 RVP 제어를 허용하시겠습니까? 휴대폰에 다음 네 자리 숫자가 표시되어 있어야 합니다:</translation>
+        </message>
+        <message>
+            <source>Allow</source>
+            <translation>허용</translation>
+        </message>
+        <message>
+            <source>Refuse</source>
+            <translation>거부</translation>
+        </message>
+        <message>
+            <source>%1, last used %2</source>
+            <translation>%1, 마지막 사용: %2</translation>
+        </message>
+        <message>
+            <source>It did not work: %1</source>
+            <translation>실패했습니다: %1</translation>
+        </message>
+        <message>
+            <source>When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.</source>
+            <translation>공유기가 이 컴퓨터에 다른 주소를 할당하면 휴대폰을 다시 페어링하십시오. 공유기 설정에서 고정 주소를 지정하면 이를 피할 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Unified Remote and scripts on this computer</source>
+            <translation>이 컴퓨터의 Unified Remote 및 스크립트</translation>
         </message>
         <message>
             <source>Remotes on a phone reach RVP through a program on this computer, such as Unified Remote's server: give its RVP remote the port and the token. Add to Unified Remote copies RVP's remote into the server's custom remotes. On the phone, custom remotes such as RVP's need Unified Remote's Full app. Renew makes a new token: remotes with the old one are refused.</source>

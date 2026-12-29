@@ -1065,6 +1065,52 @@ smoothing for users without SVP, after a study of the engines.
 - MPC-HC's web interface was studied and left out: it has no token
   (`docs/spikes/m15-mpc-hc.md`).
 
+## The page for a phone's browser (M21)
+
+- `crates/app/src/phone` (D25, issue #4): a second HTTP listener beside
+  D15's API, off by default, that serves a remote control page to phones
+  in one network. The protocol is `phone/mod.rs`'s module comment: write a
+  change there first, and change `page.js` with it
+  (`crates/app/tests/phone.rs` compares both sides' SHA-256, HMAC and
+  derived values when node is there). Never log a phone's key, the QR
+  code's secret or the address with it.
+- `service.rs` runs it on a thread of its own: networks, firewall,
+  starting and stopping. The window's thread only sends it orders and
+  reads its `View`. What the user chose is `page.json` and the paired
+  phones `phones.json` in `<state>/phone-page`, never settings.json
+  (presets and Export copy that). The folder is the user's alone (on
+  Windows by its own access rules, `keep_private`), so a new file with a
+  key belongs in it. Several RVPs may share it: both files are read again
+  before each use and changed under their lock, and one that cannot be
+  read is never written over; a choice that could not be written is tried
+  again at each look. A folder that belongs to another account (a
+  portable RVP on another PC) is left alone for `phone-page-2` and so on
+  (`keys::folder`).
+- A phone may run what `COMMANDS` lists and nothing else: no paths, no
+  addresses, no exit, no power actions, and nothing that opens a dialog
+  on the PC. What it is shown goes through `App::phone_state`,
+  `media::published_text`, `published_track` and `published_entry` (no
+  paths, no `user:password@`, no queries: mpv names a track opened by its
+  address by that address's end). An entry's play names it by its `tag`,
+  since the playlist may have changed on the PC.
+- The shell's part is `shell/src/networks.rs` (Windows: IP Helper, Network
+  List Manager, the firewall's rules and the elevated `netsh`; Linux: Qt,
+  `/sys`, `/proc`, NetworkManager) and `shell/src/player/m21.rs`. On
+  Windows the page listens only where RVP's firewall rule is there or the
+  firewall is off: a program that listens without one makes Windows ask,
+  and a refusal there leaves a rule that blocks.
+- The page's texts are `shell/qml/PhoneTexts.qml`, handed over by the
+  window in the interface's language; the page has none of its own.
+  `page.js` puts texts into the page as text, never as HTML.
+- Checks: `cargo test -p rvp-app --test phone`; the page in a headless
+  Chromium against a player that pretends (`tools/phone/page.mjs`, with a
+  language's code its translation and widths); `rvp --selftest=m21`, and
+  with `--phone-serve=60` a browser that pairs with it
+  (`tools/phone/rvp.mjs`); the VM's `tools/windows-vm/m21-all.ps1`, whose
+  unit tests make and remove a firewall rule for the test program.
+  QML's network reaches this computer's own addresses only while a
+  self-test runs (`NoNetworkManager`).
+
 ## Disc menus (M16)
 
 - A whole disc (`dvd://longest/DEVICE`, `bd://longest/DEVICE`) plays

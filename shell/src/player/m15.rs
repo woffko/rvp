@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
+use rvp_app::Action;
 use rvp_app::control::{self, Command, Reply, Server, Track};
 use rvp_engine::{EngineEvent, PropertyId};
 use serde_json::json;
@@ -28,16 +29,18 @@ pub(super) struct Remote {
     audio: Vec<Track>,
     subtitles: Vec<Track>,
     /// The tracks are read again at the next publish.
-    tracks_stale: bool,
+    pub(super) tracks_stale: bool,
     /// Commands carried out (the self-test counts those from outside).
     commands: u64,
+    /// The page for a phone's browser (M21).
+    pub(super) phone: super::m21::Phone,
 }
 
 impl Remote {
     /// A file opened or closed, or another track plays: the track lists
     /// change.
     fn note(&mut self, events: &[EngineEvent], changes: rvp_engine::Changes) {
-        if self.server.is_some()
+        if (self.server.is_some() || self.phone.listens())
             && (events.iter().any(|event| {
                 matches!(
                     event,
@@ -51,15 +54,23 @@ impl Remote {
 
     /// Shows the status to the API's clients.
     pub(super) fn publish(&mut self, core_app: &rvp_app::App, fullscreen: bool) {
-        let Some(server) = self.server.as_ref() else {
+        let phone = self.phone.listens();
+        if self.server.is_none() && !phone {
             return;
-        };
+        }
         if self.tracks_stale {
             (self.audio, self.subtitles) = control::tracks(core_app.model.tracks());
             self.tracks_stale = false;
         }
-        let state = core_app.control_state(fullscreen, &self.audio, &self.subtitles);
-        server.publish(core_app.control_position(), &state);
+        let position = core_app.control_position();
+        if let Some(server) = &self.server {
+            let state = core_app.control_state(fullscreen, &self.audio, &self.subtitles);
+            server.publish(position, &state);
+        }
+        if phone {
+            let state = core_app.phone_state(fullscreen, &self.audio, &self.subtitles);
+            self.phone.publish(position, state);
+        }
     }
 }
 
@@ -137,11 +148,17 @@ impl qobject::Player {
             return;
         }
         let answer = if let Command::Action(action) = command {
+            let mut possible = true;
             if let Some(core) = self.as_mut().core_mut() {
                 core.remote.commands += 1;
+                possible = action != Action::PlayPause || core.app.can_play();
             }
-            self.as_mut().perform(action);
-            Ok(json!({}))
+            if possible {
+                self.as_mut().perform(action);
+                Ok(json!({}))
+            } else {
+                Err((409, "nothing to play".to_owned()))
+            }
         } else {
             let Some(core) = self.as_mut().core_mut() else {
                 return;
@@ -270,40 +287,49 @@ impl qobject::Player {
 }
 
 /// The installation's token (made on first use), its file kept for the
-/// user alone ([`keep_token_private`]).
+/// user alone ([`keep_private`]).
 fn load_token(state_dir: &Path) -> std::io::Result<String> {
     let token = control::token::load_or_create(state_dir)?;
     keep_token_private(state_dir);
     Ok(token)
 }
 
-/// Windows: gives the token's file access rules of its own, the user and
-/// the system alone, not taken from its folder. A portable RVP's state
-/// folder is beside the program, whose folder others may read; in the
-/// profile the rules come out the same. On Unix the file is 0600 already
-/// (`rvp_app::control::token`).
 fn keep_token_private(state_dir: &Path) {
+    keep_private(
+        &state_dir.join(control::token::FILE),
+        "the control API's token",
+    );
+}
+
+/// Windows: gives a file, or a folder with what is and will be in it,
+/// access rules of its own, the user and the system alone, not taken from
+/// the folder it is in. A portable RVP's state folder is beside the
+/// program, whose folder others may read; in the profile the rules come
+/// out the same. On Unix such a file is 0600 already (`rvp_app::storage`).
+pub(crate) fn keep_private(path: &Path, what: &str) {
     #[cfg(windows)]
-    if let Err(error) = owner_only(&state_dir.join(control::token::FILE)) {
+    if let Err(error) = owner_only(path) {
         rvp_app::log::report(
             rvp_app::log::Level::Warning,
-            &format!("the control API's token keeps its folder's access rules: {error}"),
+            &format!("{what} keeps its folder's access rules: {error}"),
         );
     }
     #[cfg(not(windows))]
-    let _ = state_dir;
+    let _ = (path, what);
 }
 
 /// Replaces `path`'s access rules by full access for the current user and
-/// SYSTEM, protected from the folder's inherited ones.
+/// SYSTEM, protected from the folder's inherited ones; what is in a folder
+/// takes them from it.
 #[cfg(windows)]
 fn owner_only(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt as _;
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::Authorization::{SE_FILE_OBJECT, SetNamedSecurityInfoW};
     use windows::Win32::Security::{
-        ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, AddAccessAllowedAce, CreateWellKnownSid,
-        DACL_SECURITY_INFORMATION, GetLengthSid, GetTokenInformation, InitializeAcl,
+        ACCESS_ALLOWED_ACE, ACE_FLAGS, ACL, ACL_REVISION, AddAccessAllowedAceEx,
+        CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, GetLengthSid,
+        GetTokenInformation, InitializeAcl, OBJECT_INHERIT_ACE,
         PROTECTED_DACL_SECURITY_INFORMATION, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
         WinLocalSystemSid,
     };
@@ -373,6 +399,11 @@ fn owner_only(path: &Path) -> Result<(), String> {
     let mut acl = vec![0u32; acl_size.div_ceil(4)];
     let acl_ptr = acl.as_mut_ptr().cast::<ACL>();
     let length = u32::try_from(acl.len() * 4).map_err(|error| error.to_string())?;
+    let inherited = if path.is_dir() {
+        OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
+    } else {
+        ACE_FLAGS(0)
+    };
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     // SAFETY: FFI point. `acl` is a DWORD-aligned buffer of `length`
     // bytes, enough for the header and both ACEs; the SIDs are valid;
@@ -381,9 +412,13 @@ fn owner_only(path: &Path) -> Result<(), String> {
     #[allow(unsafe_code)]
     let set = unsafe {
         InitializeAcl(acl_ptr, length, ACL_REVISION)
-            .and_then(|()| AddAccessAllowedAce(acl_ptr, ACL_REVISION, FILE_ALL_ACCESS.0, user_sid))
             .and_then(|()| {
-                AddAccessAllowedAce(acl_ptr, ACL_REVISION, FILE_ALL_ACCESS.0, system_sid)
+                let rights = FILE_ALL_ACCESS.0;
+                AddAccessAllowedAceEx(acl_ptr, ACL_REVISION, inherited, rights, user_sid)
+            })
+            .and_then(|()| {
+                let rights = FILE_ALL_ACCESS.0;
+                AddAccessAllowedAceEx(acl_ptr, ACL_REVISION, inherited, rights, system_sid)
             })
             .map(|()| {
                 SetNamedSecurityInfoW(

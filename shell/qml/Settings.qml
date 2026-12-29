@@ -3695,7 +3695,252 @@ ApplicationWindow {
                             running: win.visible && win.currentKey === "remote"
                             onTriggered: remotePage.refresh()
                         }
-                        Heading { text: qsTr("Remote control") }
+                        // The page for a phone's browser (M21): its service
+                        // starts with the texts, once this page shows.
+                        property var phone: ({})
+                        readonly property bool shown: win.visible && win.currentKey === "remote"
+                        readonly property var pairing: phone.pairing || ({ "step": "none" })
+                        readonly property var networks: phone.networks || []
+                        function order(name, value) {
+                            win.player.phone_order(name, value === undefined ? "" : String(value))
+                            phone = JSON.parse(win.player.phone_info())
+                        }
+                        onShownChanged: {
+                            if (shown) {
+                                phoneTexts.active = true
+                                order("look")
+                            } else {
+                                order("hide")
+                            }
+                        }
+                        Loader {
+                            id: phoneTexts
+                            active: false
+                            visible: false
+                            Component.onCompleted: setSource("PhoneTexts.qml", { player: win.player })
+                        }
+                        Timer {
+                            interval: 250
+                            repeat: true
+                            triggeredOnStart: true
+                            running: remotePage.shown
+                            onTriggered: remotePage.phone = JSON.parse(win.player.phone_info())
+                        }
+                        Heading { text: qsTr("Remote control in the phone's browser") }
+                        CheckBox {
+                            id: phoneOn
+                            objectName: "phone-enabled"
+                            Layout.fillWidth: true
+                            text: qsTr("Let phones in this computer's network control RVP")
+                            contentItem: Label {
+                                textFormat: Text.PlainText
+                                text: phoneOn.text
+                                wrapMode: Text.Wrap
+                                leftPadding: phoneOn.indicator.width + phoneOn.spacing
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            checked: remotePage.phone.config !== undefined && remotePage.phone.config.enabled
+                            onToggled: remotePage.order("enable", checked ? 1 : 0)
+                        }
+                        RowLayout {
+                            Label {
+                                text: qsTr("Network")
+                                wrapMode: Text.WordWrap
+                                Layout.preferredWidth: 240
+                            }
+                            ComboBox {
+                                id: phoneNetwork
+                                objectName: "phone-network"
+                                Layout.preferredWidth: 360
+                                readonly property string chosen: {
+                                    const config = remotePage.phone.config
+                                    return config && config.network ? config.network.id : ""
+                                }
+                                // Kept as one text: the list is made again
+                                // only when the networks change.
+                                readonly property string listed: JSON.stringify(remotePage.networks)
+                                property var ids: []
+                                onListedChanged: {
+                                    const all = JSON.parse(listed)
+                                    ids = all.map(network => network.id)
+                                    model = all.map(network => (network.kind === "virtual" ? qsTr("%1 (%2, VPN or virtual)") : "%1 (%2)")
+                                                    .arg(network.name).arg(network.address))
+                                    currentIndex = ids.indexOf(chosen)
+                                }
+                                onChosenChanged: currentIndex = ids.indexOf(chosen)
+                                displayText: currentIndex >= 0 ? currentText
+                                    : chosen !== "" ? remotePage.phone.config.network.name : qsTr("Choose a network")
+                                onActivated: (index) => remotePage.order("network", ids[index])
+                            }
+                        }
+                        RowLayout {
+                            Label {
+                                text: qsTr("Port")
+                                wrapMode: Text.WordWrap
+                                Layout.preferredWidth: 240
+                            }
+                            TextField {
+                                objectName: "phone-port"
+                                Layout.preferredWidth: 120
+                                validator: IntValidator { bottom: 1024; top: 65535 }
+                                // A number of its own: the view comes anew
+                                // four times a second, and what is typed
+                                // must stay until the port itself changes.
+                                readonly property int port: remotePage.phone.config ? remotePage.phone.config.port : 0
+                                text: port > 0 ? String(port) : ""
+                                onEditingFinished: {
+                                    if (acceptableInput && port > 0 && Number(text) !== port)
+                                        remotePage.order("port", text)
+                                }
+                            }
+                        }
+                        Note {
+                            objectName: "phone-state"
+                            text: {
+                                const idle = remotePage.phone.idle
+                                const names = remotePage.phone.config && remotePage.phone.config.network
+                                    ? remotePage.phone.config.network.name : ""
+                                if (remotePage.phone.url)
+                                    return qsTr("Phones reach it at %1").arg(remotePage.phone.url)
+                                switch (idle) {
+                                case "no-network": return qsTr("Choose the network your phone is in.")
+                                case "away": return qsTr("Off while this computer is not in the network %1.").arg(names)
+                                case "public": return qsTr("Off: Windows does not treat this network as a private one. That is changed in Windows' settings, in the network's properties.")
+                                case "firewall-closed": return qsTr("Off: Windows' firewall does not let phones reach RVP.")
+                                case "firewall-blocked": return qsTr("Off: a rule in Windows' firewall blocks RVP.")
+                                }
+                                if (idle && idle.failed !== undefined)
+                                    return qsTr("Cannot listen: %1").arg(idle.failed)
+                                return qsTr("Off.")
+                            }
+                        }
+                        Button {
+                            visible: remotePage.phone.idle === "public"
+                            text: qsTr("Open Windows' settings…")
+                            onClicked: Qt.openUrlExternally("ms-settings:network-status")
+                        }
+                        Button {
+                            objectName: "phone-firewall"
+                            visible: ["firewall-closed", "firewall-blocked"].indexOf(remotePage.phone.idle) >= 0
+                            text: qsTr("Let phones in…")
+                            onClicked: remotePage.order("firewall")
+                        }
+                        Note {
+                            visible: ["firewall-closed", "firewall-blocked"].indexOf(remotePage.phone.idle) >= 0
+                            text: qsTr("Windows asks for an administrator, then lets devices of private networks reach RVP on port %1.")
+                                .arg(remotePage.phone.config ? remotePage.phone.config.port : "")
+                        }
+                        Button {
+                            objectName: "phone-pair"
+                            visible: remotePage.phone.url ? remotePage.pairing.step !== "shown" && remotePage.pairing.step !== "asked" : false
+                            text: qsTr("Pair a phone…")
+                            onClicked: remotePage.order("code")
+                        }
+                        RowLayout {
+                            visible: remotePage.pairing.step === "shown"
+                            spacing: 16
+                            // The QR code: dark on light in every theme.
+                            Canvas {
+                                id: phoneCode
+                                objectName: "phone-code"
+                                readonly property string rows: JSON.stringify(remotePage.phone.rows || [])
+                                readonly property int modules: JSON.parse(rows).length
+                                readonly property int unit: 6
+                                Layout.preferredWidth: (modules + 8) * unit
+                                Layout.preferredHeight: (modules + 8) * unit
+                                onRowsChanged: requestPaint()
+                                onPaint: {
+                                    const context = getContext("2d")
+                                    context.fillStyle = "#ffffff"
+                                    context.fillRect(0, 0, width, height)
+                                    context.fillStyle = "#000000"
+                                    JSON.parse(rows).forEach((row, y) => {
+                                        for (let x = 0; x < row.length; ++x) {
+                                            if (row[x] === "1")
+                                                context.fillRect((x + 4) * unit, (y + 4) * unit, unit, unit)
+                                        }
+                                    })
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Note { text: qsTr("Scan this code with the phone's camera and open the address it shows. The code serves one phone.") }
+                                Note {
+                                    text: qsTr("If the phone cannot open the address, this computer's firewall may hold it back: let TCP port %1 in.")
+                                        .arg(remotePage.phone.config ? remotePage.phone.config.port : "")
+                                }
+                                Button {
+                                    text: qsTr("Cancel")
+                                    onClicked: remotePage.order("hide")
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            objectName: "phone-question"
+                            visible: remotePage.pairing.step === "asked"
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                                text: qsTr("Let the phone “%1” control RVP? It must show these four digits:").arg(remotePage.pairing.name || "")
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                text: remotePage.pairing.code || ""
+                                font.pixelSize: 40
+                                font.bold: true
+                                font.letterSpacing: 8
+                            }
+                            RowLayout {
+                                Button {
+                                    objectName: "phone-allow"
+                                    text: qsTr("Allow")
+                                    onClicked: remotePage.order("allow", remotePage.pairing.id)
+                                }
+                                Button {
+                                    objectName: "phone-refuse"
+                                    text: qsTr("Refuse")
+                                    onClicked: remotePage.order("refuse", remotePage.pairing.id)
+                                }
+                            }
+                        }
+                        Repeater {
+                            id: phoneList
+                            objectName: "phone-list"
+                            readonly property string listed: JSON.stringify(remotePage.phone.phones || [])
+                            model: JSON.parse(listed)
+                            RowLayout {
+                                id: pairedPhone
+                                required property var modelData
+                                Label {
+                                    Layout.preferredWidth: 420
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    // Its name, and the day it was last used.
+                                    text: qsTr("%1, last used %2").arg(pairedPhone.modelData[1])
+                                        .arg(new Date(pairedPhone.modelData[3] * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat))
+                                }
+                                Button {
+                                    text: qsTr("Remove")
+                                    onClicked: remotePage.order("remove", pairedPhone.modelData[0])
+                                }
+                            }
+                        }
+                        Label {
+                            objectName: "phone-problem"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: remotePage.phone.problem ? qsTr("It did not work: %1").arg(remotePage.phone.problem) : ""
+                        }
+                        Note {
+                            text: qsTr("Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.")
+                        }
+                        Note { text: qsTr("When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.") }
+                        Heading { text: qsTr("Unified Remote and scripts on this computer") }
                         Check { path: "remote.enabled"; text: qsTr("Let remotes control RVP (its control API on this computer)") }
                         RowLayout {
                             Label {

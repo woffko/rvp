@@ -34,6 +34,7 @@
 #include <QtCore/QTimer>
 #include <QtNetwork/QLocalServer>
 #include <QtNetwork/QLocalSocket>
+#include <QtNetwork/QNetworkInterface>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -455,4 +456,28 @@ bool rvp_instance_listen(rust::Str name)
     });
     return true;
 #endif
+}
+
+rust::String rvp_interfaces()
+{
+    QString lines;
+    const QList<QNetworkInterface> all = QNetworkInterface::allInterfaces();
+    for (const QNetworkInterface &one : all) {
+        const QNetworkInterface::InterfaceFlags flags = one.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning)
+            || flags.testFlag(QNetworkInterface::IsLoopBack))
+            continue;
+        const QList<QNetworkAddressEntry> entries = one.addressEntries();
+        for (const QNetworkAddressEntry &entry : entries) {
+            const QHostAddress address = entry.ip();
+            if (address.protocol() != QAbstractSocket::IPv4Protocol || address.isLoopback() || address.isLinkLocal())
+                continue;
+            lines += one.name() + QLatin1Char('\t') + address.toString() + QLatin1Char('\t')
+                + QString::number(entry.prefixLength()) + QLatin1Char('\n');
+            // One address an interface, as on Windows.
+            break;
+        }
+    }
+    const QByteArray text = lines.toUtf8();
+    return rust::String(text.constData(), static_cast<std::size_t>(text.size()));
 }

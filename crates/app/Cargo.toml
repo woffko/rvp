@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 getrandom.workspace = true
+qrcodegen.workspace = true
 rvp-engine = { path = "../engine" }
 rvp-skin = { path = "../skin" }
 rvp-subtitle = { path = "../subtitle" }

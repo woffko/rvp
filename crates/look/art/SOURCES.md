@@ -20,7 +20,11 @@ font is used.
 resource, the idle screen's symbol and the About box's wordmark, and
 `icon.svg` also into the Unified Remote remote's `icon.png` (64 pixels) and
 `icon_hires.png` (512 pixels) (M15). RVP Default's `icon-mute` (below) is
-also the remote's `mute.png` button picture (48 pixels, white).
+also the remote's `mute.png` button picture (48 pixels, white). The remote
+control page for a phone's browser (M21, `crates/app/src/phone/page`) shows
+`icon.svg`'s 256-pixel PNG as its icon, nine of `icons.svg`'s symbols and
+four drawn for RVP in `page.html` itself (`fullscreen`, `shuffle`,
+`repeat` and `list`).
 
 ## RVP Default (`skin/`)
 
