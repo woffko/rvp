@@ -600,3 +600,46 @@ fn an_opened_skin_file_becomes_the_skin() {
     assert_eq!(unpacked, [song.display().to_string()]);
     assert_eq!(app.settings.skin.as_deref(), Some(folder.as_path()));
 }
+
+/// The reads this thread asked the system for so far.
+#[cfg(target_os = "linux")]
+fn reads() -> u64 {
+    std::fs::read_to_string("/proc/thread-self/io")
+        .expect("the thread's counters")
+        .lines()
+        .find_map(|line| line.strip_prefix("syscr: "))
+        .and_then(|count| count.parse().ok())
+        .expect("a count of reads")
+}
+
+/// A menu opens each skin file once, not once for each row: with 24 skins
+/// that was over a thousand files, and 0.2 to 0.4 s on Windows, where a
+/// virus scanner looks at each.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_menu_reads_the_skin_folder_once() {
+    const SKINS: usize = 40;
+    let settings = |app: &App| Settings {
+        skin: Some(app.skins_folder().join("3.dsf")),
+        ..Settings::default()
+    };
+    let (app, scratch) = new_app("reads", Settings::default());
+    let skins = app.skins_folder();
+    std::fs::create_dir_all(&skins).expect("skins folder");
+    for index in 0..SKINS {
+        std::fs::write(skins.join(format!("{index}.dsf")), b"PK").expect("a skin");
+    }
+    let app = App::new(settings(&app), &scratch.0).expect("app");
+    let live = Live::default();
+    // What a process reads once, at its first menu.
+    drop(app.context_menu(&live));
+    let before = reads();
+    let items = app.context_menu(&live);
+    let read = reads() - before;
+    let listed = labels(&item(&items, &["Skins"]).children)
+        .iter()
+        .filter(|label| label.contains(".dsf"))
+        .count();
+    assert_eq!(listed, SKINS);
+    assert!(read < 2 * SKINS as u64, "{read} reads for {SKINS} skins");
+}

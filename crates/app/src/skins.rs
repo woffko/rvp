@@ -515,7 +515,7 @@ impl App {
     #[must_use]
     pub fn skin_list(&self) -> Vec<Option<PathBuf>> {
         let mut found = std::collections::BTreeSet::new();
-        skins_in(&self.skins_folder(), &mut found);
+        let mut folders = std::collections::BTreeSet::from([self.skins_folder()]);
         let chosen = [
             self.settings.skin.as_ref(),
             match &self.skin_override {
@@ -525,16 +525,16 @@ impl App {
             self.shown_skin.skipped.as_ref(),
         ];
         for skin in chosen.into_iter().flatten() {
-            if let Some(folder) = skin.parent() {
-                skins_in(folder, &mut found);
-            }
+            folders.extend(skin.parent().map(Path::to_path_buf));
             found.insert(skin.clone());
         }
         if cfg!(windows) {
-            skins_in(
-                Path::new(r"C:\Program Files\DAUM\PotPlayer\Skins"),
-                &mut found,
-            );
+            folders.insert(PathBuf::from(r"C:\Program Files\DAUM\PotPlayer\Skins"));
+        }
+        // Each folder once: every `.dsf` in it is opened, which costs
+        // milliseconds each where a virus scanner looks on.
+        for folder in &folders {
+            skins_in(folder, &mut found);
         }
         std::iter::once(None)
             .chain(found.into_iter().map(Some))
@@ -986,36 +986,19 @@ impl App {
         Some(UiRequest::SkinChanged(text))
     }
 
-    /// Whether a list choice is the one shown.
-    #[must_use]
-    pub fn skin_choice_checked(&self, choice: SkinChoice) -> bool {
-        match choice {
-            SkinChoice::Skin(index) => self
-                .skin_list()
-                .get(index)
-                .is_some_and(|skin| *skin == self.chosen_skin()),
-            SkinChoice::Theme(index) => self
-                .skin_info
-                .themes
-                .get(index)
-                .is_some_and(|name| *name == self.settings.skins.color_theme),
-            SkinChoice::MenuFile(index) => self.menu_files().get(index).is_some_and(|path| {
-                path.file_name().is_some_and(|name| {
-                    name.to_string_lossy()
-                        .eq_ignore_ascii_case(&self.settings.skins.menu_design)
-                })
-            }),
-            SkinChoice::IdleLogo(index) | SkinChoice::StartLogo(index) => {
-                self.logo_list().get(index).is_some_and(|path| {
-                    path.file_name().is_some_and(|name| {
-                        self.logo_is(
-                            matches!(choice, SkinChoice::StartLogo(_)),
-                            &name.to_string_lossy(),
-                        )
-                    })
-                })
-            }
-        }
+    /// Whether a logo picture of the lists is the start (`true`) or idle
+    /// logo shown.
+    pub(crate) fn logo_checked(&self, start: bool, path: &Path) -> bool {
+        path.file_name()
+            .is_some_and(|name| self.logo_is(start, &name.to_string_lossy()))
+    }
+
+    /// Whether a menu file of the lists is the context menu's design.
+    pub(crate) fn menu_file_checked(&self, path: &Path) -> bool {
+        path.file_name().is_some_and(|name| {
+            name.to_string_lossy()
+                .eq_ignore_ascii_case(&self.settings.skins.menu_design)
+        })
     }
 }
 

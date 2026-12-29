@@ -1112,6 +1112,7 @@ impl App {
     /// The skins to choose from (M14), in place of PotPlayer's list.
     fn skin_items(&self) -> Vec<MenuItem> {
         use crate::skins::SkinChoice;
+        let chosen = self.chosen_skin();
         self.skin_list()
             .iter()
             .enumerate()
@@ -1120,11 +1121,10 @@ impl App {
                     || "RVP Default (built in)".to_owned(),
                     |path| crate::view::file_name(&path.to_string_lossy()).to_owned(),
                 );
-                let choice = SkinChoice::Skin(index);
                 MenuItem {
                     label,
-                    command: Some(Command::Skin(choice)),
-                    checked: Some(self.skin_choice_checked(choice)),
+                    command: Some(Command::Skin(SkinChoice::Skin(index))),
+                    checked: Some(*skin == chosen),
                     ..MenuItem::default()
                 }
             })
@@ -1139,14 +1139,11 @@ impl App {
             .skin_themes()
             .iter()
             .enumerate()
-            .map(|(index, name)| {
-                let choice = SkinChoice::Theme(index);
-                MenuItem {
-                    label: name.clone(),
-                    command: Some(Command::Skin(choice)),
-                    checked: Some(self.skin_choice_checked(choice)),
-                    ..MenuItem::default()
-                }
+            .map(|(index, name)| MenuItem {
+                label: name.clone(),
+                command: Some(Command::Skin(SkinChoice::Theme(index))),
+                checked: Some(*name == self.settings.skins.color_theme),
+                ..MenuItem::default()
             })
             .collect();
         let mut items = Vec::new();
@@ -1197,7 +1194,6 @@ impl App {
             .filter_map(|child| self.convert(child, live))
             .collect();
         for (index, path) in self.menu_files().iter().enumerate() {
-            let choice = SkinChoice::MenuFile(index);
             let title = std::fs::read(path)
                 .ok()
                 .and_then(|bytes| rvp_skin::menu::menu_file(&rvp_skin::text::decode(&bytes)))
@@ -1206,8 +1202,8 @@ impl App {
             items.push(MenuItem {
                 label: title
                     .unwrap_or_else(|| crate::view::file_name(&path.to_string_lossy()).to_owned()),
-                command: Some(Command::Skin(choice)),
-                checked: Some(self.skin_choice_checked(choice)),
+                command: Some(Command::Skin(SkinChoice::MenuFile(index))),
+                checked: Some(self.menu_file_checked(path)),
                 ..MenuItem::default()
             });
         }
@@ -1231,7 +1227,7 @@ impl App {
                 MenuItem {
                     label: crate::view::file_name(&path.to_string_lossy()).to_owned(),
                     command: Some(Command::Skin(choice)),
-                    checked: Some(self.skin_choice_checked(choice)),
+                    checked: Some(self.logo_checked(start, path)),
                     ..MenuItem::default()
                 }
             })

@@ -459,9 +459,10 @@ Item {
                                 + (Date.now() - stageAt) + ")")
     }
     function fillPending(menu) {
-        startStages()
+        // The menu that opens itself has its items from `build`.
         if (menu.pending === null)
             return
+        startStages()
         const items = menu.pending
         menu.pending = null
         refresh(menu, items)
