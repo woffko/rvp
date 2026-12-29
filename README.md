@@ -144,7 +144,7 @@ output and NVIDIA's RTX Video are Windows-only. Such limits are listed in
 
 ### Remote control from your phone
 
-![RVP and its remote in Unified Remote: the same film, position and volume](docs/images/remote.webp)
+<img src="docs/images/remote-phone.webp" width="280" alt="RVP's remote in Unified Remote's app on an Android phone">
 
 RVP brings its own remote for [Unified Remote](https://www.unifiedremote.com),
 on Windows and Linux. It plays and pauses, seeks, sets the volume, goes to
@@ -162,9 +162,7 @@ the subtitles, changes the speed and plays any entry of your albums.
 
 The remote control is off until you turn it on. RVP itself listens on your
 computer only and refuses requests without its secret token; the phone
-talks to Unified Remote's server. The picture above shows the remote in
-Unified Remote's browser client, which leaves out the picture on the mute
-button; the phone's app looks different.
+talks to Unified Remote's server.
 
 ## How it was made
 

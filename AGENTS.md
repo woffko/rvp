@@ -156,9 +156,12 @@ smoothing for users without SVP, after a study of the engines.
 - The README's screenshots (`docs/images`) come from
   `tools/screenshots/tour.sh` (`--selftest=tour`, `SelfTestTour.qml`, on
   an Xvfb screen of its own) with RVP Default and frames of Blender's
-  films under CC BY (credited in the README; `remote.webp` and
-  `settings-remote.webp` were taken by hand, with Unified Remote's server
-  and browser client in a network namespace); never PotPlayer's or other
+  films under CC BY (credited in the README; `settings-remote.webp`
+  was taken by hand on an Xvfb screen, and `remote-phone.webp` is an
+  Android phone's screenshot without its status bar, a free film's name
+  and times written over the real ones; Unified Remote's browser client
+  shows no `image` of a button, so RVP's mute button is empty there);
+  never PotPlayer's or other
   third-party skins, nor anyone's own videos.
 - Keep the GUI thread free during playback: no blocking mpv calls in loops
   (`Player::diagnostics` is for rare reads), no disk flushes (use
