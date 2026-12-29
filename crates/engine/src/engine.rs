@@ -613,6 +613,19 @@ impl Engine {
         self.mpv.command(name, args).map_err(|e| error(name, &e))
     }
 
+    /// Turns audio off and audio track `track` on in one step, which closes
+    /// the output and opens it again. In two steps mpv's core could go on in
+    /// between: a file without a picture then has nothing left to play, and
+    /// it loses its place or ends.
+    ///
+    /// # Errors
+    /// Fails when libmpv rejects the command.
+    pub fn reselect_audio(&self, track: i64) -> Result<(), EngineError> {
+        self.mpv
+            .command_string(&format!("no-osd set aid no; no-osd set aid {track}"))
+            .map_err(|e| error("aid", &e))
+    }
+
     /// Sets an mpv property or option.
     ///
     /// # Errors

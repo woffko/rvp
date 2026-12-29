@@ -36,6 +36,9 @@ RVP through `[patch.crates-io]` in the workspace manifest. Changes:
 - `Mpv::request_flag` (`mpv_get_property_async`), for the log's measure of
   how quickly mpv's core answers (`crates/engine/src/engine.rs`,
   `Engine::ask`, 2026-12-26).
+- `Mpv::command_string` (`mpv_command_string`), for commands that must run
+  with nothing in between (`crates/engine/src/engine.rs`,
+  `Engine::reselect_audio`, 2026-12-29).
 - Teardown order (2026-11-21): `Mpv::drop` destroys the handle before it
   frees the wakeup callback's box, and `RenderContext::drop` frees the
   context before the update callback's box, as `SoftwareRenderContext`

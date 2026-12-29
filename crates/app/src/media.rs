@@ -12,6 +12,7 @@
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
+use std::time::Instant;
 
 use rvp_engine::{Engine, PropertyId, Seek};
 
@@ -147,6 +148,9 @@ impl App {
         match command {
             MediaCommand::Play if !loaded || paused || at_end => {
                 return self.dispatch(engine, Action::PlayPause);
+            }
+            MediaCommand::Pause if loaded && self.held.is_some() => {
+                self.set_held_playing(false, Instant::now());
             }
             MediaCommand::Pause if loaded && !paused => drop(engine.set_pause(true)),
             MediaCommand::PlayPause => return self.dispatch(engine, Action::PlayPause),

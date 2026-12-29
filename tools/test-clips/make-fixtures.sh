@@ -31,4 +31,27 @@ sine=frequency=440:sample_rate=48000:duration=10[s]" \
     -c:a libopus -b:a 6k -ac 1 -metadata title="RVP orientation fixture" "$OUT/fixture-marker.mkv"
 "$FFMPEG" -hide_banner -nostdin -loglevel error -y -i "$OUT/fixture-marker.mkv" \
     -frames:v 1 "$OUT/fixture-marker.png"
+# A song: 60 s of sound and a cover picture, which mpv takes for a video
+# track of one frame. fixture-unknown.mka is a short one whose sound names a
+# codec nothing decodes, fixture-damaged.mka one whose decoder does not open
+# (Vorbis without its headers).
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y -f lavfi -i "color=c=0x2846DC:s=64x64:d=1" \
+    -frames:v 1 "$WORK/cover.png"
+song() {
+    "$FFMPEG" -hide_banner -nostdin -loglevel error -y \
+        -f lavfi -i "sine=frequency=330:sample_rate=8000:duration=$1" -ac 1 -c:a libmp3lame -b:a 8k \
+        -fflags +bitexact -flags:a +bitexact "$2"
+}
+song 60 "$WORK/60.mp3"
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y -i "$WORK/60.mp3" -i "$WORK/cover.png" \
+    -map 0:a -map 1:v -c copy -disposition:v:0 attached_pic -id3v2_version 3 -fflags +bitexact \
+    -metadata title="RVP song fixture" "$OUT/fixture-song.mp3"
+song 3 "$WORK/3.mp3"
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y -i "$WORK/3.mp3" -attach "$WORK/cover.png" \
+    -metadata:s:t mimetype=image/png -metadata:s:t filename=cover.png -c copy -fflags +bitexact \
+    "$WORK/3.mka"
+LC_ALL=C sed 's|A_MPEG/L3|A_NOSUCH0|' "$WORK/3.mka" > "$OUT/fixture-unknown.mka"
+LC_ALL=C sed 's|A_MPEG/L3|A_VORBIS\x00|' "$WORK/3.mka" > "$OUT/fixture-damaged.mka"
 ls -l "$OUT"

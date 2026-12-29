@@ -452,6 +452,16 @@ impl Mpv {
         })
     }
 
+    /// RVP patch: run a line of input.conf (`mpv_command_string`). The commands of
+    /// a line (separated by `;`) run one right after the other: mpv's core does
+    /// nothing else in between, which two calls of [`Mpv::command`] cannot promise.
+    pub fn command_string(&self, line: &str) -> Result<()> {
+        let line = CString::new(line)?;
+        mpv_err((), unsafe {
+            libmpv2_sys::mpv_command_string(self.ctx.as_ptr(), line.as_ptr())
+        })
+    }
+
     /// Set a property to a given value. Properties are essentially variables which
     /// can be queried or set at runtime. For example, writing to the pause property
     /// will actually pause or unpause playback.

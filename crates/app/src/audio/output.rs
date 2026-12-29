@@ -53,6 +53,15 @@
 //! default device of that moment unless the user chose one, which brought
 //! the owner's sound back. mpv keeps an output from file to file, so the
 //! next file needs it as much. Not while a file starts (see above).
+//!
+//! In a song nothing but the sound runs (a cover is a picture of one
+//! frame): when the output goes and no other opens, mpv reports the end of
+//! the file at 0:00 and pauses. That is no end: RVP keeps the song and its
+//! place and plays on from there once the sound is back
+//! (`App::hold_song`), or it went through the album in a second, and with
+//! Repeat it never stopped (2026-12-29). A song whose decoder does not
+//! open looks the same and does end, so one that never sounded waits only
+//! where the outputs are to blame ([`Watch::may_wait`]).
 
 use std::time::{Duration, Instant};
 
@@ -69,6 +78,24 @@ pub const TRIES: u32 = 6;
 /// goes on opens it again. A shorter one keeps its output: opening one
 /// takes 0.02 to 0.1 s, and a receiver may take longer to lock on to it.
 pub const IDLE: Duration = Duration::from_secs(5);
+
+/// The tries of a song that never sounded while nothing says whether the
+/// outputs or its decoder are to blame: for half a minute.
+const DOUBTS: u32 = 4;
+/// The same after a file that lost its output: for about five minutes.
+const DOUBTS_GONE: u32 = 10;
+
+/// What the files so far say of the system's outputs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Outputs {
+    /// Nothing yet, or nothing sure any more.
+    #[default]
+    Unknown,
+    /// The last file sounded, and no stop or long pause came since.
+    Open,
+    /// A file that sounded lost its output, and none sounded since.
+    Gone,
+}
 
 /// What the watch found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +114,8 @@ pub enum Output {
 /// A track without an output, in which file, when the device list was
 /// last read for it, how often since it last changed, how often the track
 /// was selected again, how often of that since the list changed or
-/// playback went on, and the list as last read.
+/// playback went on, the list as last read, whether a song waits for it,
+/// and whether that is in vain.
 #[derive(Debug, Clone)]
 struct Lost {
     path: String,
@@ -96,9 +124,24 @@ struct Lost {
     attempts: u32,
     tries: u32,
     list: Option<String>,
+    song: bool,
+    given_up: bool,
 }
 
 impl Lost {
+    fn new(path: &str, now: Instant) -> Self {
+        Self {
+            path: path.to_owned(),
+            looked: now,
+            reads: 0,
+            attempts: 0,
+            tries: 0,
+            list: None,
+            song: false,
+            given_up: false,
+        }
+    }
+
     /// The wait before the next read: [`RETRY`], doubled for each read.
     fn wait(&self) -> Duration {
         RETRY.saturating_mul(1 << self.reads.min(4)).min(RETRY_MOST)
@@ -119,6 +162,10 @@ pub struct Watch {
     /// the file started.
     opening: Option<Instant>,
     lost: Option<Lost>,
+    /// The file sounded.
+    heard: bool,
+    /// Kept from file to file.
+    outputs: Outputs,
     /// Since when playback is paused; a new file does not end it.
     paused: Option<Instant>,
 }
@@ -152,6 +199,10 @@ impl Watch {
     pub fn start_file(&mut self) {
         *self = Self {
             paused: self.paused,
+            outputs: match self.outputs {
+                Outputs::Open if !self.heard => Outputs::Unknown,
+                outputs => outputs,
+            },
             ..Self::default()
         };
     }
@@ -178,7 +229,17 @@ impl Watch {
             lost.tries = 0;
             return None;
         }
+        if paused >= IDLE {
+            self.outputs_unsure();
+        }
         (self.started && paused >= IDLE).then_some(paused)
+    }
+
+    /// Playback stopped, or paused for long: a device may have gone.
+    pub fn outputs_unsure(&mut self) {
+        if self.outputs == Outputs::Open {
+            self.outputs = Outputs::Unknown;
+        }
     }
 
     /// Playback started or went on after a seek; true the first time in a
@@ -194,9 +255,44 @@ impl Watch {
         self.chosen = Some(track);
     }
 
+    /// Play while a track waits for a device: it is tried at once, and the
+    /// tries start over.
+    pub fn try_now(&mut self, now: Instant) -> Option<Output> {
+        let track = self.last_track()?;
+        let lost = self.lost.as_mut()?;
+        lost.looked = now;
+        lost.reads = 0;
+        lost.tries = 0;
+        lost.attempts += 1;
+        Some(Output::Back {
+            track,
+            attempt: lost.attempts,
+        })
+    }
+
     /// Audio was turned off: nothing to bring back.
     pub fn turned_off(&mut self) {
         self.lost = None;
+    }
+
+    /// Whether a song without its sound is to wait for an output. One that
+    /// sounded is. One that never did may be damaged: it is not when the
+    /// file before it sounded, and is given up after some tries
+    /// ([`DOUBTS`], [`DOUBTS_GONE`]) unless playback is paused.
+    #[must_use]
+    pub fn may_wait(&self) -> bool {
+        self.heard
+            || (self.outputs != Outputs::Open
+                && self.lost.as_ref().is_none_or(|lost| !lost.given_up))
+    }
+
+    /// A song waits for its sound: its track too, `track` when none was
+    /// observed before mpv gave it up.
+    pub fn song_waits(&mut self, track: i64, path: &str, now: Instant) {
+        if self.last_track().is_none() {
+            self.track = Some(track);
+        }
+        self.lost.get_or_insert_with(|| Lost::new(path, now)).song = true;
     }
 
     /// Whether a track waits for a device.
@@ -220,6 +316,8 @@ impl Watch {
         // it tries one, before the output opens or fails.
         if audio.playing.is_some() {
             if audio.output.is_some() {
+                self.heard = true;
+                self.outputs = Outputs::Open;
                 self.lost = None;
                 self.chosen = None;
                 self.opening = None;
@@ -236,14 +334,10 @@ impl Watch {
         if !gave_up() {
             return None;
         }
-        self.lost = Some(Lost {
-            path: path.to_owned(),
-            looked: now,
-            reads: 0,
-            attempts: 0,
-            tries: 0,
-            list: None,
-        });
+        self.lost = Some(Lost::new(path, now));
+        if self.heard {
+            self.outputs = Outputs::Gone;
+        }
         Some(Output::Lost)
     }
 
@@ -314,9 +408,22 @@ impl Watch {
         if !devices.listed || (self.paused.is_some() && lost.tries >= TRIES) {
             return None;
         }
+        let doubts = match self.outputs {
+            Outputs::Gone => DOUBTS_GONE,
+            Outputs::Unknown | Outputs::Open => DOUBTS,
+        };
+        let in_doubt = lost.song && !self.heard && self.paused.is_none();
+        if in_doubt && lost.attempts >= doubts {
+            lost.given_up = true;
+            return None;
+        }
         // Kept until the track plays (`Watch::audio`).
         lost.attempts += 1;
         lost.tries += 1;
+        if in_doubt && lost.attempts == doubts {
+            // The last try has [`RETRY`] to bring the sound.
+            lost.reads = 0;
+        }
         Some(Output::Back {
             track: track?,
             attempt: lost.attempts,
@@ -552,6 +659,94 @@ mod tests {
         let list = r#"[{"name":"auto"},{"name":"wasapi/{0ee5}","description":"BenQ LCD"},{"name":"openal"}]"#;
         assert!(names_device(list, true));
         assert!(!names_device(r#"[{"name":"auto"}]"#, false));
+    }
+
+    #[test]
+    fn a_song_waits_only_for_an_output() {
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        // Nothing is known of the outputs yet: tried for half a minute.
+        assert!(watch.may_wait());
+        watch.song_waits(1, FILE, start);
+        let mut now = start;
+        let tries = |watch: &mut Watch, now: &mut Instant, count: u32| {
+            for _ in 0..count {
+                assert!(watch.may_wait());
+                *now += RETRY_MOST;
+                assert!(watch.devices(LISTED, Some(FILE), *now).is_some());
+            }
+        };
+        tries(&mut watch, &mut now, DOUBTS);
+        // The last try had its time; not while playback is paused.
+        watch.pause_changed(true, now);
+        tries(&mut watch, &mut now, 1);
+        assert!(watch.may_wait());
+        watch.goes_on(now);
+        assert_eq!(watch.devices(LISTED, Some(FILE), now + RETRY), None);
+        assert!(!watch.may_wait(), "its decoder is to blame");
+        // One that sounded waits, however long.
+        watch.start_file();
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, now);
+        watch.audio(audio(None, None, None), gave_up, now);
+        tries(&mut watch, &mut now, 2 * DOUBTS_GONE);
+        assert!(watch.may_wait());
+        // So does the next, which never had an output to sound with, but
+        // not for good.
+        watch.start_file();
+        assert!(watch.may_wait());
+        watch.start_file();
+        watch.song_waits(1, FILE, now);
+        tries(&mut watch, &mut now, DOUBTS_GONE);
+        assert!(watch.may_wait());
+        assert!(!watch.due(now) && watch.due(now + RETRY));
+        assert_eq!(watch.devices(LISTED, Some(FILE), now + RETRY), None);
+        assert!(!watch.may_wait());
+        // After one that sounded a silent one is damaged; the next silent
+        // one is not known to be.
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, now);
+        watch.start_file();
+        assert!(!watch.may_wait());
+        watch.start_file();
+        assert!(watch.may_wait());
+        // Nor after a stop or a long pause.
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, now);
+        watch.outputs_unsure();
+        watch.start_file();
+        assert!(watch.may_wait());
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, now);
+        watch.pause_changed(true, now);
+        watch.goes_on(now + IDLE);
+        watch.start_file();
+        assert!(watch.may_wait());
+    }
+
+    #[test]
+    fn play_tries_a_lost_track_at_once() {
+        let start = Instant::now();
+        let mut watch = Watch::default();
+        assert_eq!(watch.try_now(start), None);
+        watch.audio(audio(Some(1), Some(1), Some("wasapi")), gave_up, start);
+        assert_eq!(watch.try_now(start), None, "nothing is lost");
+        watch.pause_changed(true, start);
+        watch.audio(audio(None, Some(1), None), gave_up, start);
+        let mut now = start;
+        for attempt in 1..=TRIES {
+            now += RETRY_MOST;
+            assert_eq!(
+                watch.devices(LISTED, Some(FILE), now),
+                Some(back(1, attempt))
+            );
+        }
+        now += RETRY_MOST;
+        assert_eq!(watch.devices(LISTED, Some(FILE), now), None);
+        assert_eq!(watch.try_now(now), Some(back(1, TRIES + 1)));
+        assert!(!watch.due(now));
+        now += RETRY;
+        assert!(watch.due(now));
+        assert_eq!(
+            watch.devices(LISTED, Some(FILE), now),
+            Some(back(1, TRIES + 2))
+        );
     }
 
     #[test]

@@ -359,9 +359,21 @@ smoothing for users without SVP, after a study of the engines.
   since mpv keeps an output from file to file): new code that ends a pause
   calls one of them, and `watch_pause` catches the scripts' own. In place
   a local file's track goes off and on, which loses no sound; `ao-reload`
-  loses 0.4 to 0.6 s. Tests make an output fail with
-  `ao=pcm` into a missing folder (`tests/audio_output.rs`, rvp-engine's
-  `headless.rs`). `PropertyId`'s change set holds 64 properties.
+  loses 0.4 to 0.6 s. Off and on is one command
+  (`Engine::reselect_audio`): when mpv's core runs between two, a song,
+  which has no picture to go on with, starts again from 0:00 or ends (20
+  of 60 pauses on two processors). A song whose output goes and none opens
+  reports its end at 0:00: `App::hold_song` keeps it and its place until
+  the sound is back, instead of going on to the next. A song whose decoder
+  does not open looks the same, so one that never sounded waits only where
+  the outputs are to blame (`output::Watch::may_wait`). What plays, pauses
+  or seeks asks `App::held` too (`set_held_playing`, `move_held`). A song
+  without a cover ends with an error of mpv's instead (-14), and RVP
+  stops there. Tests make an output
+  fail with `ao=pcm` into a missing folder (`tests/audio_output.rs`,
+  rvp-engine's `headless.rs`); songs play there through `ao=null`, as
+  `ao=pcm` takes their sound as fast as it comes. `PropertyId`'s change
+  set holds 64 properties.
 - The second audio device (`crates/app/src/audio/second.rs`) is a second
   core that follows the main one; it is started after the main core (so
   ffmpeg's log stays with the main core) and its chain has

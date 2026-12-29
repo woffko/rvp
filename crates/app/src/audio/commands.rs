@@ -15,8 +15,10 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use rvp_engine::{Engine, EngineEvent, PropertyId};
+use rvp_engine::{Engine, EngineEvent, PropertyId, Seek};
 
+use crate::action::AfterPlayback;
+use crate::app::Place;
 use crate::app::{App, UiRequest};
 use crate::audio::second::Second;
 use crate::audio::{
@@ -1032,6 +1034,7 @@ impl App {
         if self.model.flag(PropertyId::Pause) != Some(true) {
             return;
         }
+        self.place.playing = true;
         if self.model.flag(PropertyId::EofReached) == Some(true) {
             self.reopen_idle_output(engine, now);
         } else if let Some(paused) = self.audio_output.goes_on(now) {
@@ -1042,6 +1045,10 @@ impl App {
     /// mpv's own `pause` as observed: a pause ended by an on-screen
     /// controller's script gets its new output as well.
     fn watch_pause(&mut self, engine: &Engine, now: Instant) {
+        // mpv pauses at what it takes for the song's end; the user did not.
+        if self.held.is_some_and(|place| place.playing) {
+            return;
+        }
         if let Some(paused) = self.model.flag(PropertyId::Pause)
             && let Some(paused) = self.audio_output.pause_changed(paused, now)
         {
@@ -1063,7 +1070,9 @@ impl App {
     /// off, which closes the output, and on: mpv reads the sound again from
     /// there, nothing is missing, and the video filters run on. Only a local
     /// file, where reading again always works, and not under a visualization,
-    /// whose graph holds the track.
+    /// whose graph holds the track. Off and on is one step for mpv
+    /// (`Engine::reselect_audio`): a song has nothing else to play in
+    /// between.
     fn open_output_again(&self, engine: &Engine, paused: std::time::Duration, in_place: bool) {
         // None is open after a stop, nor with audio turned off.
         if self.model.text(PropertyId::CurrentAo).is_none() {
@@ -1085,9 +1094,7 @@ impl App {
             .int(PropertyId::CurrentAudio)
             .filter(|_| in_place && local && self.visual.graph.is_empty());
         let opened = match track {
-            Some(track) => engine
-                .set_text("aid", "no")
-                .and_then(|()| engine.set_text("aid", &track.to_string())),
+            Some(track) => engine.reselect_audio(track),
             None => engine.command("ao-reload", &[]),
         };
         if let Err(error) = opened {
@@ -1098,20 +1105,185 @@ impl App {
         }
     }
 
+    /// Whether the file stopped because its output went and no other opened:
+    /// the sound was all it had to play (see `crate::audio::output`). A film
+    /// plays on without its sound, and a track nothing decodes needs no
+    /// device.
+    fn song_lost_its_sound(engine: &Engine) -> bool {
+        engine.get_text("current-ao").is_none()
+            && engine.get_text("current-tracks/audio/id").is_none()
+            && engine.get_text("options/aid").as_deref() != Some("no")
+            && engine.get_text("current-tracks/video/albumart").as_deref() != Some("no")
+            && {
+                let decoders = engine.get_text("decoder-list").unwrap_or_default();
+                engine.tracks().iter().any(|track| {
+                    track.kind == rvp_engine::TrackKind::Audio
+                        && decodes(&decoders, track.codec.as_deref())
+                })
+            }
+    }
+
+    /// Keeps a song that lost its sound where it was, until
+    /// [`App::play_held`] plays it on; false when the file is no such song.
+    /// Not when RVP is to exit or the system to turn off after playback:
+    /// they do not wait for a device. Chosen while a song waits, they wait
+    /// with it, rather than turn the system off at once.
+    pub(crate) fn hold_song(
+        &mut self,
+        engine: &Engine,
+        now: Instant,
+        requests: &mut Vec<UiRequest>,
+    ) -> bool {
+        // One that played to its end needs no sound any more.
+        let ended = self.model.flag(PropertyId::EofReached) == Some(true)
+            && self.end_handled
+            && !self.false_end;
+        let Some(path) = self.model.loaded_path().map(str::to_owned) else {
+            return false;
+        };
+        if ended
+            || crate::disc::play::is_segment(&path)
+            || !matches!(
+                self.session.after,
+                AfterPlayback::Nothing | AfterPlayback::Stay
+            )
+            || !self.audio_output.may_wait()
+            || !Self::song_lost_its_sound(engine)
+        {
+            return false;
+        }
+        let place = self.last_place();
+        if !self.audio_output.waits() {
+            // mpv gave the track up before RVP saw it.
+            requests.extend(act_on_output(engine, crate::audio::output::Output::Lost));
+        }
+        let track = engine
+            .tracks()
+            .iter()
+            .find(|track| track.kind == rvp_engine::TrackKind::Audio)
+            .map_or(1, |track| track.id);
+        self.audio_output.song_waits(track, &path, now);
+        if place.playing {
+            // A pause mpv made itself, see `App::watch_pause`.
+            let _ = self.audio_output.goes_on(now);
+        }
+        crate::log::report(
+            crate::log::Level::Info,
+            &format!(
+                "audio: the song waits at {:.1} s for its sound",
+                place.at.unwrap_or(0.0)
+            ),
+        );
+        self.held = Some(place);
+        // What mpv reports now, and maybe still as the song plays on or
+        // another file starts, is not the end's own work.
+        self.false_end = true;
+        self.end_handled = true;
+        true
+    }
+
+    /// The song [`App::hold_song`] keeps plays on from its place once its
+    /// track has an output again. The place it was held at, or `None` while
+    /// it waits.
+    pub(crate) fn play_held(&mut self, engine: &Engine) -> Option<Place> {
+        let sounds = self.model.int(PropertyId::CurrentAudio).is_some()
+            && self.model.text(PropertyId::CurrentAo).is_some()
+            && engine.get_text("current-ao").is_some();
+        self.held.take_if(|_| sounds)
+    }
+
+    /// A song waits no longer when audio was turned off or its decoder is
+    /// likely to blame: the end mpv reported counts.
+    fn end_song_in_vain(
+        &mut self,
+        engine: &Engine,
+        now: Instant,
+        turned_off: impl FnOnce() -> bool,
+        requests: &mut Vec<UiRequest>,
+    ) {
+        if self.held.is_none() {
+            return;
+        }
+        if !self.model.media_loaded() {
+            self.held = None;
+        } else if turned_off() || !self.audio_output.may_wait() {
+            self.held = None;
+            self.false_end = false;
+            self.end_handled = false;
+            self.track_position(engine, now, requests);
+        }
+    }
+
+    /// The song that waits goes on once its sound is back, or stays paused.
+    pub(crate) fn set_held_playing(&mut self, playing: bool, now: Instant) -> bool {
+        let Some(place) = &mut self.held else {
+            return false;
+        };
+        place.playing = playing;
+        if playing {
+            let _ = self.audio_output.goes_on(now);
+        } else {
+            let _ = self.audio_output.pause_changed(true, now);
+        }
+        true
+    }
+
+    /// A seek from where the song waits, not from where mpv stopped.
+    pub(crate) fn seek_from_held(&self, target: Seek) -> Seek {
+        match (target, self.held.and_then(|place| place.at)) {
+            (Seek::Relative(seconds), Some(at)) => Seek::Absolute((at + seconds).max(0.0)),
+            _ => target,
+        }
+    }
+
+    /// A seek while a song waits: it plays on from there.
+    pub(crate) fn move_held(&mut self, target: Seek) {
+        let duration = self.model.double(PropertyId::Duration);
+        if let Some(place) = &mut self.held {
+            let at = match target {
+                Seek::Absolute(seconds) => Some(seconds),
+                Seek::Relative(_) => None,
+                Seek::Fraction(fraction) => duration.map(|duration| fraction * duration),
+            };
+            place.at = at
+                .map(|at| at.clamp(0.0, duration.unwrap_or(f64::MAX).max(0.0)))
+                .or(place.at);
+        }
+    }
+
+    /// Play while a song waits for its sound: tried at once, with a notice
+    /// when the system has no device to try.
+    pub(crate) fn play_song_that_waits(
+        &mut self,
+        engine: &Engine,
+        now: Instant,
+    ) -> Option<UiRequest> {
+        self.set_held_playing(true, now);
+        let listed = engine
+            .get_text("audio-device-list")
+            .is_some_and(|list| crate::audio::output::has_device(&list));
+        if !listed {
+            return Some(UiRequest::Osd(NO_DEVICE.to_owned()));
+        }
+        self.audio_output
+            .try_now(now)
+            .and_then(|output| act_on_output(engine, output))
+    }
+
     /// The sound device's loss and return (`crate::audio::output`). While a
     /// track waits for a device, the device list is read every
     /// `output::RETRY` and more (a rare read on the window's thread, besides
     /// mpv's own change of the list). Called with each drain's changes and
     /// from the shell's one-second tick with none: mpv reports nothing
-    /// while playback is paused.
+    /// while playback is paused. What the window is to show or do comes back.
     pub fn watch_audio_output(
         &mut self,
         engine: &Engine,
         changes: rvp_engine::Changes,
         events: &[EngineEvent],
         now: Instant,
-    ) -> Option<UiRequest> {
-        use crate::audio::output::{Audio, Devices, has_device};
+    ) -> Vec<UiRequest> {
+        use crate::audio::output::{Audio, Devices, Output, has_device};
         let turned_off = || engine.get_text("options/aid").as_deref() == Some("no");
         let mut found = Vec::new();
         // Of the file that plays now, not of the one before it.
@@ -1149,6 +1321,11 @@ impl App {
         if changes.contains(PropertyId::Pause) {
             self.watch_pause(engine, now);
         }
+        if changes.contains(PropertyId::IdleActive)
+            && self.model.flag(PropertyId::IdleActive) == Some(true)
+        {
+            self.audio_output.outputs_unsure();
+        }
         let decoded = || {
             engine.get_text("current-ao").is_none()
                 && engine.get_text("audio-params/format").is_some()
@@ -1175,10 +1352,19 @@ impl App {
             let path = self.model.loaded_path();
             found.extend(self.audio_output.devices(devices, path, now));
         }
-        found
-            .into_iter()
-            .filter_map(|output| act_on_output(engine, output))
-            .last()
+        let mut requests = Vec::new();
+        // A song that is paused may lose its place without an end.
+        if found.contains(&Output::Lost) && self.held.is_none() {
+            self.hold_song(engine, now, &mut requests);
+        }
+        requests.extend(
+            found
+                .into_iter()
+                .filter_map(|output| act_on_output(engine, output))
+                .last(),
+        );
+        self.end_song_in_vain(engine, now, turned_off, &mut requests);
+        requests
     }
 
     /// The second core follows the main core; `events` are what the main
@@ -1228,6 +1414,22 @@ fn dirs_music() -> PathBuf {
     crate::storage::user_folder("XDG_MUSIC_DIR", "Music")
 }
 
+/// The notice when no sound device is left.
+const NO_DEVICE: &str = "Audio: no sound device";
+
+/// Whether mpv's `decoder-list` (its JSON) has a decoder for `codec`; a list
+/// that cannot be read says nothing against it.
+fn decodes(decoders: &str, codec: Option<&str>) -> bool {
+    match serde_json::from_str::<serde_json::Value>(decoders) {
+        Ok(serde_json::Value::Array(decoders)) => codec.is_some_and(|codec| {
+            decoders.iter().any(|decoder| {
+                decoder.get("codec").and_then(serde_json::Value::as_str) == Some(codec)
+            })
+        }),
+        _ => true,
+    }
+}
+
 /// Says what the watch found and brings the track back; a notice for the
 /// window when no device is left.
 fn act_on_output(engine: &Engine, output: crate::audio::output::Output) -> Option<UiRequest> {
@@ -1239,7 +1441,7 @@ fn act_on_output(engine: &Engine, output: crate::audio::output::Output) -> Optio
                 "audio: the sound device went and no other opened; \
                  the sound comes back with a device",
             );
-            return Some(UiRequest::Osd("Audio: no sound device".to_owned()));
+            return Some(UiRequest::Osd(NO_DEVICE.to_owned()));
         }
         Output::Back { track, attempt } => {
             crate::log::report(
@@ -1259,8 +1461,7 @@ fn act_on_output(engine: &Engine, output: crate::audio::output::Output) -> Optio
                      track {track} again"
                 ),
             );
-            drop(engine.set_text("aid", "no"));
-            drop(engine.set_text("aid", &track.to_string()));
+            drop(engine.reselect_audio(track));
         }
     }
     None

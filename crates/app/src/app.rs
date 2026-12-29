@@ -308,6 +308,14 @@ enum Tracking {
     On,
 }
 
+/// Where a file is and whether it plays there (`App::track_position`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Place {
+    /// Seconds; `None` before the file started.
+    pub(crate) at: Option<f64>,
+    pub(crate) playing: bool,
+}
+
 /// The application core.
 // Independent flags of the playback state (the end handled, the next entry
 // to play, filters waiting near the end, the first start), not a mode.
@@ -476,6 +484,12 @@ pub struct App {
     pub(crate) audio_only: bool,
     /// The audio track mpv dropped when the last sound device went.
     pub(crate) audio_output: crate::audio::output::Watch,
+    /// Where the file was before its end.
+    pub(crate) place: Place,
+    /// The place of a song that waits for its sound (`App::hold_song`).
+    pub(crate) held: Option<Place>,
+    /// The end mpv reports is such a song's loss, no end.
+    pub(crate) false_end: bool,
 }
 
 impl App {
@@ -612,6 +626,9 @@ impl App {
             shown_skin: crate::skins::ShownSkin::default(),
             audio_only: false,
             audio_output: crate::audio::output::Watch::default(),
+            place: Place::default(),
+            held: None,
+            false_end: false,
         };
         app.shown_skin = crate::skins::ShownSkin::new(app.settings.skin.clone());
         app.start_picture();
@@ -1323,6 +1340,9 @@ impl App {
                 if !self.model.media_loaded() {
                     return self.play_shown(engine);
                 }
+                if self.held.is_some() {
+                    return self.play_song_that_waits(engine, Instant::now());
+                }
                 self.reopen_paused_output(engine, Instant::now());
                 if self.model.flag(PropertyId::EofReached) == Some(true) {
                     // At the end (keep-open), Play starts the file again.
@@ -1337,6 +1357,9 @@ impl App {
                 self.forget_attention();
                 if !self.model.media_loaded() {
                     return self.play_shown(engine);
+                }
+                if self.held.is_some() {
+                    return self.play_song_that_waits(engine, Instant::now());
                 }
                 self.reopen_paused_output(engine, Instant::now());
                 if self.model.flag(PropertyId::EofReached) == Some(true) {
@@ -1917,7 +1940,8 @@ impl App {
         if matches!(self.tracking, Tracking::Resuming(_)) {
             self.tracking = Tracking::On;
         }
-        let target = self.keep_after_a(target);
+        let target = self.keep_after_a(self.seek_from_held(target));
+        self.move_held(target);
         let exact = !self.settings.keyframe_seeks;
         engine.seek_with(target, exact)?;
         self.request_seek_picture(target, exact, Instant::now());
@@ -1983,6 +2007,7 @@ impl App {
         if matches!(self.tracking, Tracking::Resuming(_)) {
             self.tracking = Tracking::On;
         }
+        self.move_held(Seek::Fraction(fraction));
         if engine.seek_with(Seek::Fraction(fraction), false).is_ok() {
             self.request_seek_picture(Seek::Fraction(fraction), false, Instant::now());
         }
@@ -2085,6 +2110,8 @@ impl App {
                 EngineEvent::StartFile => {
                     self.smoothing.start_file();
                     self.audio_output.start_file();
+                    self.place.at = None;
+                    self.held = None;
                     self.tracking = Tracking::Loading;
                     self.next_random_logo();
                     self.seek_bar = None;
@@ -2330,17 +2357,40 @@ impl App {
 
     /// Records the position of the playing file and moves on at its end
     /// (or where "Skip Ending" ends it).
-    fn track_position(&mut self, engine: &Engine, now: Instant, requests: &mut Vec<UiRequest>) {
+    pub(crate) fn track_position(
+        &mut self,
+        engine: &Engine,
+        now: Instant,
+        requests: &mut Vec<UiRequest>,
+    ) {
         let time = self.model.double(PropertyId::TimePos);
         if let (Tracking::Resuming(target), Some(time)) = (self.tracking, time)
             && (time - target).abs() < 2.0
         {
             self.tracking = Tracking::On;
         }
+        if self.held.is_some() {
+            if let Some(place) = self.play_held(engine) {
+                self.play_on_from(engine, place);
+            }
+            return;
+        }
         let at_end = self.model.flag(PropertyId::EofReached) == Some(true);
+        if at_end
+            && self.model.media_loaded()
+            && self.tracking != Tracking::Loading
+            && self.hold_song(engine, now, requests)
+        {
+            return;
+        }
         if !at_end {
             // Playback left the end (a seek back): the next end counts.
             self.end_handled = false;
+            self.false_end = false;
+            self.place = Place {
+                at: time.or(self.place.at),
+                playing: self.model.flag(PropertyId::Pause) == Some(false),
+            };
         }
         if self.chain_pending && !self.near_end() {
             self.apply_pending_chain(engine, true);
@@ -2388,6 +2438,28 @@ impl App {
             self.end_handled = true;
             self.end_of_file(engine, now, requests);
         }
+    }
+
+    /// Where the file is, or was last before its end or its loss of sound.
+    pub(crate) fn last_place(&self) -> Place {
+        match self.tracking {
+            Tracking::Resuming(target) => Place {
+                at: Some(target),
+                ..self.place
+            },
+            _ => self.place,
+        }
+    }
+
+    /// The song that waited for its sound plays on from its place, or is
+    /// paused there as it was.
+    fn play_on_from(&mut self, engine: &Engine, place: Place) {
+        self.tracking = match place.at {
+            Some(at) if engine.seek(Seek::Absolute(at)).is_ok() => Tracking::Resuming(at),
+            _ => Tracking::On,
+        };
+        drop(engine.set_pause(!place.playing));
+        self.place = place;
     }
 
     /// The file played to its end: repeat it, move on, start the album

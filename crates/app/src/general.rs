@@ -312,6 +312,11 @@ impl App {
     /// plays on what it paused once nothing holds it.
     pub fn window_attention(&mut self, engine: &rvp_engine::Engine, attention: Attention) {
         let general = &self.settings.general;
+        // A song that waits for its sound counts as playing.
+        let waits = self.held.is_some();
+        let playing = self
+            .held
+            .map_or(self.model.playing(), |place| place.playing);
         let holds = &mut self.attention_holds;
         let (bit, held, wanted) = match attention {
             Attention::Minimized(on) => (1, on, general.pause_minimized),
@@ -320,15 +325,15 @@ impl App {
         };
         if held {
             // Paused already by the window, or playing now: pause (once).
-            if wanted
-                && (*holds != 0 || self.model.playing())
-                && (*holds != 0 || engine.set_pause(true).is_ok())
-            {
-                *holds |= bit;
+            if wanted && (*holds != 0 || playing) {
+                if *holds != 0 || waits || engine.set_pause(true).is_ok() {
+                    *holds |= bit;
+                }
+                self.set_held_playing(false, std::time::Instant::now());
             }
         } else if *holds & bit != 0 {
             *holds &= !bit;
-            if *holds == 0 {
+            if *holds == 0 && !self.set_held_playing(true, std::time::Instant::now()) {
                 self.reopen_paused_output(engine, std::time::Instant::now());
                 drop(engine.set_pause(false));
             }

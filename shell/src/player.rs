@@ -3617,10 +3617,11 @@ impl qobject::Player {
             let text = format!("cannot save the playback state: {error}");
             self.as_mut().show_message(&text);
         }
-        for request in [watched, calibrated, installed, update, reloaded, svp, sound]
+        for request in [watched, calibrated, installed, update, reloaded, svp]
             .into_iter()
             .flatten()
             .chain(speech)
+            .chain(sound)
         {
             self.as_mut().handle_request(request);
         }
