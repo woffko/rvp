@@ -1339,6 +1339,11 @@ fn clear_up_now(kind: &Kind, downloads: Option<&Path>) {
     if let Some(downloads) = downloads {
         clear_downloads(downloads, &[]);
     }
+    // Not left to the file's end: a program RVP starts meanwhile holds it
+    // too, from its fork to its exec.
+    if let Some(lock) = &lock {
+        drop(lock.unlock());
+    }
 }
 
 #[cfg(test)]

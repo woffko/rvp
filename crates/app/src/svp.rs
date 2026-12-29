@@ -652,6 +652,12 @@ mod tests {
         // Its file stays when it ends: the user's own, mpv replaces it.
         drop(listener);
         assert!(socket.exists());
+        // A program another test starts meanwhile holds the listener too,
+        // from its fork to its exec.
+        let since = Instant::now();
+        while endpoint_in_use(&path) && since.elapsed().as_secs() < 5 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert!(!endpoint_in_use(&path), "stale and the user's");
         let _ = std::fs::remove_dir_all(&dir);
     }

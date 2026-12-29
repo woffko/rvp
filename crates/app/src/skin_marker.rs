@@ -306,6 +306,14 @@ mod tests {
         names
     }
 
+    /// The marker's process ends without its clean exit: the lock goes, the
+    /// file stays. Unlocked, not only closed: a program another test starts
+    /// meanwhile holds the file too, from its fork to its exec.
+    fn end(marker: Marker) {
+        marker.file.unlock().expect("unlock");
+        drop(marker);
+    }
+
     /// What a process that ended left.
     fn left(state: &Path, pid: u32) -> Content {
         let text = fs::read_to_string(state.join(format!("{PREFIX}{pid}{SUFFIX}"))).expect("read");
@@ -357,9 +365,7 @@ mod tests {
         let skin = dir.0.join("Broken.dsf");
         let mut marker = Marker::create(&dir.0, 11, true).expect("marker");
         marker.set_skin(Some(&skin));
-        // The process ends without its clean exit: the lock goes, the file
-        // stays.
-        drop(marker);
+        end(marker);
         assert_eq!(
             left(&dir.0, 11).skin,
             Some(skin.to_string_lossy().into_owned())
@@ -368,7 +374,7 @@ mod tests {
         let mut drawn = Marker::create(&dir.0, 12, true).expect("marker");
         drawn.set_skin(Some(&dir.0.join("Fine.dsf")));
         drawn.set_skin(None);
-        drop(drawn);
+        end(drawn);
         let found = scan(&dir.0);
         assert_eq!(
             found,
@@ -416,14 +422,14 @@ mod tests {
         // of its load.
         let mut handed = Marker::create(&dir.0, 31, false).expect("marker");
         handed.set_skin(Some(&skin));
-        drop(handed);
+        end(handed);
         assert_eq!(scan(&dir.0), Found::default());
         assert!(markers(&dir.0).is_empty());
         // A second RVP of its own window ("Multiple instances").
         let mut own = Marker::create(&dir.0, 32, false).expect("marker");
         own.set_window();
         own.set_skin(Some(&skin));
-        drop(own);
+        end(own);
         assert_eq!(scan(&dir.0).unfinished, [skin]);
     }
 

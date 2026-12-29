@@ -568,7 +568,9 @@ fn a_download_never_installed_is_cleared_up() {
     lock.lock().expect("another RVP's");
     clear_up_now(&kind, Some(&downloads));
     assert!(unused.exists() && package.exists(), "in use");
-    drop(lock);
+    // Not only closed: a program another test starts meanwhile holds the
+    // file too, from its fork to its exec.
+    lock.unlock().expect("unlock");
     clear_up_now(&kind, Some(&downloads));
     assert!(!unused.exists() && !package.exists());
     assert!(image.exists() && downloads.join(KEPT).exists());
