@@ -98,12 +98,12 @@ pub const SIGN_AFTER: Duration = Duration::from_millis(500);
 /// The Motion Smoothing page's choices for `scene-change`: how a cut
 /// shows (the owner, 2026-11-08: RIFE morphed one scene into the next).
 /// `off` interpolates across it, as the engines do on their own. `normal`
-/// and `high` take a source frame whose next one differs from it by more
-/// than [`scene_threshold`] in mean luma for the last of a scene, and
-/// repeat it in place of the frames between the two (SVP's "repeat the
-/// last frame"). The higher sensitivity catches cuts between alike scenes,
-/// and also takes a fast pan or a flash for one more often (one repeated
-/// frame there).
+/// and `high` take a source frame for the last of a scene when its next
+/// one differs from it by more than [`scene_threshold`] in mean luma, and
+/// by more than [`CUT_ABOVE_MOTION`] times what the frames before it
+/// differed by, and repeat it in place of the frames between the two
+/// (SVP's "repeat the last frame"). The higher sensitivity catches cuts
+/// between alike scenes.
 pub const SCENE_CHANGES: &[&str] = &["off", "normal", "high"];
 
 /// The mean luma difference between two source frames (0 to 1,
@@ -118,6 +118,21 @@ pub fn scene_threshold(scene_change: &str) -> Option<f64> {
         _ => None,
     }
 }
+
+/// How far a cut stands out from the motion before it. A cut is one large
+/// difference; a moving camera makes one after the other, and by the
+/// threshold alone each of its frames was a cut: the smoothing stopped for
+/// as long as the camera moved (the owner, 2026-12-29: a film with a
+/// handheld camera, "as if smoothing had been turned off"). Of 8398 frames
+/// there `high` took 1633 for cuts; with this it takes 119, all but three
+/// of them cuts by their pictures too. Of 17136 frames of Tears of Steel
+/// `normal` took 1709, now 154.
+pub const CUT_ABOVE_MOTION: f64 = 1.3;
+
+/// The differences before a frame's that it is compared with. Three: an
+/// animation drawn on every second or third frame moves in one step and
+/// stands still in the next.
+pub const CUT_LOOKS_BACK: u32 = 3;
 
 /// RIFE's model, as the study measured it.
 pub const RIFE_MODEL: &str = "rife-v4.6_ensembleFalse";
@@ -653,19 +668,30 @@ fn rife_trt_script(
 /// [`script`]'s part for cuts ([`SCENE_CHANGES`]): the engine's frames
 /// past a cut's last source frame, up to the next scene's first, are that
 /// frame repeated; `AssumeFPS` gives them the rate's durations, which mpv's
-/// timestamps follow.
+/// timestamps follow. A frame is compared with those before it only: one
+/// further ahead than the engine's own would be missing at the file's end,
+/// and the output's last frames with it.
 fn cut_script(text: &mut String, source: (u64, u64), rate: (u64, u64), threshold: f64) {
     let _ = write!(
         text,
         "scene = core.std.PlaneStats(src, src[1:] + src[-1], plane=0, prop='RvpScene')\n\
+         def mark(n, f):\n    \
+         here, *motion = [frame.props['RvpSceneDiff'] for frame in f]\n    \
+         marked = f[0].copy()\n    \
+         marked.props['RvpCut'] = \
+         int(here > {threshold} and here > {CUT_ABOVE_MOTION} * max(motion))\n    \
+         return marked\n\
+         scene = core.std.ModifyFrame(scene, \
+         [scene] + [scene[0] * back + scene for back in range(1, {})], mark)\n\
          def held(n):\n    \
          return scene[min(n * {} // {}, scene.num_frames - 1)] * (n + 1)\n\
          cuts = core.std.FrameEval(clip, held)\n\
          smooth = clip\n\
          def at_cut(n, f):\n    \
-         return cuts if f.props['RvpSceneDiff'] > {threshold} else smooth\n\
+         return cuts if f.props['RvpCut'] else smooth\n\
          clip = core.std.AssumeFPS(core.std.FrameEval(smooth, at_cut, prop_src=cuts), \
          fpsnum={}, fpsden={})\n",
+        CUT_LOOKS_BACK + 1,
         rate.1 * source.0,
         rate.0 * source.1,
         rate.0,
@@ -2785,7 +2811,10 @@ mod tests {
         assert!(text.contains(
             "return scene[min(n * 24024000 // 60060000, scene.num_frames - 1)] * (n + 1)"
         ));
-        assert!(text.contains("return cuts if f.props['RvpSceneDiff'] > 0.1 else smooth"));
+        // A cut stands out from the three differences before it.
+        assert!(text.contains("for back in range(1, 4)]"));
+        assert!(text.contains("int(here > 0.1 and here > 1.3 * max(motion))"));
+        assert!(text.contains("return cuts if f.props['RvpCut'] else smooth"));
         // Repeated frames take the rate's durations (mpv times frames by them).
         assert!(text.contains("prop_src=cuts), fpsnum=60000, fpsden=1001)\n"));
         // Before the original's first second, which shows the source anyway.

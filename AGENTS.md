@@ -533,7 +533,8 @@ smoothing for users without SVP, after a study of the engines.
   while mpv's chain changed. Cuts (`smoothing.scene-change`,
   `smoothing::scene_threshold`, the owner, 2026-11-08): a source frame
   whose next one differs from it by more than the threshold in mean luma
-  (`std.PlaneStats`; R73 has no `misc`) is a scene's last, and the
+  (`std.PlaneStats`; R73 has no `misc`), and 1.3 times more than the three
+  frames before it differed by, is a scene's last, and the
   engine's frames up to the next scene's first repeat it instead of
   morphing one scene into the other; that part ends in `AssumeFPS`, since
   mpv times each frame by its `_DurationNum`/`_DurationDen`. Seeks: mpv's

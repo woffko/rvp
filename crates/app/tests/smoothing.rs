@@ -70,6 +70,14 @@ fn playing_with(
     engine_choice: SmoothingEngine,
     original_first: u32,
 ) -> (Engine, App) {
+    playing_as(dir, file, |settings| {
+        settings.smoothing.engine = engine_choice;
+        settings.smoothing.original_first = original_first;
+    })
+}
+
+/// [`playing`] with settings of the test's own.
+fn playing_as(dir: &Path, file: &str, change: impl FnOnce(&mut Settings)) -> (Engine, App) {
     let engine = Engine::new(&EngineOptions::headless()).expect("engine");
     let mut settings = Settings {
         reopen_last_file: false,
@@ -80,11 +88,11 @@ fn playing_with(
         ..Settings::default()
     };
     settings.smoothing.enabled = true;
-    settings.smoothing.engine = engine_choice;
     settings.smoothing.preset = Preset::Quality;
     // The headless player knows no display: twice the source's rate.
     "2x".clone_into(&mut settings.smoothing.target);
-    settings.smoothing.original_first = original_first;
+    settings.smoothing.original_first = 0;
+    change(&mut settings);
     let mut app = App::new(settings, dir).expect("app");
     app.prepare_svp(vsscript());
     app.start(&engine, &[file.to_owned()]).expect("start");
@@ -182,18 +190,9 @@ fn mvtools_doubles_the_frames_and_puts_the_square_halfway() {
         .expect("seek");
     pump(&mut app, &engine, 1500);
     let mut frames = Vec::new();
-    for step in 0..6 {
-        if step > 0 {
-            let before = engine.get_double("time-pos").unwrap_or(f64::NAN);
-            engine.command("frame-step", &[]).expect("frame-step");
-            let deadline = Instant::now() + Duration::from_secs(15);
-            while engine
-                .get_double("time-pos")
-                .is_none_or(|time| (time - before).abs() < 1e-6)
-            {
-                assert!(Instant::now() < deadline, "a frame step");
-                pump(&mut app, &engine, 20);
-            }
+    for index in 0..6 {
+        if index > 0 {
+            step(&engine, &mut app);
         }
         let time = engine.get_double("time-pos").expect("time");
         let image = engine.screenshot_raw("video").expect("screenshot");
@@ -214,6 +213,103 @@ fn mvtools_doubles_the_frames_and_puts_the_square_halfway() {
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One output frame on, paused: its time.
+fn step(engine: &Engine, app: &mut App) -> f64 {
+    let before = engine.get_double("time-pos").unwrap_or(f64::NAN);
+    engine.command("frame-step", &[]).expect("frame-step");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        pump(app, engine, 20);
+        if let Some(time) = engine.get_double("time-pos")
+            && (time - before).abs() > 1e-6
+        {
+            return time;
+        }
+        assert!(Instant::now() < deadline, "a frame step");
+    }
+}
+
+/// `fixture-pan.mkv`'s bright bars start at this place of their period of
+/// 80 pixels, tall ones on row 120 and wide ones on column 160.
+fn bar_edge(image: &rvp_engine::Image, wide: bool) -> Option<i64> {
+    let bright = |at: usize| {
+        let pixel = if wide {
+            image.rgb(160, at)
+        } else {
+            image.rgb(at, 120)
+        };
+        pixel.is_some_and(|pixel| pixel[1] > 128)
+    };
+    let edge = (100..180).find(|at| bright(*at) && !bright(at - 1))?;
+    i64::try_from(edge % 80).ok()
+}
+
+/// A panning camera makes each frame differ much from the last, by more
+/// than both thresholds for a cut: none of these is one, and the frames
+/// between are made. The cut in the pan's middle still is: the frame
+/// between its two scenes is the first one's last. (The owner's film,
+/// 2026-12-29: the smoothing stopped while the camera moved.)
+#[test]
+fn a_moving_camera_is_no_cut() {
+    if vsscript().is_none() {
+        eprintln!("skipped: no VapourSynth runtime (set VSSCRIPT_PATH to run this test)");
+        return;
+    }
+    for scene_change in ["normal", "high"] {
+        let dir = scratch(&format!("pan-{scene_change}"));
+        let (engine, mut app) = playing_as(&dir, &fixture("fixture-pan.mkv"), |settings| {
+            settings.smoothing.engine = SmoothingEngine::MvTools;
+            scene_change.clone_into(&mut settings.smoothing.scene_change);
+        });
+        let script = dir
+            .join("vapoursynth")
+            .join(format!("rvp-smooth-{}.vpy", std::process::id()));
+        let text = std::fs::read_to_string(&script).expect("the script");
+        let threshold = rvp_app::smoothing::scene_threshold(scene_change).expect("a threshold");
+        assert!(text.contains(&format!("here > {threshold} and")), "{text}");
+        engine.set_pause(true).expect("pause");
+        engine
+            .command("seek", &["1.0", "absolute+exact"])
+            .expect("seek");
+        pump(&mut app, &engine, 1500);
+        let edge = |engine: &Engine, wide: bool| {
+            bar_edge(&engine.screenshot_raw("video").expect("screenshot"), wide)
+        };
+        let mut edges = vec![edge(&engine, false).expect("a bar")];
+        for _ in 0..8 {
+            step(&engine, &mut app);
+            edges.push(edge(&engine, false).expect("a bar"));
+        }
+        for pair in edges.windows(2) {
+            let moved = (pair[0] - pair[1]).rem_euclid(80);
+            assert!(
+                (3..=5).contains(&moved),
+                "{scene_change}: 4 pixels to the left in each frame: {edges:?}"
+            );
+        }
+        // Source frame 143, the frame after it, and frame 144.
+        engine
+            .command("seek", &["5.9584", "absolute+exact"])
+            .expect("seek");
+        pump(&mut app, &engine, 1500);
+        let last = edge(&engine, false);
+        assert!(
+            last.is_some(),
+            "{scene_change}: the first scene's last frame"
+        );
+        step(&engine, &mut app);
+        assert_eq!(
+            edge(&engine, false),
+            last,
+            "{scene_change}: held at the cut"
+        );
+        step(&engine, &mut app);
+        assert_eq!(edge(&engine, false), None, "{scene_change}: the next scene");
+        assert!(edge(&engine, true).is_some(), "{scene_change}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// The square's left edge at `time` of the source (make-m18-fixtures.sh:

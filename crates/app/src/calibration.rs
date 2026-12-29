@@ -81,8 +81,9 @@ pub const HEADROOM: f64 = 1.2;
 
 /// What is measured: a new number measures again (the scripts, their
 /// filter entries, the sizes or the rates changed). 2: the scripts look
-/// for cuts (2026-11-08).
-pub const VERSION: u32 = 2;
+/// for cuts (2026-11-08); 3: a moving camera is no cut any more, and its
+/// frames are made too (2026-12-29).
+pub const VERSION: u32 = 3;
 
 /// The file in the state folder.
 pub const FILE_NAME: &str = "calibration.json";

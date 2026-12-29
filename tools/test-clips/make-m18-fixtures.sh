@@ -15,6 +15,11 @@
 #                       frames shows the square of a later time (lossy,
 #                       qp 10: lossless x264 makes no B-frames)
 #
+#   fixture-pan.mkv     320x240 at 24 fps: a camera that pans over tall
+#                       bars, 8 pixels a frame, so that each frame differs
+#                       from the last by a sixth of the full range; at 6 s
+#                       a cut to wide bars that move up (lossless)
+#
 # Twelve seconds: RVP's filter changes wait in the last 1.5 s of a file
 # (App::apply_video_filters), and the tests' steps must not land there.
 #
@@ -41,4 +46,10 @@ color=white:s=40x40:r=24:d=12[square];\
     -x264-params "b-pyramid=none:keyint=288:min-keyint=288:scenecut=0" \
     -fflags +bitexact -metadata title="RVP moving square fixture, B-frames" "$OUT/fixture-square-b.mkv"
 
-ls -l "$OUT/fixture-square.mkv" "$OUT/fixture-square-b.mkv"
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "color=black:s=320x240:r=24:d=12,format=yuv420p,\
+geq=lum='if(lt(mod(if(lt(N,144),X,Y)+8*N,80),40),235,16)':cb=128:cr=128" \
+    -c:v libx264 -preset veryslow -qp 0 -pix_fmt yuv420p \
+    -fflags +bitexact -metadata title="RVP panning fixture" "$OUT/fixture-pan.mkv"
+
+ls -l "$OUT/fixture-square.mkv" "$OUT/fixture-square-b.mkv" "$OUT/fixture-pan.mkv"
