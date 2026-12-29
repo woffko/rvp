@@ -693,17 +693,20 @@ ApplicationWindow {
         property var values: []
         // Display texts by value; missing ones show the value.
         property var texts: ({})
+        // Less for a short label whose choices are long: the box takes the
+        // rest of the row.
+        property int labelWidth: 240
         Label {
             textFormat: Text.PlainText
             text: choice.label
             // Longer labels (translations) wrap rather than run over.
             wrapMode: Text.WordWrap
-            Layout.preferredWidth: 240
+            Layout.preferredWidth: choice.labelWidth
         }
         ComboBox {
             // Room for long choices (translations, M19); filling the row
             // made the page wider than the window.
-            Layout.preferredWidth: 360
+            Layout.preferredWidth: 600 - choice.labelWidth
             model: choice.values.map(v => choice.texts[v] !== undefined ? choice.texts[v] : v)
             currentIndex: choice.values.indexOf(win.value(choice.path))
             // A box shows its first entry once its list changes, whatever
@@ -3794,6 +3797,7 @@ ApplicationWindow {
                         Choice {
                             label: qsTr("Level")
                             path: "log.level"
+                            labelWidth: 120
                             values: win.view.choices["log.level"] || ["off"]
                             texts: ({ "off": qsTr("Off"), "critical": qsTr("Critical: errors"),
                                       "warning": qsTr("Warning: errors and problems worked around"),
