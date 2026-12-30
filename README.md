@@ -163,10 +163,16 @@ audio and subtitle tracks and their delays, speed, and your albums.
 
 The page is off until you turn it on, works only in the network you chose
 and only for phones you allowed, and cannot open files, close RVP or turn
-the computer off. It is not encrypted: others in the same network could see
-what plays and the names in your playlists, and someone who can change the
-network's traffic could control RVP in a paired phone's place. Use it only
-in a network you trust.
+the computer off. Use it only in a network you trust.
+
+It can run over HTTP or HTTPS, as you choose there. Over HTTP it is not
+encrypted: others in the same network could see what plays and the names in
+your playlists, and someone who can change the network's traffic could
+control RVP in a paired phone's place. Over HTTPS nobody reads along, but the
+phone's browser warns that it does not know RVP's certificate, because RVP
+makes that itself, and it asks again from time to time. The settings page
+shows the certificate's fingerprint to compare. After changing between the
+two, pair the phone again.
 
 **With Unified Remote.** RVP brings its own remote for
 [Unified Remote](https://www.unifiedremote.com), on Windows and Linux. It plays and pauses, seeks, sets the volume, goes to

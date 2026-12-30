@@ -419,6 +419,10 @@ in %2 Sekunden</translation>
             <translation>Keine Verbindung zu RVP</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>Seite neu laden</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>In RVP gerade nicht möglich</translation>
         </message>
@@ -5404,6 +5408,18 @@ in %2 Sekunden</translation>
             <translation>Dieses Netzwerk hat keinen Router, daher können nur Smartphones in seinem eigenen Subnetz auf RVP zugreifen. Wenn sich Ihr Smartphone in einem anderen Subnetz befindet, wählen Sie das Netzwerk aus, das einen Router hat.</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>Verbindung verschlüsseln (HTTPS statt HTTP)</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>RVP erstellt das Zertifikat selbst, daher warnt der Browser des Smartphones, dass die Verbindung nicht sicher ist, und fragt von Zeit zu Zeit erneut nach. Um fortzufahren, tippen Sie auf „Erweitert“ (auf einem iPhone auf „Details einblenden“) und dann auf den Link, der die Seite öffnet.</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>Um sicherzugehen, dass sich niemand dazwischengeschaltet hat, sehen Sie sich das Zertifikat im Browser des Smartphones an, bevor Sie fortfahren, sofern der Browser es anzeigt. Der SHA-256-Fingerabdruck des Zertifikats muss lauten:</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>Aus: Windows behandelt dieses Netzwerk nicht als privates Netzwerk. Wenn es Ihr eigenes ist und nicht das eines Hotels oder Cafés, aktivieren Sie oben das entsprechende Kontrollkästchen.</translation>
         </message>
@@ -5418,6 +5434,14 @@ in %2 Sekunden</translation>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>Nur Smartphones im Subnetz %1 können die Seite öffnen. Wenn Ihr Smartphone seine Adresse aus einem anderen Subnetz erhält, aktivieren Sie oben „%2“.</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>Mit %1 gekennzeichnete Smartphones wurden gekoppelt, bevor die Verbindungsart geändert wurde. Koppeln Sie sie erneut, um sie zu verwenden, und entfernen Sie dann den alten Eintrag.</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>Funktioniert, solange RVP läuft, und nur für gekoppelte Smartphones in diesem Netzwerk. Andere im Netzwerk können nicht sehen, was abgespielt wird. Wer den Datenverkehr im Netzwerk verändern kann, könnte sich aber immer noch mit einem eigenen Zertifikat dazwischenschalten und dann RVP anstelle eines gekoppelten Smartphones steuern, wenn Sie die Warnung des Browsers übergehen, ohne den Fingerabdruck zu vergleichen. Aktivieren Sie die Fernsteuerung nur in einem Netzwerk, dem Sie vertrauen. Ein Smartphone, das 90 Tage lang nicht verwendet wurde, wird entfernt.</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

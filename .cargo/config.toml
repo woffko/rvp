@@ -1,2 +1,7 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# AWS-LC (the phone page's TLS) is built from its crate's sources, never
+# taken from the build machine.
+[env]
+AWS_LC_SYS_USE_SYSTEM = "0"

@@ -419,6 +419,10 @@ in %2 seconds</source>
             <translation>RVP ile bağlantı yok</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>Sayfayı yeniden yükle</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>RVP bunu şu anda yapamıyor</translation>
         </message>
@@ -5404,6 +5408,18 @@ in %2 seconds</source>
             <translation>Bu ağda yönlendirici yok, bu yüzden RVP'ye yalnızca ağın kendi alt ağındaki telefonlar ulaşabilir. Telefonunuz başka bir alt ağdaysa yönlendiricisi olan ağı seçin.</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>Bağlantıyı şifrele (HTTP yerine HTTPS)</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>RVP sertifikayı kendisi oluşturur, bu yüzden telefonun tarayıcısı bağlantının gizli olmadığı konusunda uyarır ve zaman zaman yeniden sorar. Devam etmek için “Gelişmiş” düğmesine (iPhone'da “Ayrıntıları Göster”), ardından sayfayı açan bağlantıya dokunun.</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>Arada kimsenin olmadığından emin olmak için devam etmeden önce telefonun tarayıcısında sertifikaya bakın (tarayıcı gösteriyorsa). Sertifikanın SHA-256 parmak izi şu olmalıdır:</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>Kapalı: Windows bu ağı özel ağ saymıyor. Bu ağ bir otele veya kafeye değil, size aitse yukarıda bunu işaretleyin.</translation>
         </message>
@@ -5418,6 +5434,14 @@ in %2 seconds</source>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>Bu adresi yalnızca %1 alt ağındaki telefonlar açabilir. Telefonunuz IP adresini başka bir alt ağdan alıyorsa yukarıda “%2” seçeneğini işaretleyin.</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>Yanında %1 yazan telefonlar, bağlantı türü değiştirilmeden önce eşleştirildi. Bunları kullanmak için yeniden eşleştirin, ardından eski öğeyi listeden kaldırın.</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>RVP açıkken, yalnızca bu ağdaki eşleştirilmiş telefonlarla çalışır. Ağdaki başkaları ne oynatıldığını göremez. Ancak parmak izini karşılaştırmadan tarayıcının uyarısını geçerseniz ağ trafiğini değiştirebilen biri yine de araya kendi sertifikasını koyup eşleştirilmiş bir telefonun yerine RVP'yi denetleyebilir. Uzaktan kumandayı yalnızca güvendiğiniz bir ağda açın. 90 gün kullanılmayan telefon listeden kaldırılır.</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

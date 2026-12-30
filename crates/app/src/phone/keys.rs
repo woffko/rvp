@@ -66,6 +66,12 @@ pub struct Phone {
     /// Seconds since 1970.
     pub paired: u64,
     pub used: u64,
+    /// It was paired over HTTPS, and its key serves there alone; one paired
+    /// over HTTP serves over HTTP alone. A browser may hold both, and a key
+    /// that anyone could have taken over HTTP must not open the encrypted
+    /// page.
+    #[serde(default)]
+    pub https: bool,
 }
 
 impl Phone {
@@ -216,6 +222,7 @@ mod tests {
             key: "00".repeat(32),
             paired: used,
             used,
+            https: false,
         }
     }
 

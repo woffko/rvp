@@ -1120,6 +1120,14 @@ smoothing for users without SVP, after a study of the engines.
   range opens the page by itself, a café has the same ones. Windows' NLM
   gives all unidentified networks one ID (`NA_NetworkClass`), so such a one
   is its adapter and numbers. The firewall's rule follows `Reach`.
+- HTTP or HTTPS is the user's choice (D26, `Config::https` in
+  `page.json`, HTTP by default), one of them at a time on the one port, and
+  nothing but the user's order changes it: a page over HTTPS that cannot
+  have its certificate (`phone/certificate.rs`, `certificate.json` beside
+  the keys) does not listen. A phone's key serves only over the kind of
+  connection it was paired over (`Phone::https`). rustls is used in
+  `phone/wire.rs` and `phone/certificate.rs` alone; it and AWS-LC face the
+  network, so take their security updates (`cargo deny`'s advisories).
 - The shell's part is `shell/src/networks.rs` (Windows: IP Helper, Network
   List Manager, the firewall's rules and the elevated `netsh`; Linux: Qt,
   `/sys`, `/proc`, NetworkManager) and `shell/src/player/m21.rs`. On
@@ -1134,7 +1142,9 @@ smoothing for users without SVP, after a study of the engines.
   language's code its translation and widths); `rvp --selftest=m21`
   (`--phone-public`: as if Windows called the network public), and with
   `--phone-serve=60` a browser that pairs with it
-  (`tools/phone/rvp.mjs`); the VM's `tools/windows-vm/m21-all.ps1`, whose
+  (`tools/phone/rvp.mjs`; over HTTPS with `--phone-https`, and
+  `page.mjs`'s last argument `https`: QML's own requests know no
+  certificate of RVP's); the VM's `tools/windows-vm/m21-all.ps1`, whose
   unit tests make and remove a firewall rule for the test program.
   QML's network reaches this computer's own addresses only while a
   self-test runs (`NoNetworkManager`).

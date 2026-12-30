@@ -419,6 +419,10 @@ in %2 seconds</source>
             <translation>Нет связи с RVP</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>Обновить страницу</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>Сейчас это невозможно</translation>
         </message>
@@ -5404,6 +5408,18 @@ in %2 seconds</source>
             <translation>В этой сети нет роутера, поэтому доступ к RVP есть только у телефонов из её собственной подсети. Если телефон в другой подсети, выберите сеть с роутером.</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>Шифровать подключение (HTTPS вместо HTTP)</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>RVP создаёт сертификат сам, поэтому браузер телефона предупреждает, что подключение не защищено, и время от времени спрашивает снова. Чтобы продолжить, нажмите «Дополнительные настройки» (на iPhone — «Подробнее»), а затем ссылку, которая открывает страницу.</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>Чтобы убедиться, что между телефоном и RVP никто не вклинился, посмотрите сертификат в браузере телефона, прежде чем продолжить (если браузер его показывает). Его отпечаток SHA-256 должен быть таким:</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>Выключено: Windows не считает эту сеть частной. Если это ваша собственная сеть, а не сеть гостиницы или кафе, отметьте это выше.</translation>
         </message>
@@ -5418,6 +5434,14 @@ in %2 seconds</source>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>Адрес открывается только на телефонах из подсети %1. Если телефон получает IP-адрес из другой подсети, отметьте выше пункт «%2».</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>Телефоны с пометкой %1 были привязаны до смены типа подключения. Чтобы ими пользоваться, привяжите их заново, а затем удалите старую запись из списка.</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>Работает, пока запущен RVP, и только для привязанных телефонов в этой сети. Другие в этой сети не могут видеть, что воспроизводится. Но тот, кто способен изменять трафик сети, всё же сможет подставить свой сертификат и затем управлять RVP вместо привязанного телефона, если вы продолжите, несмотря на предупреждение браузера, и не сверите отпечаток. Включайте только в сети, которой доверяете. Телефон, которым не пользовались 90 дней, убирается из списка.</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

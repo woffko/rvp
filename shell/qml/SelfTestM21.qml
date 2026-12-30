@@ -5,14 +5,15 @@
 // --phone-public RVP takes it for one Windows calls public, and the page
 // asks whether it is the user's own). Phones of other subnets are let in,
 // which moves the page and the firewall's rule. The page's
-// files are served, an unsigned command is refused, a QR code shows and is
-// taken back, and turning the page off closes its port.
+// files are served, an unsigned command is refused, the page goes over to
+// HTTPS and back, a QR code shows and is taken back, and turning the page
+// off closes its port.
 //
 // With --phone-serve=SECONDS the test shows a code, writes its address
 // (`m21_code url=...`, a one-time secret of this test alone) and waits for
 // a browser (tools/phone/rvp.mjs) to open it and control RVP; it allows the
 // first phone that asks and removes it once the phone has taken the sound
-// away and given it back.
+// away and given it back. With --phone-https the page stays on HTTPS.
 //
 // File: testdata/media/fixture-60s.mkv.
 import QtQuick
@@ -158,11 +159,41 @@ Item {
             break
         case 6:
             if (t.waitFor("m21_unsigned_refused", () => answer !== null && answer.status === 401, 5000, shown)) {
+                const https = item("phone-https")
+                t.check("m21_http_at_first", !https.checked && !item("phone-fingerprint").visible, shown())
+                https.checked = true
+                https.toggled()
+            }
+            break
+        case 7:
+            if (t.waitFor("m21_https_listens", () => String(info.url || "").startsWith("https://")
+                              && /^([0-9A-F]{2} ){31}[0-9A-F]{2}$/.test(info.fingerprint)
+                              && item("phone-fingerprint").visible
+                              && item("phone-fingerprint").text === info.fingerprint, 10000, shown)) {
+                Tools.log("m21_fingerprint " + info.fingerprint)
+                Tools.grab(t.outDir, "m21-https")
+                // Without encryption. (The window's own requests know no
+                // certificate of RVP's: rvp.mjs opens the page over HTTPS.)
+                call("GET", "/api/nonce")
+            }
+            break
+        case 8:
+            if (t.waitFor("m21_plain_request_gets_nothing", () => answer !== null && answer.status === 401
+                              && JSON.parse(answer.body).error === "https", 5000, shown)
+                    && !player.has_option("phone-https")) {
+                const https = item("phone-https")
+                https.checked = false
+                https.toggled()
+            }
+            break
+        case 9:
+            if (t.waitFor("m21_connection_chosen", () => String(info.url || "")
+                              .startsWith(player.has_option("phone-https") ? "https://" : "http://"), 10000, shown)) {
                 t.check("m21_code_hidden", player.phone_code() === "" && !info.rows, "")
                 item("phone-pair").clicked()
             }
             break
-        case 7:
+        case 10:
             if (t.waitFor("m21_code_shows", () => info.pairing.step === "shown" && info.rows.length >= 25
                               && item("phone-code").modules === info.rows.length
                               && item("phone-code").visible, 5000, shown)) {
@@ -173,11 +204,11 @@ Item {
                     commandsBefore = JSON.parse(player.control_info()).commands
                     Tools.log("m21_code url=" + player.phone_code())
                 } else {
-                    t.step = 10
+                    t.step = 13
                 }
             }
             break
-        case 8:
+        case 11:
             // The settings page reads the state four times a second.
             if (info.pairing.step === "asked" && asked === "" && item("phone-question").visible) {
                 asked = info.pairing.code
@@ -199,26 +230,26 @@ Item {
                 t.next()
             }
             break
-        case 9:
+        case 12:
             t.waitFor("m21_phone_removed", () => info.phones.length === 0, 5000, shown)
             break
-        case 10:
+        case 13:
             player.phone_order("code", "")
             settings.item.close()
             t.next()
             break
-        case 11:
+        case 14:
             // A code nobody sees serves no phone.
             if (t.waitFor("m21_closing_takes_the_code_back", () => info.pairing.step === "none" && !info.rows, 5000, shown)) {
                 t.check("m21_wanted", player.phone_wanted(), "")
                 player.phone_order("enable", "0")
             }
             break
-        case 12:
+        case 15:
             if (t.waitFor("m21_off", () => info.idle === "off" && !info.url && !player.phone_wanted(), 5000, shown))
                 call("GET", "/")
             break
-        case 13:
+        case 16:
             t.waitFor("m21_port_closed", () => answer !== null && answer.status === 0, 5000, shown)
             break
         default:

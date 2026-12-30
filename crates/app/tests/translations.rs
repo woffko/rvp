@@ -193,6 +193,56 @@ fn is_name(label: &str) -> bool {
         || rvp_app::speech::MODELS.contains(&label)
 }
 
+/// The `qsTr` texts of the window's QML files, as (context, source); the
+/// self-tests' are not translated.
+fn qml_texts() -> BTreeSet<(String, String)> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shell/qml");
+    let mut found = BTreeSet::new();
+    for entry in std::fs::read_dir(folder).expect("shell/qml") {
+        let path = entry.expect("entry").path();
+        let context = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if path.extension().is_none_or(|extension| extension != "qml")
+            || context.starts_with("SelfTest")
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("read .qml");
+        for part in text.split("qsTr(").skip(1) {
+            // Anything but one literal lupdate would leave out.
+            let literal = part
+                .strip_prefix('"')
+                .unwrap_or_else(|| panic!("{context}: qsTr({part:.40}"));
+            let mut source = String::new();
+            let mut chars = literal.chars();
+            loop {
+                match chars.next().expect("the literal's end") {
+                    '"' => break,
+                    '\\' => match chars.next() {
+                        Some('n') => source.push('\n'),
+                        Some('u') => {
+                            let digits: String = chars.by_ref().take(4).collect();
+                            source.extend(
+                                u32::from_str_radix(&digits, 16)
+                                    .ok()
+                                    .and_then(char::from_u32),
+                            );
+                        }
+                        Some(other) => source.push(other),
+                        None => {}
+                    },
+                    other => source.push(other),
+                }
+            }
+            found.insert((context.clone(), source));
+        }
+    }
+    found
+}
+
 #[test]
 fn every_language_translates_every_string() {
     // Every message any language has (the menu's too: submenu titles that
@@ -202,7 +252,11 @@ fn every_language_translates_every_string() {
     assert!(!languages.is_empty(), "no translation in shell/i18n");
     let mut missing = Vec::new();
     for part in ["qml", "menu", "packaging"] {
-        let all = union(&languages, part);
+        let mut all = union(&languages, part);
+        if part == "qml" {
+            // Also those on which lupdate was not run yet.
+            all.extend(qml_texts());
+        }
         for code in languages.keys() {
             for (context, source) in &all {
                 if lookup(&languages, code, part, context, source).is_none() {

@@ -45,6 +45,14 @@ getrandom = "=0.4.3"
 # crates/app/src/phone/qr.rs): Project Nayuki's generator, one file of safe
 # Rust without dependencies; MIT.
 qrcodegen = "=1.8.0"
+# The same page over HTTPS, the user's choice (M21, D26,
+# crates/app/src/phone/wire.rs and certificate.rs): rustls with AWS-LC,
+# since std has no TLS, the system's libraries differ (Windows' takes no
+# ECDSA key as it is, Linux' may be missing), and rustls gives up its other
+# provider, ring. aws-lc-rs is that provider, named here for the
+# certificate's key. Apache-2.0, ISC or MIT; ISC for rustls-webpki.
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
 # D-Bus for MPRIS, idle inhibit, the launcher's progress and the screen lock
 # on Linux (M8, M17, crates/platform): pure Rust, so the packages need no
 # libdbus; MIT. zbus 6 (goal S) merged zvariant and zbus_names, whose 5.x

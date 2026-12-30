@@ -1,11 +1,11 @@
 //! RVP's remote control page (M21) with a player that only pretends, for
 //! looking at the page in a browser and for `tools/phone/page.mjs`:
 //!
-//! `cargo run -p rvp-app --example phone_page -- STATE_FOLDER [TEXTS.json] [allow]`
+//! `cargo run -p rvp-app --example phone_page -- STATE_FOLDER [TEXTS.json] [allow] [https]`
 //!
-//! It listens on 127.0.0.1 and prints the pairing address; with `allow` it
-//! lets each phone in by itself. Each line on the standard input is a
-//! command: `code` prints a new address, `quit` ends it.
+//! It listens on 127.0.0.1, with `https` over that, and prints the pairing
+//! address; with `allow` it lets each phone in by itself. Each line on the
+//! standard input is a command: `code` prints a new address, `quit` ends it.
 
 use std::io::BufRead as _;
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -159,7 +159,7 @@ fn main() {
     let rest: Vec<String> = arguments.collect();
     let texts = rest
         .iter()
-        .find(|argument| *argument != "allow")
+        .find(|argument| !["allow", "https"].contains(&argument.as_str()))
         .map_or_else(
             || "{}".to_owned(),
             |file| std::fs::read_to_string(file).expect("the texts"),
@@ -170,6 +170,7 @@ fn main() {
             address: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0),
             prefix: 8,
             wide: false,
+            https: rest.iter().any(|argument| argument == "https"),
         },
         &dir,
         Files { texts, icon: b"" },
@@ -189,6 +190,7 @@ fn main() {
             let _ = sender.send(line);
         }
     });
+    let mut looks: Option<Instant> = None;
     loop {
         let (position, state) = {
             let mut player = lock(&player);
@@ -198,7 +200,10 @@ fn main() {
         server.publish(position, state);
         if rest.iter().any(|argument| argument == "allow") {
             let view = server.pairing().view(Instant::now());
-            if view.step == "asked" {
+            // The user looks at the digits first.
+            let asked = (view.step == "asked").then(Instant::now);
+            looks = asked.map(|now| looks.unwrap_or(now));
+            if looks.is_some_and(|since| since.elapsed() > Duration::from_millis(700)) {
                 println!("asks: {} {}", view.name, view.code);
                 server.pairing().answer(Instant::now(), &view.id, true);
             }

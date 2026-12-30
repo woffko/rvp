@@ -7,9 +7,68 @@
 
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::Limits;
+
+/// A client's connection. Its reads share one deadline, however many of
+/// them a request takes (TLS makes several of one): a client that sends a
+/// byte now and then cannot hold the connection. Each write has a limit of
+/// its own: a slow client gets a long answer whole.
+pub(crate) struct Timed {
+    tcp: TcpStream,
+    deadline: Instant,
+}
+
+impl Timed {
+    /// The request has to arrive within [`Limits::request`] from now.
+    pub fn new(tcp: TcpStream, limits: &Limits) -> Self {
+        // Without it a write takes as long as it takes.
+        let _ = tcp.set_write_timeout(Some(limits.write));
+        Self {
+            tcp,
+            deadline: Instant::now() + limits.request,
+        }
+    }
+
+    pub fn tcp(&mut self) -> &mut TcpStream {
+        &mut self.tcp
+    }
+
+    fn wait_no_longer(&self) -> io::Result<()> {
+        let left: Duration = self
+            .deadline
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+            .ok_or(io::ErrorKind::TimedOut)?;
+        self.tcp.set_read_timeout(Some(left))
+    }
+
+    /// The first byte the client sends, which stays to be read; `None`
+    /// when none comes in time.
+    pub fn first(&self) -> Option<u8> {
+        let mut byte = [0];
+        self.wait_no_longer().ok()?;
+        (self.tcp.peek(&mut byte).ok()? == 1).then_some(byte[0])
+    }
+}
+
+impl Read for Timed {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        self.wait_no_longer()?;
+        self.tcp.read(bytes)
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.tcp.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.tcp.flush()
+    }
+}
 
 /// One request, its header names in lower case.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,11 +131,9 @@ impl ReadError {
     }
 }
 
-/// Reads one request within the limits: the whole request, headers and
-/// body, must arrive within [`Limits::request`] (a slow client cannot
-/// hold a connection longer).
-pub(crate) fn read_request(stream: &mut TcpStream, limits: &Limits) -> Result<Request, ReadError> {
-    let deadline = Instant::now() + limits.request;
+/// Reads one request within the limits; the time it may take is the
+/// connection's ([`Timed`]).
+pub(crate) fn read_request(stream: &mut impl Read, limits: &Limits) -> Result<Request, ReadError> {
     let mut buffer = Vec::with_capacity(1024);
     let mut chunk = [0u8; 2048];
     let head_end = loop {
@@ -86,7 +143,7 @@ pub(crate) fn read_request(stream: &mut TcpStream, limits: &Limits) -> Result<Re
         if buffer.len() > limits.header_bytes {
             return Err(ReadError::HeadersTooLarge);
         }
-        let read = read_some(stream, &mut chunk, deadline)?;
+        let read = read_some(stream, &mut chunk)?;
         if read == 0 {
             return Err(if buffer.is_empty() {
                 ReadError::Closed
@@ -116,7 +173,7 @@ pub(crate) fn read_request(stream: &mut TcpStream, limits: &Limits) -> Result<Re
         return Err(ReadError::Malformed);
     }
     while body.len() < length {
-        let read = read_some(stream, &mut chunk, deadline)?;
+        let read = read_some(stream, &mut chunk)?;
         if read == 0 {
             return Err(ReadError::Malformed);
         }
@@ -194,20 +251,9 @@ fn parse_head(head: &str) -> Result<Head<'_>, ReadError> {
     })
 }
 
-/// Reads what arrives before the deadline.
-fn read_some(
-    stream: &mut TcpStream,
-    chunk: &mut [u8],
-    deadline: Instant,
-) -> Result<usize, ReadError> {
+/// Reads what arrives in time.
+fn read_some(stream: &mut impl Read, chunk: &mut [u8]) -> Result<usize, ReadError> {
     loop {
-        let left = deadline
-            .checked_duration_since(Instant::now())
-            .filter(|left| !left.is_zero())
-            .ok_or(ReadError::Timeout)?;
-        stream
-            .set_read_timeout(Some(left))
-            .map_err(|_| ReadError::Closed)?;
         match stream.read(chunk) {
             Ok(read) => return Ok(read),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -252,13 +298,13 @@ pub(super) fn decode(text: &str) -> Option<String> {
 pub(crate) const JSON: &str = "application/json; charset=utf-8";
 
 /// Writes an answer with a JSON body and closes the exchange.
-pub(super) fn respond(stream: &mut TcpStream, status: u16, body: &str) -> io::Result<()> {
+pub(super) fn respond(stream: &mut impl Write, status: u16, body: &str) -> io::Result<()> {
     respond_with(stream, status, JSON, &[], body.as_bytes())
 }
 
 /// [`respond`] with a body of another type and more headers.
 pub(crate) fn respond_with(
-    stream: &mut TcpStream,
+    stream: &mut impl Write,
     status: u16,
     content: &str,
     headers: &[(&str, &str)],
@@ -274,14 +320,17 @@ pub(crate) fn respond_with(
         head.extend([*name, ": ", *value, "\r\n"]);
     }
     head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(body)?;
+    // In one go: a packet, and a TLS record, for a short answer.
+    let mut answer = head.into_bytes();
+    answer.extend_from_slice(body);
+    stream.write_all(&answer)?;
     stream.flush()
 }
 
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        307 => "Temporary Redirect",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",

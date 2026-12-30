@@ -14,11 +14,13 @@
 #    Then the access rules of the folder with the phones' keys.
 # 3. With -Serve SECONDS only the self-test that waits for a browser
 #    elsewhere in the network: pass this script's output to
-#    tools/phone/rvp.mjs there.
+#    tools/phone/rvp.mjs there. With -Https the page is on HTTPS then (the
+#    self-test itself goes over to it and back in every run).
 param(
     [string]$Exe = 'C:\rvp-test\rvp-bundle\rvp.exe',
     [string]$Tests = 'C:\rvp-test\m21\shell-tests.exe',
-    [int]$Serve = 0
+    [int]$Serve = 0,
+    [switch]$Https
 )
 $bundle = Split-Path $Exe
 $out = 'C:\rvp-test\out\m21'
@@ -53,7 +55,14 @@ function Show-Rule {
     @($rules | Where-Object { $_.Name -eq 'RVP remote control page' -and $_.ApplicationName -eq $Exe } |
         ForEach-Object { "profiles $($_.Profiles) port $($_.LocalPorts) from $($_.RemoteAddresses)" }) -join '; '
 }
-$runs = if ($Serve -gt 0) { , @("--phone-serve=$Serve") } else { @(), @('--phone-public') }
+# Assigned inside: a list of one list falls apart on its way out of an `if`.
+if ($Serve -gt 0) {
+    $serving = @("--phone-serve=$Serve")
+    if ($Https) { $serving += '--phone-https' }
+    $runs = @(, $serving)
+} else {
+    $runs = @(@(), @('--phone-public'))
+}
 foreach ($more in $runs) {
     Remove-Item -Recurse -Force C:\rvp-test\state, C:\rvp-test\config, $out -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force C:\rvp-test\config, $out | Out-Null

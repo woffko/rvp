@@ -419,6 +419,10 @@ in %2 seconds</source>
             <translation>無法連線到 RVP</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>重新載入頁面</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>RVP 目前無法執行此操作</translation>
         </message>
@@ -5404,6 +5408,18 @@ in %2 seconds</source>
             <translation>此網路沒有路由器，因此只有同一子網路中的手機才能連線到 RVP。如果手機在其他子網路中，請選擇有路由器的網路。</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>將連線加密（使用 HTTPS 而非 HTTP）</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>憑證由 RVP 自行產生，因此手機瀏覽器會警告此連線不是私人連線，並會不時再次詢問。若要繼續，請點一下「進階」（iPhone 上為「顯示詳細資訊」），再點一下用來開啟頁面的連結。</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>若要確認沒有人從中攔截，請在繼續之前先在手機瀏覽器中查看憑證（如果瀏覽器會顯示憑證）。憑證的 SHA-256 指紋必須是：</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>已關閉：Windows 未將此網路設為私人網路。如果這是您自己的網路，而不是飯店或咖啡廳等場所的網路，請勾選上方的對應選項。</translation>
         </message>
@@ -5418,6 +5434,14 @@ in %2 seconds</source>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>只有子網路 %1 中的手機才能開啟此網址。如果手機的 IP 位址屬於其他子網路，請勾選上方的「%2」。</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>標有 %1 的手機是在變更連線方式之前配對的。需重新配對才能使用，配對後請移除舊項目。</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>只在 RVP 執行時可用，且只限此網路中已配對的手機。網路中的其他人無法看到正在播放的內容。但如果未核對指紋就略過瀏覽器的警告，能夠竄改網路流量的人仍可能從中插入自己的憑證，進而代替已配對的手機控制 RVP。只應在您信任的網路中啟用。90 天未使用的手機會自動移除。</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

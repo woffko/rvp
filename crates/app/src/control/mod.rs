@@ -104,7 +104,6 @@ pub mod sign;
 pub mod token;
 pub mod unified;
 
-use std::io::Write as _;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
@@ -567,7 +566,7 @@ fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
                 if refusal {
                     refuse(&mut stream);
                 } else {
-                    serve(&mut stream, &slot.shared);
+                    serve(stream, &slot.shared);
                 }
                 drop(slot);
             });
@@ -581,19 +580,18 @@ fn refuse(stream: &mut TcpStream) {
     linger(stream, REFUSAL_LINGER);
 }
 
-fn serve(stream: &mut TcpStream, shared: &Shared) {
-    let _ = stream.set_write_timeout(Some(shared.limits.write));
-    let (status, body) = match http::read_request(stream, &shared.limits) {
+fn serve(stream: TcpStream, shared: &Shared) {
+    let mut stream = http::Timed::new(stream, &shared.limits);
+    let (status, body) = match http::read_request(&mut stream, &shared.limits) {
         Ok(request) => route(shared, &request),
         Err(failure) => match failure.status() {
             Some(status) => (status, error(read_error_text(failure))),
             None => return,
         },
     };
-    let _ = http::respond(stream, status, &body);
-    let _ = stream.flush();
+    let _ = http::respond(&mut stream, status, &body);
     if status >= 400 {
-        linger(stream, LINGER);
+        linger(stream.tcp(), LINGER);
     }
 }
 

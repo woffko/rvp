@@ -419,6 +419,10 @@ in %2 seconds</source>
             <translation>RVP에 연결할 수 없음</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>페이지 다시 불러오기</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>지금은 할 수 없는 작업입니다</translation>
         </message>
@@ -5404,6 +5408,18 @@ in %2 seconds</source>
             <translation>이 네트워크에는 공유기가 없어 같은 서브넷에 있는 휴대폰만 RVP에 연결할 수 있습니다. 휴대폰이 다른 서브넷에 있으면 공유기가 있는 네트워크를 선택하십시오.</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>연결 암호화(HTTP 대신 HTTPS 사용)</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>RVP가 인증서를 직접 만들기 때문에 휴대폰 브라우저가 연결이 비공개가 아니라고 경고하며, 때때로 다시 묻습니다. 계속하려면 “고급” 버튼(iPhone에서는 “세부사항 보기”)을 누른 다음 페이지를 여는 링크를 누르십시오.</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>중간에 끼어든 사람이 없는지 확인하려면 계속하기 전에 휴대폰 브라우저에서 인증서를 확인하십시오(브라우저가 인증서를 표시하는 경우). 인증서의 SHA-256 지문은 다음과 같아야 합니다:</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>꺼짐: Windows에서 이 네트워크가 개인 네트워크로 설정되어 있지 않습니다. 호텔이나 카페 같은 곳의 네트워크가 아니라 내 네트워크라면 위의 해당 확인란을 선택하십시오.</translation>
         </message>
@@ -5418,6 +5434,14 @@ in %2 seconds</source>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>%1 서브넷에 있는 휴대폰에서만 이 주소를 열 수 있습니다. 휴대폰의 IP 주소가 다른 서브넷에 속하면 위의 “%2” 확인란을 선택하십시오.</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>%1 표시가 있는 휴대폰은 연결 방식을 바꾸기 전에 페어링된 것입니다. 사용하려면 다시 페어링한 다음 기존 항목을 제거하십시오.</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>RVP가 실행되는 동안 이 네트워크에 있는 페어링된 휴대폰에서만 작동합니다. 네트워크의 다른 사람은 무엇이 재생되는지 볼 수 없습니다. 하지만 지문을 비교하지 않고 브라우저의 경고를 무시한 채 계속하면, 네트워크 트래픽을 변조할 수 있는 사람이 중간에 자신의 인증서를 끼워 넣고 페어링된 휴대폰인 것처럼 RVP를 제어할 수도 있습니다. 신뢰하는 네트워크에서만 켜십시오. 90일 동안 사용하지 않은 휴대폰은 목록에서 제거됩니다.</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

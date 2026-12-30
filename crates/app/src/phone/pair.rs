@@ -238,6 +238,8 @@ impl Pairing {
                 key: exchange.key(),
                 paired: time,
                 used: time,
+                // The server knows, and says so in the list.
+                https: false,
             },
             code: exchange.code(),
         };
@@ -279,7 +281,7 @@ impl Pairing {
     /// Waits at most `wait` for the user's answer about the phone `id`,
     /// and no longer than the phone does (`gone`, asked each
     /// [`super::LISTEN`]).
-    pub(super) fn hear(&self, id: &str, wait: Duration, gone: impl Fn() -> bool) -> Heard {
+    pub(super) fn hear(&self, id: &str, wait: Duration, mut gone: impl FnMut() -> bool) -> Heard {
         let deadline = Instant::now() + wait;
         let mut offer = self.lock(Instant::now());
         loop {

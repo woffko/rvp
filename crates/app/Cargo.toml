@@ -9,8 +9,10 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+aws-lc-rs.workspace = true
 getrandom.workspace = true
 qrcodegen.workspace = true
+rustls.workspace = true
 rvp-engine = { path = "../engine" }
 rvp-skin = { path = "../skin" }
 rvp-subtitle = { path = "../subtitle" }

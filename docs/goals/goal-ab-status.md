@@ -4,10 +4,10 @@ RVP serves a page to a phone in the home network, with no other program on
 the PC or the phone (issue #4). Off by default; the Unified Remote remote
 and the API on 127.0.0.1 (M15) stay as they are.
 
-State (2026-12-29): built; checked in WSL and on the Windows VM with a
-headless browser, there over the network. Open: the owner's try with a
-phone on Windows and on Linux, and the owner's choice between plain HTTP
-and a certificate.
+State (2026-12-30): built; checked in WSL and on the Windows VM with a
+headless browser, there over the network. HTTP or HTTPS is the user's
+choice (D26, 2026-12-29). Open: the owner's try with a phone on Windows and
+on Linux, over HTTPS with an iPhone too.
 
 | Step | What | State |
 |------|------|-------|
@@ -17,16 +17,36 @@ and a certificate.
 | 4 | Translations | done |
 | 5 | A review by agents that did not write it | done |
 | 6 | Checks on Linux and Windows | done |
-| 7 | A real phone | open |
+| 7 | HTTPS as the user's choice (D26) | done |
+| 8 | A real phone, over HTTP and over HTTPS | open |
 
 ## What was settled
 
-- **Plain HTTP** for now. A certificate of RVP's own makes every phone show
-  a warning that teaches people to press past warnings, and a page on plain
-  HTTP needs none. What it costs: others in the network can read the
-  titles, and one who can change the traffic could take a phone's key,
-  which controls RVP within the fixed list until it is removed. The
-  settings page says both; keys end after 90 days without use.
+- **HTTP or HTTPS**, the user's choice (D26, the owner, 2026-12-29), HTTP
+  by default. Over HTTP others in the network can read the titles, and one
+  who can change the traffic could take a phone's key, which controls RVP
+  within the fixed list until it is removed; the settings page says both,
+  and keys end after 90 days without use. Over HTTPS nobody reads along,
+  but every browser warns of a certificate RVP made itself: Chrome asks
+  again after a week, Firefox for Android after each restart, and there are
+  reports of iPhones that do not get past the warning, which is untried
+  here. So HTTPS is not the default.
+- **The certificate** (`crates/app/src/phone/certificate.rs`): P-256, for
+  the PC's address alone, 800 days, no name of the PC or its user. It stays
+  from start to start, since a browser asks again when it changes. An
+  authority of RVP's own to install on the phone was left out: it would
+  vouch for any site there, and its key would lie on the PC.
+- **One kind at a time, on one port.** Both at once would let whoever can
+  change the traffic lead a phone back to HTTP. A key serves only over the
+  kind of connection it was paired over, so one that leaked over HTTP opens
+  nothing after the change; the phone stays listed, marked, and works again
+  when the user changes back. No error leads from HTTPS to HTTP: without
+  its certificate the page does not listen, nor while RVP cannot read what
+  the user chose. A page that runs gets a new certificate in time and goes
+  on with the old one until then.
+- **TLS from rustls with AWS-LC**, compiled in: Windows' own takes no ECDSA
+  key as it is, Linux' OpenSSL differs between releases, and rustls gives up
+  its other provider. The program grows by about 2 to 3 MB.
 - **Another address.** A browser keeps the key by the address, so the phone
   has to be paired again when the router gives the PC another one. The
   settings page says so and advises a fixed address. No `.local` name: not
@@ -62,11 +82,15 @@ and a certificate.
   phone, wrong `Host`, `Origin`, signatures, replayed and flooded nonces,
   each command outside the list, long polls, limits per address; the page's
   SHA-256 and HMAC against RVP's on the standard vectors and random input.
-- `tools/phone/page.mjs`: 44 checks of the page in a headless Chromium with
-  a phone's screen, three sizes, each language; among them an RVP that
-  stops answering, a used code and a playlist changed on the PC.
-- `rvp --selftest=m21`, and `tools/phone/rvp.mjs` against it: pairing with
-  the real program, the digits compared, pause, volume, mute, the album,
+  Each test runs over HTTP and over HTTPS; the certificate's and the
+  service's own tests are beside them (`certificate.rs`, `service.rs`).
+- `tools/phone/page.mjs`: 49 checks over HTTP and 47 over HTTPS of the page
+  in a headless Chromium with a phone's screen, three sizes, each language;
+  among them an RVP that stops answering, a used code, a playlist changed
+  on the PC and the user's change to HTTPS and back.
+- `rvp --selftest=m21`, and `tools/phone/rvp.mjs` against it, over both:
+  pairing with the real program, the digits and over HTTPS the certificate's
+  fingerprint compared, pause, volume, mute, the album,
   seeking, the removed phone. In WSL a press shows within 0.1 s. On the
   Windows VM, over the network, everything works; a press takes seconds
   there, because its window is drawn by the processor and holds RVP's
@@ -88,3 +112,10 @@ and a certificate.
   lost a pairing RVP had allowed; two entries of one file name were taken
   for one another; a portable RVP carried to another PC could not read its
   folder there.
+- HTTPS had a review of its own (two reviewers, then one for the fixes).
+  Nothing lets others control RVP. Put right: a phone that stopped reading
+  kept its place three times as long over HTTPS, a page the user had
+  turned off could still carry out a command that was on its way, a wrong
+  clock could cost the certificate, a phone's page lost its key when the
+  user tried HTTPS and went back, and a file that could not be read at the
+  start brought the page up over HTTP.

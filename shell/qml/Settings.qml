@@ -3704,6 +3704,9 @@ ApplicationWindow {
                         readonly property var pairing: phone.pairing || ({ "step": "none" })
                         readonly property var networks: phone.networks || []
                         readonly property var chosen: phone.config && phone.config.network ? phone.config.network : null
+                        readonly property bool https: phone.config !== undefined && phone.config.https
+                        // Behind the name of a phone that was paired over the other.
+                        readonly property string otherKind: https ? " (HTTP)" : " (HTTPS)"
                         // True also while the PC is not in it.
                         readonly property bool hasRouter: chosen === null || networks.every(network => network.id !== chosen.id || network.gateway)
                         function order(name, value) {
@@ -3809,6 +3812,29 @@ ApplicationWindow {
                                         remotePage.order("port", text)
                                 }
                             }
+                        }
+                        WrappedCheck {
+                            objectName: "phone-https"
+                            text: qsTr("Encrypt the connection (HTTPS instead of HTTP)")
+                            checked: remotePage.https
+                            onToggled: remotePage.order("https", checked ? 1 : 0)
+                        }
+                        Note {
+                            visible: remotePage.https
+                            text: qsTr("RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.")
+                        }
+                        Note {
+                            visible: phoneFingerprint.visible
+                            text: qsTr("To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:")
+                        }
+                        Label {
+                            id: phoneFingerprint
+                            objectName: "phone-fingerprint"
+                            visible: text !== ""
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: remotePage.phone.fingerprint || ""
                         }
                         Note {
                             objectName: "phone-state"
@@ -3944,14 +3970,23 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     textFormat: Text.PlainText
                                     // Its name, and the day it was last used.
-                                    text: qsTr("%1, last used %2").arg(pairedPhone.modelData[1])
-                                        .arg(new Date(pairedPhone.modelData[3] * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat))
+                                    // The day first: the name is the phone's
+                                    // own and may hold a %2.
+                                    text: qsTr("%1, last used %2")
+                                        .replace("%2", new Date(pairedPhone.modelData[3] * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat))
+                                        .replace("%1", () => pairedPhone.modelData[1]
+                                            + (pairedPhone.modelData[4] === remotePage.https ? "" : remotePage.otherKind))
                                 }
                                 Button {
                                     text: qsTr("Remove")
                                     onClicked: remotePage.order("remove", pairedPhone.modelData[0])
                                 }
                             }
+                        }
+                        Note {
+                            objectName: "phone-other-kind"
+                            visible: (remotePage.phone.phones || []).some(phone => phone[4] !== remotePage.https)
+                            text: qsTr("Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.").arg(remotePage.otherKind.trim())
                         }
                         Label {
                             objectName: "phone-problem"
@@ -3962,6 +3997,11 @@ ApplicationWindow {
                             text: remotePage.phone.problem ? qsTr("It did not work: %1").arg(remotePage.phone.problem) : ""
                         }
                         Note {
+                            visible: remotePage.https
+                            text: qsTr("Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.")
+                        }
+                        Note {
+                            visible: !remotePage.https
                             text: qsTr("Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.")
                         }
                         Note { text: qsTr("When the router gives this computer another address, pair the phone again. A fixed address in the router's settings avoids that.") }

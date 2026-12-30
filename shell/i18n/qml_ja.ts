@@ -419,6 +419,10 @@ in %2 seconds</source>
             <translation>RVP に接続できません</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>ページを再読み込み</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>現在この操作はできません</translation>
         </message>
@@ -5404,6 +5408,18 @@ in %2 seconds</source>
             <translation>このネットワークにはルーターがないため、RVP に接続できるのは同じサブネット内のスマートフォンだけです。スマートフォンが別のサブネットにある場合は、ルーターのあるネットワークを選択してください。</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>接続を暗号化 (HTTP の代わりに HTTPS を使用)</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>証明書は RVP 自身が作成するため、スマートフォンのブラウザーでは、接続がプライベートではないという警告が表示され、その後もときどき確認を求められます。続けるには、「詳細設定」(iPhone では「詳細を表示」) をタップし、次にページを開くリンクをタップしてください。</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>第三者が間に入っていないことを確かめるには、続ける前にスマートフォンのブラウザーで証明書を確認してください (ブラウザーで表示できる場合)。証明書の SHA-256 フィンガープリントは次のとおりでなければなりません:</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>オフ: Windows でこのネットワークが「プライベート」に設定されていません。ホテルやカフェなどのネットワークではなく、自分のネットワークである場合は、上の該当するチェックボックスをオンにしてください。</translation>
         </message>
@@ -5418,6 +5434,14 @@ in %2 seconds</source>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>このアドレスを開けるのは、サブネット %1 内のスマートフォンだけです。スマートフォンの IP アドレスが別のサブネットのものである場合は、上の「%2」をオンにしてください。</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>%1 と表示されているスマートフォンは、接続方式を変更する前にペアリングされたものです。使用するには、もう一度ペアリングしてから、古い項目を削除してください。</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>RVP の実行中に、このネットワークにあるペアリング済みのスマートフォンからのみ使えます。ネットワーク内のほかの人が再生中の内容を見ることはできません。ただし、フィンガープリントを照合せずにブラウザーの警告を無視して進むと、通信を改ざんできる人が間に自分の証明書を挟み、ペアリング済みのスマートフォンになりすまして RVP を操作できる可能性があります。信頼できるネットワークでのみオンにしてください。90 日間使われなかったスマートフォンは一覧から削除されます。</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

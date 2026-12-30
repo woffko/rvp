@@ -155,7 +155,8 @@ impl qobject::Player {
 
     /// The Remote Control page's orders: `enable` ("1" or "0"), `network`
     /// (its ID), `own` and `wide` ("1" or "0": the chosen network is the
-    /// user's own, phones of other subnets are let in), `port`, `firewall`
+    /// user's own, phones of other subnets are let in), `port`, `https` ("1"
+    /// or "0": over HTTPS or over HTTP), `firewall`
     /// (lets phones in, with the system's question), `look` (reads the
     /// networks again), `code` (a new QR code), `hide` (takes it back),
     /// `allow` and `refuse` (a phone's ID) and `remove` (the same of a
@@ -188,6 +189,7 @@ impl qobject::Player {
                     service.set_port(port);
                 }
             }
+            "https" => service.set_https(value == "1"),
             "firewall" => service.open_firewall(),
             "look" => service.look(),
             "remove" => service.remove(&value),

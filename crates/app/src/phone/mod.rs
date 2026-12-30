@@ -28,7 +28,8 @@
 //!
 //! # Pairing
 //!
-//! 1. RVP's window shows a QR code with `http://HOST/#SECRET`, SECRET being
+//! 1. RVP's window shows a QR code with `http://HOST/#SECRET`, or
+//!    `https://HOST/#SECRET` when the user chose HTTPS, SECRET being
 //!    16 random bytes in hex digits, HOST the address and port. A browser
 //!    does not send what follows `#`; the page takes it out of the address
 //!    at once, though a browser's own history may keep it.
@@ -76,25 +77,44 @@
 //! | `POST /api/albums/A/play/E` | `{"tag": T}`, which the entry came with (a playlist may hold two of one name) | 409 when the entry there is another by now |
 //!
 //! Errors answer `{"error": WORD}`: `unpaired` (401: this phone is not in
-//! the list, its key has ended or its signature is wrong), `nonce` (401:
+//! the list, its key has ended or its signature is wrong), `https` (401:
+//! the page is on HTTPS now, and this came without), `code` (401: the code
+//! this phone was being let in with went with its page), `nonce` (401:
 //! ask for another), `refused` (403), `unknown` (404), `cannot` (409: not
 //! now), `busy` (503: also while the list of phones cannot be read) and
 //! `request` (any other).
 //!
-//! # What plain HTTP leaves open
+//! # HTTP or HTTPS
 //!
-//! Others in the network can read the titles and the playlists. Someone
-//! who can change the traffic can replace the page and take the phone's
-//! key with it; the Remote Control page says so. Someone who only listened
-//! while a phone was paired and later sees its code (a photo, the
-//! browser's history) can work out the key. Such a key does what the list
-//! above has until it ends or is removed.
+//! The user chooses (D26); the page is on one port and speaks one of them
+//! ([`Place::https`]). All of the above is the same over both.
+//!
+//! * Over plain HTTP others in the network can read the titles and the
+//!   playlists. Someone who can change the traffic can replace the page
+//!   and take the phone's key with it; the Remote Control page says so.
+//!   Someone who only listened while a phone was paired and later sees its
+//!   code (a photo, the browser's history) can work out the key. Such a
+//!   key does what the list above has until it ends or is removed.
+//! * Over HTTPS nobody reads along. RVP's certificate is its own
+//!   ([`certificate`]), so the browser warns of it, and someone in between
+//!   whose certificate the user takes for RVP's can still do all of that:
+//!   only the fingerprint tells the two apart.
+//! * A key serves only over the kind of connection its phone was paired
+//!   over ([`keys::Phone::https`]): one that leaked over HTTP opens
+//!   nothing once the page is on HTTPS. The phone stays in the list, for
+//!   the day the user changes back.
+//! * A page over HTTPS answers a request without TLS with the way to
+//!   itself (`GET /`: a redirect) or a refusal, and nothing else; the QR
+//!   code names HTTPS from the start. One over HTTP tells a browser that
+//!   begins with TLS that there is none.
 
+pub mod certificate;
 pub mod keys;
 mod nonce;
 pub mod pair;
 pub mod qr;
 pub mod service;
+mod wire;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
@@ -115,9 +135,11 @@ use crate::control::sign::{hex, hmac_sha256};
 use crate::control::{Command, Dispatch, LIMITS, State, Status, Track, token};
 use crate::media::published_text;
 
+use certificate::Identity;
 use keys::{Phone, Phones};
 use nonce::Nonces;
 use pair::{Heard, Pairing};
+use wire::Wire;
 
 /// The port the page starts with, beside the control API's.
 pub const DEFAULT_PORT: u16 = 48_933;
@@ -201,6 +223,8 @@ pub struct Place {
     pub prefix: u8,
     /// Other subnets' local addresses (RFC 1918) are served too.
     pub wide: bool,
+    /// Over HTTPS, and over that alone.
+    pub https: bool,
 }
 
 impl Place {
@@ -293,6 +317,8 @@ pub struct Counts {
 
 struct Shared {
     place: Place,
+    /// Of a page over HTTPS ([`Place::https`]).
+    identity: Option<Identity>,
     /// The address and port as the `Host` header has them.
     host: String,
     origin: String,
@@ -306,7 +332,8 @@ struct Shared {
     files: Mutex<Arc<Files>>,
     signed: AtomicU64,
     refused: AtomicU64,
-    /// Why the phone the user let in could not be written to the list.
+    /// Why the phone the user let in could not be written to the list, or no
+    /// new certificate be made.
     trouble: Mutex<Option<String>>,
     dispatch: Dispatch,
 }
@@ -329,8 +356,8 @@ impl Server {
     ///
     /// # Errors
     /// Fails when the address is not this computer's (any more), the port
-    /// is taken, the system gives no random bytes or the thread does not
-    /// start.
+    /// is taken, the system gives no random bytes, the thread does not
+    /// start or the certificate of a page over HTTPS cannot be had.
     pub fn start(
         place: Place,
         state_dir: &Path,
@@ -341,10 +368,16 @@ impl Server {
         let address = SocketAddrV4::new(*place.address.ip(), listener.local_addr()?.port());
         let nonces = Nonces::new()
             .ok_or_else(|| std::io::Error::other("the system gave no random bytes"))?;
+        let identity = place
+            .https
+            .then(|| certificate::identity(state_dir, *address.ip(), keys::now()))
+            .transpose()?;
+        let scheme = if place.https { "https" } else { "http" };
         let shared = Arc::new(Shared {
             place: Place { address, ..place },
+            identity,
             host: address.to_string(),
-            origin: format!("http://{address}"),
+            origin: format!("{scheme}://{address}"),
             published: Mutex::new(Published {
                 version: 1,
                 position: 0.0,
@@ -396,7 +429,29 @@ impl Server {
         self.shared.place
     }
 
-    /// The page's address (`http://HOST/`).
+    /// The fingerprint of the certificate of a page over HTTPS.
+    #[must_use]
+    pub fn fingerprint(&self) -> Option<&str> {
+        let identity = self.shared.identity.as_ref()?;
+        Some(&identity.fingerprint)
+    }
+
+    /// False when a page over HTTPS needs another certificate: that one is
+    /// in its file by then, and a new server takes it. When it could not be
+    /// made this one goes on, and [`Self::trouble`] says why.
+    #[must_use]
+    pub fn goes_on(&self, state_dir: &Path, now: u64) -> bool {
+        let identity = self.shared.identity.as_ref();
+        if identity.is_none_or(|identity| identity.holds(now)) {
+            return true;
+        }
+        let address = *self.shared.place.address.ip();
+        let failed = certificate::identity(state_dir, address, now).err();
+        *lock(&self.shared.trouble) = failed.as_ref().map(ToString::to_string);
+        failed.is_some()
+    }
+
+    /// The page's address (`http://HOST/` or `https://HOST/`).
     #[must_use]
     pub fn url(&self) -> String {
         format!("{}/", self.shared.origin)
@@ -415,7 +470,8 @@ impl Server {
         Some(format!("{}/#{secret}", self.shared.origin))
     }
 
-    /// Why the phone the user let in could not be written to the list.
+    /// Why the phone the user let in could not be written to the list, or no
+    /// new certificate be made.
     #[must_use]
     pub fn trouble(&self) -> Option<String> {
         lock(&self.shared.trouble).clone()
@@ -524,20 +580,6 @@ fn bind(address: SocketAddrV4) -> std::io::Result<TcpListener> {
     }
 }
 
-/// Whether the phone closed its connection, without waiting. (A browser
-/// that only ends its sending half does not exist; it would hear nothing.)
-fn gone(stream: &TcpStream) -> bool {
-    if stream.set_nonblocking(true).is_err() {
-        return true;
-    }
-    let seen = stream.peek(&mut [0]);
-    let blocking = stream.set_nonblocking(false);
-    match seen {
-        Ok(count) => count == 0 || blocking.is_err(),
-        Err(error) => error.kind() != std::io::ErrorKind::WouldBlock || blocking.is_err(),
-    }
-}
-
 /// A connection's place, given back when its thread ends, also by a panic,
 /// and when the thread does not start.
 struct Slot {
@@ -558,7 +600,7 @@ fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
         if shared.stop.load(Ordering::Acquire) {
             return;
         }
-        let Ok(mut stream) = stream else {
+        let Ok(stream) = stream else {
             // The network is gone, or the system is short of handles.
             std::thread::sleep(Duration::from_millis(50));
             continue;
@@ -582,19 +624,21 @@ fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
         let _ = std::thread::Builder::new()
             .name("rvp-phone-client".to_owned())
             .spawn(move || {
-                serve(&mut stream, &slot.shared, slot.address);
+                serve(stream, &slot.shared, slot.address);
                 drop(slot);
             });
     }
 }
 
-/// An answer: its status, what it is and the next nonce.
+/// An answer: its status, what it is, the next nonce, and where the browser
+/// is sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Answer {
     status: u16,
     content: &'static str,
     body: Vec<u8>,
     nonce: Option<String>,
+    location: Option<String>,
 }
 
 impl Answer {
@@ -604,6 +648,7 @@ impl Answer {
             content: http::JSON,
             body: value.to_string().into_bytes(),
             nonce: None,
+            location: None,
         }
     }
 
@@ -617,14 +662,41 @@ impl Answer {
             content,
             body: body.to_vec(),
             nonce: None,
+            location: None,
         }
     }
 }
 
-fn serve(stream: &mut TcpStream, shared: &Shared, address: Ipv4Addr) {
-    let _ = stream.set_write_timeout(Some(LIMITS.write));
-    let answer = match http::read_request(stream, &LIMITS) {
-        Ok(request) => route(shared, &request, address, stream),
+fn serve(stream: TcpStream, shared: &Shared, address: Ipv4Addr) {
+    // Each answer goes out at once.
+    let _ = stream.set_nodelay(true);
+    let tcp = http::Timed::new(stream, &LIMITS);
+    let first = tcp.first();
+    let tls = first == Some(wire::HANDSHAKE);
+    let (mut wire, astray) = match &shared.identity {
+        Some(identity) if tls => match Wire::secure(tcp, &identity.config) {
+            Some(wire) => (wire, false),
+            None => return,
+        },
+        // Nothing came in time.
+        Some(_) if first.is_none() => return,
+        Some(_) => (Wire::plain(tcp), true),
+        None if tls => {
+            let mut wire = Wire::plain(tcp);
+            let _ = std::io::Write::write_all(&mut wire, &wire::NO_TLS);
+            wire.close(Some(crate::control::LINGER));
+            return;
+        }
+        None => (Wire::plain(tcp), false),
+    };
+    let read = http::read_request(&mut wire, &LIMITS);
+    // Turned off, or over to the other kind of connection, since it came.
+    if shared.stop.load(Ordering::Acquire) {
+        return;
+    }
+    let answer = match read {
+        Ok(request) if astray => lead_to_https(shared, &request),
+        Ok(request) => route(shared, &request, address, &mut wire),
         Err(failure) => match failure.status() {
             Some(status) => Answer::error(status, "request"),
             None => return,
@@ -637,19 +709,38 @@ fn serve(stream: &mut TcpStream, shared: &Shared, address: Ipv4Addr) {
     if let Some(nonce) = &answer.nonce {
         headers.push(("RVP-Nonce", nonce));
     }
+    if let Some(location) = &answer.location {
+        headers.push(("Location", location));
+    }
     let _ = http::respond_with(
-        stream,
+        &mut wire,
         answer.status,
         answer.content,
         &headers,
         &answer.body,
     );
-    if answer.status >= 400 {
-        crate::control::linger(stream, crate::control::LINGER);
+    wire.close((answer.status >= 400).then_some(crate::control::LINGER));
+}
+
+/// The answer to a request without encryption where the page has it: the
+/// way there, and nothing of the page or of RVP. A page that was open when
+/// the user changed the connection hears that, and keeps its key for the
+/// day they change back.
+fn lead_to_https(shared: &Shared, request: &Request) -> Answer {
+    if request.header("host") != Some(shared.host.as_str()) {
+        return Answer::error(403, "refused");
+    }
+    if request.method != "GET" || request.path != "/" {
+        return denied("https");
+    }
+    Answer {
+        status: 307,
+        location: Some(format!("{}/", shared.origin)),
+        ..Answer::file("text/plain; charset=utf-8", b"")
     }
 }
 
-fn route(shared: &Shared, request: &Request, address: Ipv4Addr, stream: &TcpStream) -> Answer {
+fn route(shared: &Shared, request: &Request, address: Ipv4Addr, stream: &mut Wire) -> Answer {
     if request.header("host") != Some(shared.host.as_str()) {
         return Answer::error(403, "refused");
     }
@@ -794,11 +885,14 @@ fn signed<T>(
     Ok(found)
 }
 
-/// The phone of the list that signed the request.
+/// The phone of the list that signed the request, over the connection it
+/// was paired over ([`Phone::https`]).
 fn known_phone(shared: &Shared, request: &Request) -> Result<Phone, &'static str> {
     signed(shared, request, SCHEME, |id| {
         let phone = shared.phones.find(id, keys::now()).map_err(|_| "busy")?;
-        Ok(phone.map(|phone| (phone.key.clone(), phone)))
+        Ok(phone
+            .filter(|phone| phone.https == shared.place.https)
+            .map(|phone| (phone.key.clone(), phone)))
     })
 }
 
@@ -846,7 +940,7 @@ fn pair(shared: &Shared, request: &Request) -> Answer {
 }
 
 /// `GET /api/pair`: what the user said to the phone that asks.
-fn hear(shared: &Shared, request: &Request, stream: &TcpStream) -> Answer {
+fn hear(shared: &Shared, request: &Request, stream: &mut Wire) -> Answer {
     let phone = match signed(shared, request, SCHEME, |id| {
         let phone = shared.pairing.phone(Instant::now(), id);
         Ok(phone.map(|phone| (phone.key.clone(), phone)))
@@ -856,12 +950,19 @@ fn hear(shared: &Shared, request: &Request, stream: &TcpStream) -> Answer {
     };
     let heard = shared
         .pairing
-        .hear(&phone.id, wait(request), || gone(stream));
+        .hear(&phone.id, wait(request), || stream.gone());
     let word = match heard {
         Heard::Waiting => "waiting",
+        // Nobody refused it: the page went off or to another address, and
+        // its code with it.
+        Heard::Refused if shared.stop.load(Ordering::Acquire) => return denied("code"),
         Heard::Refused => "refused",
         Heard::Allowed(phone) => {
             let id = phone.id.clone();
+            let phone = Phone {
+                https: shared.place.https,
+                ..phone
+            };
             let added = shared.phones.add(phone, keys::now());
             let written = added.is_ok();
             *lock(&shared.trouble) = added.err().map(|error| error.to_string());
@@ -896,7 +997,7 @@ fn wait(request: &Request) -> Duration {
 }
 
 /// What a paired phone asked for.
-fn command(shared: &Shared, request: &Request, segments: &[&str], stream: &TcpStream) -> Answer {
+fn command(shared: &Shared, request: &Request, segments: &[&str], stream: &mut Wire) -> Answer {
     let bad = || Answer::error(400, "request");
     let get = request.method == "GET";
     match segments {
@@ -964,6 +1065,9 @@ fn allowed(name: &str) -> Option<Action> {
 
 /// Hands a command to the window's thread and waits for its answer.
 fn ask(shared: &Shared, command: Command) -> Answer {
+    if shared.stop.load(Ordering::Acquire) {
+        return Answer::error(503, "busy");
+    }
     let (reply, answer) = mpsc::sync_channel(1);
     (shared.dispatch)(command, reply);
     match answer.recv_timeout(LIMITS.command) {
@@ -976,13 +1080,13 @@ fn ask(shared: &Shared, command: Command) -> Answer {
 }
 
 /// The status now, or after the next change (a long poll).
-fn status(shared: &Shared, request: &Request, stream: &TcpStream) -> Answer {
+fn status(shared: &Shared, request: &Request, stream: &mut Wire) -> Answer {
     let since = request.query("since").and_then(|v| v.parse::<u64>().ok());
     let deadline = Instant::now() + wait(request);
     let mut published = lock(&shared.published);
     while since == Some(published.version) && !shared.stop.load(Ordering::Acquire) {
         let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() || gone(stream) {
+        if left.is_zero() || stream.gone() {
             break;
         }
         published = shared
@@ -1039,6 +1143,7 @@ mod tests {
             address: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 3), 50_000),
             prefix: 24,
             wide,
+            https: false,
         };
         for (address, near, wide) in [
             ([10, 0, 0, 200], true, true),

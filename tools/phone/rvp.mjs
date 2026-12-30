@@ -1,6 +1,7 @@
 // Drives a running RVP's remote control page (M21) as a phone does, in a
 // headless Chromium: `rvp --selftest=m21 --phone-serve=60` writes the
-// pairing address into its output and allows the phone.
+// pairing address into its output and allows the phone (over HTTPS with
+// `--phone-https`).
 //
 //   node rvp.mjs PLAYWRIGHT CHROMIUM RVP_OUTPUT OUT
 //
@@ -10,6 +11,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { connect } from 'node:tls'
 
 const [playwright, chromium, output, out] = process.argv.slice(2).map(path => resolve(path))
 const { chromium: browserType } = createRequire(import.meta.url)(playwright)
@@ -38,10 +40,21 @@ const written = pattern => {
 
 let browser
 try {
-  const said = () => written(/m21_code url=(http:\S+)/)
+  const said = () => written(/m21_code url=(https?:\S+)/)
   check('rvp_shows_a_code', await until(said, 60000))
+  const { protocol, hostname, port } = new URL(said())
+  if (protocol === 'https:') {
+    // The certificate is the one RVP's settings page shows.
+    const certificate = await new Promise((done, failed) => {
+      const socket = connect({ host: hostname, port, rejectUnauthorized: false }, () => {
+        done(socket.getPeerCertificate().fingerprint256)
+        socket.destroy()
+      }).on('error', failed)
+    })
+    check('fingerprint_agrees', certificate.replaceAll(':', ' ') === written(/m21_fingerprint ([0-9A-F ]+)/).trim(), certificate)
+  }
   browser = await browserType.launch({ executablePath: chromium })
-  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   const complaints = []
   page.on('console', message => { if (message.type() === 'error') complaints.push(message.text()) })

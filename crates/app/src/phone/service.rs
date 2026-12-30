@@ -15,13 +15,21 @@
 //! * On Windows it listens only once the firewall lets phones in: a program
 //!   that listens without a rule makes Windows ask by itself, and a refusal
 //!   there leaves a rule that blocks RVP for good.
+//! * It is the page over HTTP or, when the user chose that, over HTTPS
+//!   ([`Config::https`]), never both: whoever can change the network's
+//!   traffic could else lead a phone back to HTTP. Nothing but the user's
+//!   own order changes it, and a page over HTTPS that cannot have its
+//!   certificate does not listen at all. One that runs keeps the one it
+//!   has until another is made.
 //! * What the user chose is `page.json` in the page's folder
 //!   ([`keys::FOLDER`]), for the user alone and not a setting: presets copy
 //!   the settings and can change as a file loads, Export writes them out,
 //!   and none of that may open RVP to a network. Several RVPs may run on
 //!   one folder: each look reads the file again, and a change is made onto
 //!   it as it is then, so that the page turned off in one RVP does not come
-//!   up in another.
+//!   up in another. Until it was read once nobody knows whether the user
+//!   had chosen HTTPS, and the page waits for that; a damaged one is lost,
+//!   and the user is told to choose again.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
@@ -67,6 +75,9 @@ pub struct Chosen {
 pub struct Config {
     pub enabled: bool,
     pub port: u16,
+    /// Over HTTPS, with a certificate RVP makes ([`super::certificate`]);
+    /// else over HTTP.
+    pub https: bool,
     pub network: Option<Chosen>,
 }
 
@@ -75,6 +86,7 @@ impl Default for Config {
         Self {
             enabled: false,
             port: DEFAULT_PORT,
+            https: false,
             network: None,
         }
     }
@@ -133,11 +145,12 @@ impl Network {
     }
 
     /// Where the page listens in it.
-    fn place(&self, port: u16, wide: bool) -> Place {
+    fn place(&self, config: &Config, wide: bool) -> Place {
         Place {
-            address: SocketAddrV4::new(self.address, port),
+            address: SocketAddrV4::new(self.address, config.port),
             prefix: self.prefix,
             wide,
+            https: config.https,
         }
     }
 }
@@ -242,8 +255,11 @@ pub struct View {
     /// serves no other.
     pub subnet: Option<String>,
     pub url: Option<String>,
-    /// ID, name, and the times of its pairing and last use.
-    pub phones: Vec<(String, String, u64, u64)>,
+    /// The fingerprint of its certificate, while it listens over HTTPS.
+    pub fingerprint: Option<String>,
+    /// ID, name, the times of its pairing and last use, and whether it was
+    /// paired over HTTPS ([`Phone::https`]).
+    pub phones: Vec<(String, String, u64, u64, bool)>,
     pub problem: Option<String>,
 }
 
@@ -255,6 +271,7 @@ enum Order {
     Own(String, bool),
     Wide(String, bool),
     Port(u16),
+    Https(bool),
     OpenFirewall,
     Remove(String),
     /// Reads the paired phones again: one was let in.
@@ -314,7 +331,7 @@ fn decide(
         }
     }
     match firewall() {
-        Firewall::Open => Ok(network.place(config.port, chosen.wide)),
+        Firewall::Open => Ok(network.place(config, chosen.wide)),
         Firewall::Closed => Err(Idle::FirewallClosed),
         Firewall::Blocked => Err(Idle::FirewallBlocked),
         Firewall::Shut => Err(Idle::FirewallShut),
@@ -346,6 +363,7 @@ fn config_file(state_dir: &Path) -> PathBuf {
 struct Change {
     enabled: Option<bool>,
     port: Option<u16>,
+    https: Option<bool>,
     network: Option<Chosen>,
     /// For a page turned on with no network chosen.
     first: Option<Chosen>,
@@ -360,6 +378,7 @@ impl Change {
         Self {
             enabled: next.enabled.or(self.enabled),
             port: next.port.or(self.port),
+            https: next.https.or(self.https),
             network: next.network.or(self.network),
             first: next.first.or(self.first),
             own: next.own.or(self.own),
@@ -370,6 +389,7 @@ impl Change {
     fn make(&self, config: &mut Config) {
         config.enabled = self.enabled.unwrap_or(config.enabled);
         config.port = self.port.unwrap_or(config.port);
+        config.https = self.https.unwrap_or(config.https);
         if let Some(network) = &self.network {
             match &mut config.network {
                 // The same again: what the user said of it holds.
@@ -390,13 +410,33 @@ impl Change {
     }
 }
 
+/// An error about the file, with its name.
+fn about(file: &Path, error: impl std::fmt::Display) -> String {
+    format!("{}: {error}", file.display())
+}
+
 /// What the file says; a missing one, or a damaged one, says off.
-fn read_config(state_dir: &Path) -> std::io::Result<Config> {
-    let config: Config =
-        crate::storage::read_json_patiently(&config_file(state_dir))?.unwrap_or_default();
+fn read_config(state_dir: &Path) -> Result<Config, String> {
+    let file = config_file(state_dir);
+    let config: Option<Config> =
+        crate::storage::read_json_patiently(&file).map_err(|error| about(&file, error))?;
+    let config = config.unwrap_or_default();
     Ok(Config {
         port: config.port.max(MIN_PORT),
         ..config
+    })
+}
+
+/// Says that the file was damaged, until the user has chosen again:
+/// reading it moved it aside (`page.json.bad`).
+fn damaged(state_dir: &Path) -> Option<String> {
+    let file = config_file(state_dir);
+    let aside = file.with_extension("json.bad");
+    (aside.exists() && !file.exists()).then(|| {
+        about(
+            &file,
+            "it was damaged; what was chosen here has to be chosen again",
+        )
     })
 }
 
@@ -413,6 +453,11 @@ struct Worker<S> {
     /// What could not be written yet: it holds for this RVP, whatever the
     /// file says, and each look tries again.
     unsaved: Option<Change>,
+    /// Why `page.json` could not be read yet, not once. Before that nobody
+    /// knows whether the user had chosen HTTPS, and the page does not listen.
+    unread: Option<String>,
+    /// The problem shown is [`damaged`]'s.
+    damaged: bool,
 }
 
 impl<S: System> Worker<S> {
@@ -447,13 +492,19 @@ impl<S: System> Worker<S> {
             Err(error) => (lock(&self.shown).config.clone(), Err(error)),
         };
         change.make(&mut config);
-        let written = readable.and_then(|()| crate::storage::write_json(&file, &config));
+        if readable.is_ok() {
+            self.unread = None;
+        }
+        let written = readable.and_then(|()| {
+            crate::storage::write_json(&file, &config).map_err(|error| about(&file, error))
+        });
         let mut shown = lock(&self.shown);
         shown.config = config;
         if written.is_ok() {
             self.unsaved = None;
         }
-        shown.problem = written.err().map(|error| error.to_string());
+        self.damaged = false;
+        shown.problem = written.err();
     }
 
     /// Carries out an order; false when the service ends.
@@ -505,6 +556,10 @@ impl<S: System> Worker<S> {
                 port: Some(port.max(MIN_PORT)),
                 ..Change::default()
             }),
+            Order::Https(https) => self.choose(Change {
+                https: Some(https),
+                ..Change::default()
+            }),
             Order::OpenFirewall => {
                 let (reach, blocked) = {
                     let shown = lock(&self.shown);
@@ -538,9 +593,25 @@ impl<S: System> Worker<S> {
         let networks = self.system.networks();
         if self.unsaved.is_some() {
             self.save();
-        } else if let Ok(config) = read_config(&self.state_dir) {
-            // A file that cannot be read for a moment changes nothing.
-            lock(&self.shown).config = config;
+        } else {
+            let read = read_config(&self.state_dir);
+            let damaged = damaged(&self.state_dir);
+            let mut shown = lock(&self.shown);
+            match read {
+                Ok(config) => {
+                    shown.config = config;
+                    if self.unread.take().is_some() || self.damaged || damaged.is_some() {
+                        self.damaged = damaged.is_some();
+                        shown.problem = damaged;
+                    }
+                }
+                // For a moment that changes nothing.
+                Err(_) if self.unread.is_none() => {}
+                Err(error) => {
+                    shown.problem = Some(error.clone());
+                    self.unread = Some(error);
+                }
+            }
         }
         if lock(&self.shown).config.enabled {
             self.make_private();
@@ -555,7 +626,9 @@ impl<S: System> Worker<S> {
         };
         let known = self.firewall;
         let mut asked = None;
-        let decided = {
+        let decided = if let Some(error) = self.unread.clone().filter(|_| config.enabled) {
+            Err(Idle::Failed(error))
+        } else {
             let system = &mut self.system;
             decide(&config, &networks, || {
                 let (Some((chosen, network)), Some(reach)) =
@@ -563,7 +636,7 @@ impl<S: System> Worker<S> {
                 else {
                     return Firewall::Closed;
                 };
-                let of = (network.place(config.port, chosen.wide), network.category);
+                let of = (network.place(&config, chosen.wide), network.category);
                 if let Some((before, firewall)) = known
                     && before == of
                 {
@@ -580,8 +653,12 @@ impl<S: System> Worker<S> {
             self.firewall = asked.filter(|(_, firewall)| *firewall != Firewall::Shut);
         }
         let was = running.as_deref().map(Server::place);
+        let same = decided.as_ref().ok() == was.as_ref();
+        let goes_on = running
+            .as_ref()
+            .is_some_and(|server| same && server.goes_on(&self.state_dir, keys::now()));
         let (server, idle) = match decided {
-            Ok(place) if was == Some(place) => (running, None),
+            Ok(_) if goes_on => (running, None),
             Ok(place) => {
                 // The old one lets its port go first, once the window's
                 // thread, which may be reading it, is done with it.
@@ -622,7 +699,8 @@ impl<S: System> Worker<S> {
                 last = now;
                 (self.changed)();
             }
-            let on = lock(&self.shown).config.enabled || self.unsaved.is_some();
+            let on =
+                lock(&self.shown).config.enabled || self.unsaved.is_some() || self.unread.is_some();
             let order = if on {
                 match orders.recv_timeout(LOOK) {
                     Ok(order) => order,
@@ -666,6 +744,11 @@ fn view(shown: &Shown) -> View {
                 format!("{first}/{}", place.prefix)
             }),
         url: shown.server.as_ref().map(|server| server.url()),
+        fingerprint: shown
+            .server
+            .as_ref()
+            .and_then(|server| server.fingerprint())
+            .map(str::to_owned),
         phones: shown
             .phones
             .iter()
@@ -675,6 +758,7 @@ fn view(shown: &Shown) -> View {
                     phone.name.clone(),
                     phone.paired,
                     phone.used,
+                    phone.https,
                 )
             })
             .collect(),
@@ -712,6 +796,9 @@ impl Service {
             firewall: None,
             private: false,
             unsaved: None,
+            // The thread reads it first of all.
+            unread: Some(String::new()),
+            damaged: false,
         };
         let thread = std::thread::Builder::new()
             .name("rvp-phone-page".to_owned())
@@ -728,10 +815,11 @@ impl Service {
         })
     }
 
-    /// Whether the user turned the page on, for a start without the thread.
+    /// Whether the user turned the page on, for a start without the thread;
+    /// also when that cannot be read now, for the thread to read it later.
     #[must_use]
     pub fn wanted(state_dir: &Path) -> bool {
-        read_config(state_dir).is_ok_and(|config| config.enabled)
+        read_config(state_dir).map_or(true, |config| config.enabled)
     }
 
     fn order(&self, order: Order) {
@@ -760,6 +848,13 @@ impl Service {
 
     pub fn set_port(&self, port: u16) {
         self.order(Order::Port(port));
+    }
+
+    /// Whether phones reach the page over HTTPS instead of HTTP. Those that
+    /// were paired over the other have to be paired again, or wait until it
+    /// is changed back.
+    pub fn set_https(&self, https: bool) {
+        self.order(Order::Https(https));
     }
 
     /// Asks the system to let phones in.
@@ -855,6 +950,7 @@ mod tests {
         let mut config = Config {
             enabled: true,
             port: 50_000,
+            https: false,
             network: Some(Chosen {
                 id: "home".to_owned(),
                 name: "home net".to_owned(),
@@ -897,6 +993,7 @@ mod tests {
         let mut config = Config {
             enabled: true,
             port: 50_000,
+            https: false,
             network: Some(Chosen::from(&unconfirmed("home"))),
         };
         let never = || panic!("asked");
@@ -1184,14 +1281,222 @@ mod tests {
             let chosen = view.config.network.as_ref().unwrap();
             chosen.id == "home" && !chosen.own && !chosen.wide
         };
-        let view = until(&service, |view| view.problem.is_some() && back(view));
-        assert_eq!(view.idle, Some(Idle::Unconfirmed));
+        until(&service, |view| {
+            view.problem.is_some() && back(view) && view.idle == Some(Idle::Unconfirmed)
+        });
         std::fs::remove_dir(&file).unwrap();
         std::fs::write(&file, written).unwrap();
         service.look();
         let view = until(&service, |view| view.problem.is_none());
         assert!(back(&view), "{view:?}");
         assert_eq!(read_config(&dir).unwrap(), view.config);
+        drop(service);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Over HTTPS the page listens with its certificate or not at all.
+    #[test]
+    fn the_page_goes_over_to_https_and_never_back_by_itself() {
+        let dir = std::env::temp_dir().join(format!("rvp-phone-https-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let system = Arc::new(Mutex::new((vec![network("home", 1)], Firewall::Open)));
+        let start = || {
+            Service::start(
+                &dir,
+                Files::default(),
+                Fake(Arc::clone(&system)),
+                Arc::new(|_, _| {}),
+                || {},
+            )
+            .unwrap()
+        };
+        let service = start();
+        let port = 20_000 + u16::try_from(std::process::id() % 10_000).unwrap();
+        service.set_port(port);
+        service.enable(true);
+        let plain = format!("http://127.0.0.1:{port}/");
+        let view = until(&service, |view| view.url.is_some());
+        assert_eq!((view.url.as_ref(), view.fingerprint), (Some(&plain), None));
+        service.set_https(true);
+        let encrypted = format!("https://127.0.0.1:{port}/");
+        let view = until(&service, |view| view.url.as_ref() == Some(&encrypted));
+        let fingerprint = view.fingerprint.unwrap();
+        // The choice and the certificate hold after a restart.
+        drop(service);
+        let service = start();
+        let view = until(&service, |view| view.url.is_some());
+        assert_eq!(view.url.as_ref(), Some(&encrypted));
+        assert_eq!(view.fingerprint, Some(fingerprint));
+        // A folder in the certificate's place: neither read nor written.
+        service.enable(false);
+        until(&service, |view| view.idle == Some(Idle::Off));
+        let file = keys::folder(&dir).join(crate::phone::certificate::FILE);
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        service.enable(true);
+        let view = until(&service, |view| matches!(view.idle, Some(Idle::Failed(_))));
+        assert_eq!((view.url, view.fingerprint), (None, None));
+        assert!(view.config.https);
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+        let error = view.idle;
+        assert!(format!("{error:?}").contains("certificate"), "{error:?}");
+        std::fs::remove_dir(&file).unwrap();
+        service.look();
+        until(&service, |view| view.url.as_ref() == Some(&encrypted));
+        service.enable(false);
+        until(&service, |view| view.idle == Some(Idle::Off));
+        drop(service);
+        let service = start();
+        service.enable(true);
+        until(&service, |view| view.url.as_ref() == Some(&encrypted));
+        service.set_https(false);
+        until(&service, |view| view.url.as_ref() == Some(&plain));
+        drop(service);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An RVP that starts and cannot read what the user chose does not know
+    /// whether that was HTTPS.
+    #[test]
+    fn a_choice_that_cannot_be_read_is_waited_for() {
+        let dir = std::env::temp_dir().join(format!("rvp-phone-unread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(keys::folder(&dir)).unwrap();
+        let home = network("home", 1);
+        let config = Config {
+            enabled: true,
+            port: 30_000 + u16::try_from(std::process::id() % 10_000).unwrap(),
+            https: true,
+            network: Some(Chosen::from(&home)),
+        };
+        let encrypted = format!("https://127.0.0.1:{}/", config.port);
+        let file = config_file(&dir);
+        let aside = file.with_extension("aside");
+        crate::storage::write_json(&file, &config).unwrap();
+        let system = Arc::new(Mutex::new((vec![home], Firewall::Open)));
+        let start = || {
+            Service::start(
+                &dir,
+                Files::default(),
+                Fake(Arc::clone(&system)),
+                Arc::new(|_, _| {}),
+                || {},
+            )
+            .unwrap()
+        };
+        // A folder in the file's place.
+        let hide = || {
+            std::fs::rename(&file, &aside).unwrap();
+            std::fs::create_dir(&file).unwrap();
+        };
+        let show = || {
+            std::fs::remove_dir(&file).unwrap();
+            std::fs::rename(&aside, &file).unwrap();
+        };
+        let named = |problem: &Option<String>| {
+            problem
+                .as_ref()
+                .is_some_and(|text| text.contains("page.json"))
+        };
+
+        // It comes up as soon as the file can be read, without an order.
+        hide();
+        assert!(Service::wanted(&dir));
+        let service = start();
+        let view = until(&service, |view| named(&view.problem));
+        assert_eq!(view.url, None);
+        show();
+        let view = until(&service, |view| view.url.is_some());
+        assert_eq!((view.url.as_ref(), view.problem), (Some(&encrypted), None));
+        drop(service);
+
+        // Turned on meanwhile it says what it waits for, and can be turned
+        // off again.
+        hide();
+        let service = start();
+        service.enable(true);
+        let view = until(&service, |view| matches!(view.idle, Some(Idle::Failed(_))));
+        assert!(format!("{:?}", view.idle).contains("page.json"));
+        assert_eq!((view.config.enabled, view.url), (true, None));
+        service.enable(false);
+        let view = until(&service, |view| view.idle == Some(Idle::Off));
+        assert!(!view.config.enabled);
+        show();
+        service.look();
+        let view = until(&service, |view| view.problem.is_none());
+        assert_eq!((view.idle, view.url), (Some(Idle::Off), None));
+        let off = Config {
+            enabled: false,
+            ..config
+        };
+        assert_eq!(read_config(&dir).unwrap(), off);
+        drop(service);
+
+        // A damaged one is lost, which the user hears until they choose.
+        std::fs::write(&file, b"{\"enabled\":true,\"htt").unwrap();
+        assert!(!Service::wanted(&dir));
+        let service = start();
+        let view = until(&service, |view| named(&view.problem));
+        assert_eq!((view.idle, view.url), (Some(Idle::Off), None));
+        service.look();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(named(&service.view().problem));
+        service.set_https(true);
+        let view = until(&service, |view| view.problem.is_none());
+        assert!(view.config.https);
+        drop(service);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The certificate of a page that runs is made anew in time, and the page
+    /// goes on with the old one while that fails.
+    #[test]
+    fn a_certificate_that_ends_is_replaced_while_the_page_runs() {
+        let dir = std::env::temp_dir().join(format!("rvp-phone-renewal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let system = Arc::new(Mutex::new((vec![network("home", 1)], Firewall::Open)));
+        let start = || {
+            Service::start(
+                &dir,
+                Files::default(),
+                Fake(Arc::clone(&system)),
+                Arc::new(|_, _| {}),
+                || {},
+            )
+            .unwrap()
+        };
+        let service = start();
+        let port = 10_000 + u16::try_from(std::process::id() % 10_000).unwrap();
+        service.set_port(port);
+        service.set_https(true);
+        service.enable(true);
+        let first = until(&service, |view| view.url.is_some()).fingerprint;
+        drop(service);
+        // The next one gets the port at once, while the certificate holds.
+        while TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let file = keys::folder(&dir).join(crate::phone::certificate::FILE);
+        crate::phone::certificate::age(&file, keys::now(), 3);
+        let service = start();
+        let view = until(&service, |view| view.url.is_some());
+        assert_eq!(view.fingerprint, first);
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        service.look();
+        let view = until(&service, |view| view.problem.is_some());
+        assert!(view.problem.unwrap().contains("certificate"));
+        assert_eq!((view.fingerprint, view.idle), (first.clone(), None));
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_ok());
+        std::fs::remove_dir(&file).unwrap();
+        service.look();
+        let view = until(&service, |view| {
+            view.url.is_some() && view.fingerprint != first
+        });
+        assert_eq!((view.idle, view.problem), (None, None));
         drop(service);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1219,13 +1524,15 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         std::fs::create_dir(&file).unwrap();
         service.enable(false);
-        let view = until(&service, |view| view.problem.is_some());
-        assert_eq!(view.idle, Some(Idle::Off));
+        until(&service, |view| {
+            view.problem.is_some() && view.idle == Some(Idle::Off)
+        });
         // Another RVP changes the port meanwhile.
         std::fs::remove_dir(&file).unwrap();
         let other = Config {
             enabled: true,
             port: 50_123,
+            https: true,
             network: None,
         };
         crate::storage::write_json(&file, &other).unwrap();

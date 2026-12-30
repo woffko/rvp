@@ -19,6 +19,8 @@ QtObject {
         "code-used": qsTr("This code is no longer valid"),
         "unpaired": qsTr("This phone is not paired with RVP"),
         "lost": qsTr("No connection to RVP"),
+        // The button below it, after a while.
+        "reload": qsTr("Load the page again"),
         "cannot": qsTr("RVP cannot do that now"),
         "nothing": qsTr("Nothing is playing"),
         "player": qsTr("Player"),

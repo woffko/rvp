@@ -94,6 +94,9 @@ function start() {
   // The longest wait for any other answer, ms: a PC that sleeps or left the
   // network does not refuse a request, it never answers.
   const ANSWER = 8000
+  // How long RVP does not answer over HTTPS before the page offers to load
+  // itself again, ms.
+  const RELOAD = 10000
   // How long RVP asks its user about a phone, ms (RVP's pair::ASK_LIFE).
   const ASK_LIFE = 120000
   const host = location.host
@@ -137,8 +140,9 @@ function start() {
       return known
     }
     const answer = await fetch('/api/nonce', { cache: 'no-store', signal })
-    if (!answer.ok) throw new Refusal(answer.status, 'busy')
-    return (await answer.json()).nonce
+    const data = await answer.json()
+    if (!answer.ok) throw new Refusal(answer.status, data.error || 'busy')
+    return data.nonce
   }
 
   class Refusal extends Error {
@@ -267,6 +271,20 @@ function start() {
     return Math.min(state.position + ran, state.duration ?? Infinity)
   }
 
+  // A browser takes RVP's own certificate for a while only after its user
+  // went on past the warning; then its requests fail as if RVP were gone,
+  // and only a page loaded again shows the warning again.
+  // (Those come back at once; one that runs into its limit went to a PC
+  // that sleeps.) It loads in another tab: this one goes on by itself once
+  // RVP answers, which a browser's error page would not.
+  let gone = 0
+  function reloadable(failed) {
+    if (!failed) gone = 0
+    else if (gone === 0) gone = Date.now()
+    const offer = failed && location.protocol === 'https:' && navigator.onLine && Date.now() - gone > RELOAD
+    for (const link of document.querySelectorAll('.reload')) link.hidden = !offer
+  }
+
   async function follow() {
     if (!state) showPairing('connecting')
     for (;;) {
@@ -295,15 +313,27 @@ function start() {
         came = Date.now()
         if (away) lost(null)
         away = false
+        reloadable(false)
         show()
       } catch (failure) {
+        if (failure instanceof Refusal) reloadable(false)
         if (failure instanceof Refusal && failure.word === 'unpaired') return
+        if (failure instanceof Refusal && failure.word === 'https') {
+          // The user chose HTTPS: another page, with a code of its own. This
+          // one works again if they change back.
+          state = null
+          version = undefined
+          unpaired()
+          await pause(3000)
+          continue
+        }
         // The next one asks for the state at once.
         version = undefined
         if (poll.signal.aborted && !late) continue
         away = true
         if (state) lost('lost')
         else showPairing('lost')
+        reloadable(!late && !(failure instanceof Refusal))
         await pause(1500)
       } finally {
         clearTimeout(limit)
@@ -344,7 +374,7 @@ function start() {
         lost('lost')
         version = undefined
         poll?.abort()
-      } else if (failure.word === 'unpaired') unpaired()
+      } else if (['unpaired', 'https'].includes(failure.word)) unpaired()
       else notice(failure.word === 'busy' ? 'lost' : 'cannot')
       return false
     }
@@ -512,7 +542,7 @@ function start() {
       if (top || force) $('entries').querySelector('.on')?.scrollIntoView({ block: 'center' })
     } catch (failure) {
       if (run === listing) listed = ''
-      if (failure instanceof Refusal && failure.word === 'unpaired') unpaired()
+      if (failure instanceof Refusal && ['unpaired', 'https'].includes(failure.word)) unpaired()
     }
   }
 
@@ -621,7 +651,14 @@ function start() {
       const limit = new AbortController()
       const timer = setTimeout(() => limit.abort(), ANSWER)
       try {
-        texts = await (await fetch('/texts.json', { cache: 'no-store', signal: limit.signal })).json()
+        const answer = await fetch('/texts.json', { cache: 'no-store', signal: limit.signal })
+        if (answer.status === 401) {
+          // The user chose HTTPS since this page came: it leads there.
+          location.reload()
+          return
+        }
+        if (!answer.ok) throw new Refusal(answer.status, 'busy')
+        texts = await answer.json()
         break
       } catch {
         // The only text there is without them.

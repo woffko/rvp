@@ -419,6 +419,10 @@ dans %2 secondes</translation>
             <translation>Pas de connexion à RVP</translation>
         </message>
         <message>
+            <source>Load the page again</source>
+            <translation>Recharger la page</translation>
+        </message>
+        <message>
             <source>RVP cannot do that now</source>
             <translation>Impossible pour le moment</translation>
         </message>
@@ -5404,6 +5408,18 @@ dans %2 secondes</translation>
             <translation>Ce réseau n'a pas de routeur : seuls les téléphones de son propre sous-réseau peuvent joindre RVP. Si votre téléphone est dans un autre sous-réseau, choisissez le réseau qui a un routeur.</translation>
         </message>
         <message>
+            <source>Encrypt the connection (HTTPS instead of HTTP)</source>
+            <translation>Chiffrer la connexion (HTTPS au lieu de HTTP)</translation>
+        </message>
+        <message>
+            <source>RVP makes the certificate itself, so the phone's browser warns that the connection is not private, and asks again from time to time. To go on, press Advanced (on an iPhone, Show Details) and then the link that opens the page.</source>
+            <translation>RVP crée lui-même le certificat : le navigateur du téléphone avertit donc que la connexion n'est pas privée, et redemande confirmation de temps en temps. Pour continuer, appuyez sur « Paramètres avancés » (sur un iPhone, « Afficher les détails »), puis sur le lien qui ouvre la page.</translation>
+        </message>
+        <message>
+            <source>To be sure that nobody is in between, look at the certificate in the phone's browser before you go on, if the browser shows it. Its SHA-256 fingerprint must be:</source>
+            <translation>Pour vous assurer que personne ne s'est interposé, examinez le certificat dans le navigateur du téléphone avant de continuer, si le navigateur l'affiche. L'empreinte SHA-256 du certificat doit être :</translation>
+        </message>
+        <message>
             <source>Off: Windows does not treat this network as a private one. If it is your own, and not one in a hotel or a café, tick that above.</source>
             <translation>Désactivé : Windows ne traite pas ce réseau comme un réseau privé. Si c'est le vôtre, et non celui d'un hôtel ou d'un café, cochez la case correspondante ci-dessus.</translation>
         </message>
@@ -5418,6 +5434,14 @@ dans %2 secondes</translation>
         <message>
             <source>Only phones in the subnet %1 can open it. If your phone gets its address from another one, tick “%2” above.</source>
             <translation>Seuls les téléphones du sous-réseau %1 peuvent ouvrir la page. Si votre téléphone reçoit son adresse d'un autre sous-réseau, cochez « %2 » ci-dessus.</translation>
+        </message>
+        <message>
+            <source>Phones marked %1 were paired before the connection was changed. Pair them again to use them, then remove the old entry.</source>
+            <translation>Les téléphones marqués %1 ont été associés avant le changement du type de connexion. Associez-les de nouveau pour les utiliser, puis retirez l'ancien élément de la liste.</translation>
+        </message>
+        <message>
+            <source>Works while RVP runs, for paired phones in this network only. Others in the network cannot see what plays. Someone who can change its traffic could still put a certificate of their own in between and then control RVP in a paired phone's place, if you pass the browser's warning without comparing the fingerprint. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>
+            <translation>Fonctionne tant que RVP est ouvert, uniquement pour les téléphones associés présents sur ce réseau. Les autres personnes du réseau ne peuvent pas voir ce qui est lu. Quelqu'un capable de modifier le trafic du réseau pourrait toutefois s'interposer avec son propre certificat, puis contrôler RVP à la place d'un téléphone associé, si vous passez outre à l'avertissement du navigateur sans comparer l'empreinte. N'activez cette fonction que sur un réseau de confiance. Un téléphone inutilisé pendant 90 jours est retiré.</translation>
         </message>
         <message>
             <source>Works while RVP runs, for paired phones in this network only. The page is not encrypted: others in the network can see what plays and the names in your playlists, and someone who can change its traffic could control RVP in a paired phone's place. Turn it on only in a network you trust. A phone unused for 90 days is removed.</source>

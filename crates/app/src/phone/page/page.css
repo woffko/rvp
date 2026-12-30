@@ -31,6 +31,9 @@ button:disabled { opacity: .4; }
 #remote { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem calc(5.5rem + env(safe-area-inset-bottom)); }
 .lost { position: sticky; top: .5rem; z-index: 2; background: var(--select); color: var(--amber);
   border-radius: .75rem; padding: .6rem 1rem; margin-bottom: .75rem; }
+.reload { display: block; width: fit-content; margin: 0 auto .75rem; padding: .75rem 1.25rem; border-radius: .75rem;
+  background: var(--line); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.reload:active { background: var(--track); }
 
 #tab-player { min-height: calc(100dvh - 7.5rem); display: flex; flex-direction: column; justify-content: center; gap: 1.75rem; }
 header { text-align: center; }

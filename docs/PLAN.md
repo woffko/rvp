@@ -244,6 +244,7 @@ playback state between the two systems possible (open question 2).
 | D23 | RVP updates itself from the repository's GitHub releases: a start asks GitHub for a newer version (on by default, one switch on the General page turns it off), offers it, and on the user's word downloads it, checks its size and SHA-256, closes, installs it and starts again. The menu's Check for updates and the About window ask at any time. Copies RVP cannot update (a distribution's package, a build folder) are told of the release and shown its page. Trust is GitHub's account and HTTPS: the packages carry no signature of RVP's own. | The owner asked for the check at the start, the button and the installation itself. Alphas come often, and each had to be fetched and unpacked by hand. | Owner, 2026-12-24 |
 | D24 | RVP imports PotPlayer's settings: read from the registry on Windows, or from an exported `.reg` or `.ini` file on both systems, never written back. Only values whose meaning was confirmed in PotPlayer's own Preferences are taken. The user sees what will change before it does and can go back. | A user took RVP's own defaults for imported settings and missed the rest (issue #4); until now RVP takes PotPlayer's playlists only. | Owner, 2026-12-29; M20 (goal AA) |
 | D25 | RVP serves a remote control page of its own to a phone's browser on the local network: off by default, on a listener separate from D15's API (which stays on 127.0.0.1), each phone paired by a QR code RVP shows. | The remote should not need another program (issue #4, the owner's agreement). It opens RVP to the network, so it has its own rules (M21). | Owner, 2026-12-29; M21 (goal AB) |
+| D26 | The remote control page runs over HTTP or over HTTPS, as the user chooses, one of them at a time; HTTP by default. The certificate is RVP's own, self-signed, for the PC's address; the settings page shows its fingerprint. A phone's key serves only over the kind of connection it was paired over. TLS is rustls with AWS-LC (Apache-2.0, ISC, MIT, BSD-3-Clause). | Without encryption others in the network can read what plays. With a certificate no authority vouches for, every browser warns, some again after days, so it is not the default. A certificate for the browser to trust would need a server of RVP's on the internet, or an authority the user installs on the phone, which then vouches for any site. | Owner, 2026-12-29; M21 (goal AB) |
 
 ## 4. Usability requirements
 
@@ -1474,14 +1475,14 @@ Unified Remote remote and the API on 127.0.0.1 (M15) stay as they are.
     the settings and can change as a file loads, and Export writes them
     out. Keys never go into logs.
   - The page loads nothing from elsewhere.
+- **HTTP or HTTPS** (D26). On plain HTTP others on the same network can read
+  the titles and playlists. Someone who can change the traffic can replace
+  the page and take the phone's key with it; so can a device that has the
+  PC's address in another network, when the phone opens the page there. Such
+  a key controls RVP, within the fixed list, until it expires or is removed.
+  Over HTTPS the browser warns of RVP's own certificate first, and the user
+  can compare its fingerprint with the one in RVP's settings.
 - **To settle in the goal.**
-  - Plain HTTP or a certificate of RVP's own. On plain HTTP others on the
-    same network can read the titles and playlists. Someone who can change
-    the traffic can replace the page and take the phone's key with it; so
-    can a device that has the PC's address in another network, when the
-    phone opens the page there. Such a key controls RVP, within the fixed
-    list, until it expires or is removed. With a certificate of its own
-    the browser shows a warning first.
   - The PC's address changes: a browser keeps the key by address, so the
     phone would have to be paired again. Either RVP says so and advises a
     fixed address in the router, or it also gives out a `.local` name,

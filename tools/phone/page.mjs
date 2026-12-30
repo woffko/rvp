@@ -1,7 +1,7 @@
 // Drives RVP's remote control page (M21) in a headless Chromium with a
 // phone's screen against `phone_page`, the player that only pretends:
 //
-//   node page.mjs PLAYWRIGHT CHROMIUM PHONE_PAGE OUT [LANGUAGE]
+//   node page.mjs PLAYWRIGHT CHROMIUM PHONE_PAGE OUT [LANGUAGE] [https]
 //
 // PLAYWRIGHT is playwright-core's folder, CHROMIUM a headless shell,
 // PHONE_PAGE the built example, OUT a folder for the pictures, LANGUAGE one
@@ -15,7 +15,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const [playwright, chromium, program, out] = process.argv.slice(2, 6).map(path => resolve(path))
-const language = process.argv[6] || 'en'
+const https = process.argv.slice(6).includes('https')
+const language = process.argv.slice(6).find(word => word !== 'https') || 'en'
 const { chromium: browserType } = createRequire(import.meta.url)(playwright)
 // The texts as RVP's window hands them over (PhoneTexts.qml), in the
 // language's translation.
@@ -36,7 +37,7 @@ const text = name => texts[name] || name
 mkdirSync(out, { recursive: true })
 const folder = mkdtempSync(join(tmpdir(), 'rvp-phone-page-'))
 writeFileSync(join(folder, 'texts.json'), JSON.stringify(texts))
-const rvp = spawn(program, [folder, join(folder, 'texts.json'), 'allow'], { stdio: ['pipe', 'pipe', 'pipe'] })
+const rvp = spawn(program, [folder, join(folder, 'texts.json'), 'allow', ...(https ? ['https'] : [])], { stdio: ['pipe', 'pipe', 'pipe'] })
 let printed = ''
 let commands = ''
 rvp.stdout.on('data', data => { printed += data })
@@ -56,13 +57,13 @@ const until = async (what, limit = 10000) => {
   return false
 }
 const pause = ms => new Promise(done => setTimeout(done, ms))
-const codes = () => printed.match(/http:\S+#[0-9a-f]{32}/g) || []
+const codes = () => printed.match(/https?:\S+#[0-9a-f]{32}/g) || []
 
 let browser
 try {
   await until(() => codes().length === 1)
   browser = await browserType.launch({ executablePath: chromium })
-  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   const complaints = []
   page.on('console', message => { if (message.type() === 'error') complaints.push(message.text()) })
@@ -159,6 +160,40 @@ try {
   check('keeps_saying_it', await page.isVisible('#lost'))
   rvp.kill('SIGCONT')
   check('finds_rvp_again', await until(async () => !await page.isVisible('#lost'), 12000))
+  // Requests that fail at once: RVP is off or, over HTTPS, the browser has
+  // forgotten that its user went on past the warning. Then a page loaded
+  // again asks again.
+  await context.route('**/api/**', route => route.abort('failed'))
+  // A press ends the wait that is still out.
+  await page.tap('#play-pause')
+  const offered = await until(() => page.isVisible('#remote .reload'), 20000)
+  check(https ? 'offers_to_load_again' : 'offers_no_reload', offered === https
+    && (!https || await page.textContent('#remote .reload') === text('reload')))
+  await picture('reload')
+  await context.unroute('**/api/**')
+  if (https) {
+    const [other] = await Promise.all([context.waitForEvent('page'), page.tap('#remote .reload')])
+    check('loads_again', await until(() => other.isVisible('#title')))
+    await other.close()
+  }
+  check('goes_on_by_itself', await until(async () => !await page.isVisible('#lost') && !await page.isVisible('#remote .reload'), 12000))
+
+  // The user changes to HTTPS and back: this page keeps its key.
+  if (!https) {
+    // Between the page and its texts: it asks for itself again.
+    let loaded = 0
+    const count = request => { if (request.isNavigationRequest()) loaded += 1 }
+    page.on('request', count)
+    await context.route('**/texts.json', route => route.fulfill({ status: 401, json: { error: 'https' } }), { times: 1 })
+    await page.reload()
+    check('loads_again_for_its_texts', await until(() => page.isVisible('#title')) && loaded === 2, loaded)
+    page.off('request', count)
+    await context.route('**/api/**', route => route.fulfill({ status: 401, json: { error: 'https' } }))
+    await page.reload()
+    check('says_when_the_page_went_to_https', await until(async () => await page.isVisible('#pairing') && await page.textContent('#pairing-title') === text('unpaired')))
+    await context.unroute('**/api/**')
+    check('comes_back_with_its_key', await until(() => page.isVisible('#title')))
+  }
 
   // A second code while the page is open, and one used before: the phone
   // stays paired.
@@ -174,11 +209,14 @@ try {
   // Removed on the PC.
   await page.reload()
   await until(() => page.isVisible('#remote'))
+  // Until the use of its key is written.
+  await pause(500)
   rmSync(join(folder, 'phone-page', 'phones.json'))
   await page.tap('#play-pause')
   check('removed_phone_is_told', await until(async () => await page.textContent('#pairing-title') === text('unpaired')), await page.textContent('#pairing-title'))
-  // A refused request is a failed one to the browser's console.
-  const own = complaints.filter(line => !/status of 4\d\d/.test(line))
+  // A refused request is a failed one to the browser's console, and so are
+  // a handshake with the RVP that was held and those let fail above.
+  const own = complaints.filter(line => !/status of 4\d\d|net::ERR_(TIMED_OUT|FAILED)/.test(line))
   check('no_complaints', own.length === 0, own.join(' | ').slice(0, 300))
 } catch (error) {
   check('ran_to_the_end', false, String(error).slice(0, 400))
