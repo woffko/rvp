@@ -154,8 +154,10 @@ Item {
             t.next()
             break
         case 15:
-            if (t.waitFor("tour_second_file", () => s.loaded && String(s.path) !== firstPath && s.time > 0.5,
-                          20000))
+            // Until it plays, the first file's pause and time may still show,
+            // and a press would end that pause.
+            if (t.waitFor("tour_second_file", () => s.loaded && String(s.path) !== firstPath && s.pause === false
+                                                    && s.time > 0.5, 20000))
                 player.run_action("play-pause")
             break
         case 16:
