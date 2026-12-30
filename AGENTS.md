@@ -175,12 +175,16 @@ smoothing for users without SVP, after a study of the engines.
 - The README's screenshots (`docs/images`) come from
   `tools/screenshots/tour.sh` (`--selftest=tour`, `SelfTestTour.qml`, on
   an Xvfb screen of its own) with RVP Default and frames of Blender's
-  films under CC BY (credited in the README; `settings-remote.webp`
-  was taken by hand on an Xvfb screen, and `remote-phone.webp` is an
+  films under CC BY (credited in the README), run with a Linux package's
+  libraries and the Noto Sans font (with the system's libmpv the smoothing
+  page finds no engine). `settings-remote.webp` and the phone page's
+  pictures (`phone-page-*.webp`, a headless Chromium paired with
+  `--selftest=m21 --phone-serve`) were taken by hand in a network
+  namespace with an address of its own, and `remote-phone.webp` is an
   Android phone's screenshot without its status bar, a free film's name
   and times written over the real ones; Unified Remote's browser client
-  shows no `image` of a button, so RVP's mute button is empty there);
-  never PotPlayer's or other
+  shows no `image` of a button, so RVP's mute button is empty there. Never
+  PotPlayer's or other
   third-party skins, nor anyone's own videos.
 - Keep the GUI thread free during playback: no blocking mpv calls in loops
   (`Player::diagnostics` is for rare reads), no disk flushes (use
@@ -316,7 +320,7 @@ smoothing for users without SVP, after a study of the engines.
   frames and neither went black. In both, the settings window's first
   opening held the window's thread for about 2 s (45 to 49 frames dropped
   with OpenGL, none with Direct3D 11), and each context menu for 0.3 to
-  0.5 s.
+  0.5 s; since then the pages are made on demand and menus are kept.
 - Launchers (`packaging/linux/rvp.desktop`, the registry's verbs in
   `registration.rs`, the installer, the recent list) put `--` before the
   file placeholder; `registration::desktop_entry` replaces the entry's
@@ -754,7 +758,10 @@ smoothing for users without SVP, after a study of the engines.
   a release (D21) attaches packages to a pre-release, each with
   THIRD-PARTY.txt and the licence files of what it bundles
   (`package.py --licences`: `tools/libmpv/licences.sh`'s folder on
-  Windows, the kit's libmpv `share/licenses` on Linux).
+  Windows, the kit's libmpv `share/licenses` on Linux; a crate that
+  brings no licence file gets its notice from
+  `packaging/licences/<crate>/`, and `package.py` stops at one that has
+  neither that nor a standard licence).
 - Programs and libraries carry the paths they were built at (the Rust
   registry's, Qt's headers, the libmpv build's sources), which on the
   owner's machine name the account: `package.py` gives the builder's home

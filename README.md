@@ -58,8 +58,7 @@ mpv cannot draw; searching for subtitles online is put off for later.
 **Playlist**
 
 - Albums in tabs, as in PotPlayer, with shuffle, repeat and a queue.
-- Imports PotPlayer's own playlists and settings: a list shows what will
-  change before it does, and Undo Import takes it back.
+- Imports PotPlayer's own playlists.
 - Thumbnails over the seek bar and a scene browser.
 
 **Picture**
@@ -98,6 +97,8 @@ mpv cannot draw; searching for subtitles online is put off for later.
   PotPlayer's own.
 - Preferences with search, and presets you can switch between, export and
   import.
+- Takes over PotPlayer's settings: a list shows first what will change, and
+  Undo Import, or the preset RVP saves before, takes you back.
 - The F7 control panel for sound, picture, subtitles and playback.
 - The interface in fourteen languages: English, Russian, Brazilian
   Portuguese, German, Spanish, French, Italian, Polish, Ukrainian,
@@ -146,11 +147,11 @@ output and NVIDIA's RTX Video are Windows-only. Such limits are listed in
 
 ### Remote control from your phone
 
-<img src="docs/images/remote-phone.webp" width="280" alt="RVP's remote in Unified Remote's app on an Android phone">
-
 **In the phone's browser.** RVP can serve a remote control page to phones
 in your home network, on Windows and Linux: playback, position, volume,
 audio and subtitle tracks and their delays, speed, and your albums.
+
+<img src="docs/images/phone-page-player.webp" width="220" alt="RVP's page in a phone's browser: playback, position and volume"> <img src="docs/images/phone-page-tracks.webp" width="220" alt="The page's tracks, delays and speed"> <img src="docs/images/phone-page-list.webp" width="220" alt="The page's playlist">
 
 1. In RVP open Preferences > Remote Control, let phones control RVP and
    choose your network. On Windows, press **Let phones in…** once if RVP
@@ -163,30 +164,38 @@ audio and subtitle tracks and their delays, speed, and your albums.
 
 The page is off until you turn it on, works only in the network you chose
 and only for phones you allowed, and cannot open files, close RVP or turn
-the computer off. Use it only in a network you trust.
+the computer off. Use it only in a network you trust. Turning it off or
+uninstalling RVP leaves the rule "RVP remote control page" in Windows'
+firewall: delete it there, under Inbound Rules.
 
 It can run over HTTP or HTTPS, as you choose there. Over HTTP it is not
 encrypted: others in the same network could see what plays and the names in
 your playlists, and someone who can change the network's traffic could
 control RVP in a paired phone's place. Over HTTPS nobody reads along, but the
 phone's browser warns that it does not know RVP's certificate, because RVP
-makes that itself, and it asks again from time to time. The settings page
-shows the certificate's fingerprint to compare. After changing between the
-two, pair the phone again.
+makes that itself, and it asks again from time to time. Compare the
+fingerprint it shows with the one on the settings page: without that,
+someone who can change the network's traffic could still get in between.
+Pair the phone again after changing between the two, or when the router
+gives the computer another address.
+
+![Preferences: Remote Control](docs/images/settings-remote.webp)
 
 **With Unified Remote.** RVP brings its own remote for
-[Unified Remote](https://www.unifiedremote.com), on Windows and Linux. It plays and pauses, seeks, sets the volume, goes to
-the next or previous file and to fullscreen, chooses the audio track and
-the subtitles, changes the speed and plays any entry of your albums.
+[Unified Remote](https://www.unifiedremote.com), on Windows and Linux. It
+plays and pauses, seeks, sets the volume, goes to the next or previous file
+and to fullscreen, chooses the audio track and the subtitles, changes the
+speed and plays any entry of your albums.
 
 1. Install Unified Remote's server on the computer and its app on the
    phone, both on the same network. Remotes such as RVP's need the app's
    paid Full version.
-2. In RVP open Preferences > Remote Control, turn the remote control on
-   and press **Add to Unified Remote**.
+2. In RVP open Preferences > Remote Control. Under "Unified Remote and
+   scripts on this computer" tick **Let remotes control RVP** and press
+   **Add to Unified Remote**.
 3. Choose RVP among the remotes on the phone.
 
-![Preferences: Remote Control](docs/images/settings-remote.webp)
+<img src="docs/images/remote-phone.webp" width="220" alt="RVP's remote in Unified Remote's app on an Android phone">
 
 This way is off until you turn it on too. RVP then listens on your computer
 only and refuses requests without its secret token; the phone talks to
@@ -281,7 +290,7 @@ The screenshots show frames from *Sintel* and *Big Buck Bunny*,
 © Blender Foundation, under the Creative Commons Attribution 3.0 licence
 ([durian.blender.org](https://durian.blender.org),
 [peach.blender.org](https://peach.blender.org)); the subtitle text is
-RVP's own. `tools/screenshots/tour.sh` takes them, except the two of the
+RVP's own. `tools/screenshots/tour.sh` takes them, except those of the
 remote control.
 
 ## License

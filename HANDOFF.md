@@ -15,8 +15,11 @@ twelve interface languages.
 
 Goals U-W and V-W, the Windows parts of U and V, ran on 2026-11-17 from
 WSL on the Windows test VM (`docs/goals/goal-u-status.md` and
-`goal-v-status.md`, "Windows"); no goal is planned after them. The
-`/goal` texts of every goal are in PLAN.md section 10.
+`goal-v-status.md`, "Windows"). Goals AA (M20, PotPlayer's settings) and
+AB (M21, the page for a phone's browser) followed on 2026-12-29 and 30
+(`docs/goals/goal-aa-status.md`, `goal-ab-status.md`; a real phone over
+HTTPS is open); no goal is planned after them. The `/goal` texts of every
+goal are in PLAN.md section 10.
 
 ## Starting on the Ubuntu boot
 
