@@ -503,6 +503,10 @@ def third_party(args, root: Path, folder: str, licence: str, target: str,
     for crate in rust_crates(target):
         name = f"{crate['name']}-{crate['version']}"
         files = licence_files(Path(crate["manifest_path"]).parent)
+        # Some crates have their notice in a source file only.
+        files = files or licence_files(ROOT / "packaging" / "licences" / crate["name"])
+        if not files and not any(known in (crate.get("license") or "") for known in COMMON_NAMES.values()):
+            raise SystemExit(f"{name} has no licence file: put its notice into packaging/licences/{crate['name']}/")
         if files:
             (licences / "rust" / name).mkdir(parents=True)
             for file in files:

@@ -886,7 +886,7 @@ mod tests {
         };
         settings
             .drive_map
-            .insert("Viid".to_owned(), "/mnt/x".to_owned());
+            .insert("Videos".to_owned(), "/mnt/x".to_owned());
         settings
             .drive_map
             .insert("W:".to_owned(), "relative".to_owned());

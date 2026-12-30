@@ -315,7 +315,7 @@ mod tests {
         for text in [
             "Selected codec: H.264 / AVC / MPEG-4 AVC",
             "reconfig to 1920x1080 nv12 bt.709/bt.709/bt.1886/limited/display CL=mpeg2/4/h264",
-            "GL_RENDERER='NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2'",
+            "GL_RENDERER='NVIDIA GeForce RTX 4060/PCIe/SSE2'",
             "Intel(R) UHD Graphics 770 driver 32.0.101.5768",
             "1920x1200@60.000",
             "4.6 (Compatibility Profile) Mesa 26.0.1",
