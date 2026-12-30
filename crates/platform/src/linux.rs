@@ -27,7 +27,7 @@ use zbus::{
     Connection, MatchRule, MessageStream, ObjectPath, OwnedObjectPath, OwnedVariant, Variant,
     connection, interface, message,
 };
-use zruntime::mpmc::{Receiver, Sender, unbounded};
+use zruntime::sync::mpmc::{Receiver, Sender, unbounded};
 
 /// MPRIS's object path.
 const PATH: &str = "/org/mpris/MediaPlayer2";
