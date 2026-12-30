@@ -65,8 +65,18 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
-- The seventh alpha, v0.1.0-alpha.7 (bae4e92, 2026-12-28), is the newest
+- The first beta, v0.1.0-beta.1 (23917bf, 2026-12-30), is the newest
   pre-release on the repository's Releases page, made as the ones before:
+  the page for a phone's browser (M21), PotPlayer's settings (M20), the
+  settings window's pages on demand, seeks that do not hold the window,
+  smoothing while the camera moves, and zbus 6.10.0 (RUSTSEC-2026-0740).
+  Before it went out: `cargo xtask ci`, GitHub's CI, on the Windows VM the
+  update from alpha.7 (installed and portable) and `m3`, `m18`, `m21`,
+  `m20` and `m8` on the release's own files, the whole self-test, `m21`,
+  MPRIS and the awake request on a Fedora 44 desktop, and the .deb's
+  update from alpha.7 on the Ubuntu VM. Open: a real phone over HTTPS.
+- The seventh alpha, v0.1.0-alpha.7 (bae4e92, 2026-12-28), was made as the
+  ones before:
   the video drawn on the render thread and the menus kept and made ready
   (a580510, 8715a33), an end to the tries for a lost audio track in a
   pause, and zbus 6.9.0 (RUSTSEC-2026-0724). Before it went out: `cargo
