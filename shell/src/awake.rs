@@ -3,10 +3,14 @@
 //! `crate::desktop`. Both follow `App::keeps_screen_on`, which honours
 //! "Prevent screen saver during playback".
 //!
-//! libmpv's own windows do this themselves, but RVP renders through the
-//! render API into its own window, so mpv's screen saver handling never
-//! runs. The execution state belongs to the calling thread: it is set and
-//! cleared on the window's thread, which lives until RVP exits.
+//! mpv does this only for a window it owns, and always then: the render API
+//! has none, and with the Direct3D 11 and Vulkan renderers RVP turns it off
+//! on Windows (`stop-screensaver`, `rvp_engine::VideoOutput::Window`), so
+//! the setting decides there with each renderer. Linux's Vulkan window keeps
+//! mpv's own besides the idle inhibit, which needs a D-Bus service that a
+//! bare X11 session may lack. The execution state belongs to the calling
+//! thread: it is set and cleared on the window's thread, which lives until
+//! RVP exits.
 
 /// Whether the execution state asks for the display now.
 #[derive(Default)]

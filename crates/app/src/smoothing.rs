@@ -1447,8 +1447,7 @@ impl App {
                 rife: self.smoothing.runtime.rife.is_some(),
                 // Its frames stay on the Vulkan device of mpv's output.
                 fruc: self.smoothing.fruc
-                    && self.native_video
-                    && self.settings.render.renderer == crate::render::Renderer::Vulkan,
+                    && self.running_renderer == crate::render::Renderer::Vulkan,
                 rife_trt: self.rife_trt_ready(),
             },
             fitting: self.calibration_fitting(width, height, source_fps, display_fps),
@@ -1712,7 +1711,7 @@ impl App {
             }
             // mpv knows the display's rate only when it owns the window.
             let refresh = self.picture.screen.refresh;
-            let fps = if blend && !self.native_video && refresh > 1.0 {
+            let fps = if blend && !self.native_video() && refresh > 1.0 {
                 format!("{refresh:.3}")
             } else {
                 "0".to_owned()
@@ -1838,9 +1837,10 @@ impl App {
 
     /// Looks once, while nothing plays, whether libmpv's FFmpeg has
     /// `fruc_vulkan`: mpv takes libavfilter's filters by name and refuses
-    /// unknown ones when they are added, before any frame.
+    /// unknown ones when they are added, before any frame. OpenGL, chosen
+    /// or in Direct3D 11's place, has no use for it.
     pub(crate) fn probe_fruc(&mut self, engine: &Mpv) {
-        if !self.settings.render.renderer.native_window() {
+        if !self.native_video() {
             return;
         }
         self.smoothing.fruc = engine
@@ -2917,6 +2917,34 @@ mod tests {
             "@rvpsmoothnv12:format=fmt=nv12,@rvpsmoothvk:format=fmt=vulkan,\
              @rvpsmooth:lavfi=[fruc_vulkan=fps=60/1:perf=slow]:hwdec_interop=vulkan"
         );
+    }
+
+    /// Optical Flow's filter runs only on the Vulkan device of mpv's
+    /// output: a renderer changed in the settings runs from the next start
+    /// on, and until then the plan goes by the one that runs.
+    #[test]
+    fn optical_flow_needs_the_running_renderer_to_be_vulkan() {
+        use crate::render::Renderer;
+        let dir = std::env::temp_dir().join(format!("rvp-smoothing-fruc-{}", std::process::id()));
+        let mut app = App::new(crate::Settings::default(), &dir).expect("app");
+        let _ = std::fs::remove_dir_all(&dir);
+        // This libmpv has the filter.
+        app.smoothing.fruc = true;
+        for (chosen, running, runs) in [
+            (Renderer::Vulkan, Renderer::Direct3d11, false),
+            (Renderer::Vulkan, Renderer::OpenGl, false),
+            (Renderer::Vulkan, Renderer::Vulkan, true),
+            (Renderer::Direct3d11, Renderer::Vulkan, true),
+            (Renderer::Direct3d11, Renderer::OpenGl, false),
+        ] {
+            app.settings.render.renderer = chosen;
+            app.set_running_renderer(running);
+            assert_eq!(
+                app.smoothing_facts().engines.fruc,
+                runs,
+                "chosen {chosen:?}, running {running:?}"
+            );
+        }
     }
 
     #[test]

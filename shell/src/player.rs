@@ -24,6 +24,7 @@ use rvp_app::instance::Request;
 use rvp_app::menu::{Command, Live, MenuItem, to_json};
 use rvp_app::pointer::{Button, Context, Cursor, Effect, Focus, ListEffect, Modifiers, Pointer};
 use rvp_app::preferences;
+use rvp_app::render::Renderer;
 use rvp_app::{
     Action, App, Cli, Dirs, KeyChord, ListAction, MouseGesture, Settings, UiRequest,
     WindowGeometry, view,
@@ -1160,25 +1161,30 @@ fn json_string(value: &str) -> String {
     out
 }
 
-/// `--mpv-options=name=value,name=value` for experiments and test runs.
 /// The player core's options: the settings', D4's renderer and the command
 /// line's mpv options last. The renderer is taken here, at start: the
-/// native window (Direct3D 11 or Vulkan) when the settings ask for it and
-/// it can be made (Windows), the render API otherwise.
+/// native window (Direct3D 11 or Vulkan) when the settings ask for it, it
+/// can be made and, for Direct3D 11, the probe found that it works
+/// (`crate::direct3d`); the render API otherwise.
 fn engine_options(
     app: &mut App,
     cli: &Cli,
     messages: &mut Vec<String>,
 ) -> rvp_engine::EngineOptions {
+    let chosen = app.settings.render.renderer;
     let mut window = None;
-    if app.settings.render.renderer.native_window() {
+    if chosen.native_window() && crate::direct3d::works(app, cli) {
         let wid = crate::ffi::bridge::rvp_video_window_create();
         window = i64::try_from(wid).ok().filter(|wid| *wid != 0);
         if window.is_none() {
             messages.push("The video window could not be made: OpenGL is used".to_owned());
         }
     }
-    app.set_native_video(window.is_some());
+    app.set_running_renderer(if window.is_some() {
+        chosen
+    } else {
+        Renderer::OpenGl
+    });
     let mut options = app.engine_options();
     if let Some(wid) = window {
         crate::video::use_window();
@@ -1195,6 +1201,7 @@ fn engine_options(
     options
 }
 
+/// `--mpv-options=name=value,name=value` for experiments and test runs.
 fn extra_mpv_options(cli: &Cli) -> Vec<(String, String)> {
     cli.value("mpv-options")
         .unwrap_or("")

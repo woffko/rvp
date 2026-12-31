@@ -97,6 +97,10 @@
             <translation>O RVP mede quantos quadros por segundo o MVTools e o RIFE geram neste computador em cada predefinição de 480p a 2160p, sobre uma imagem gerada, sem janela nem som, como faz o SVP. Leva de um a três minutos, e a reprodução fica pausada enquanto isso. Depois, cada arquivo começa na melhor predefinição que mantém sua taxa. A medição se repete sozinha quando mudam os processadores, as placas de vídeo, seus drivers ou os mecanismos.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>A suavização de movimento está desativada. A calibração é executada apenas com a suavização ativada: ative primeiro a suavização na página Suavização de movimento.</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>Medições concluídas: %1; restantes: até %2</translation>
         </message>

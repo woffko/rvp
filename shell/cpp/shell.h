@@ -223,6 +223,7 @@ void rvp_language_fonts(rust::Str code);
 std::size_t rvp_main_window_id();
 std::size_t rvp_video_window_create();
 void rvp_video_window_close();
+rust::String rvp_direct3d_probe();
 void rvp_confine_cursor(bool on);
 void rvp_crash_test();
 void rvp_set_env(rust::Str name, rust::Str value);

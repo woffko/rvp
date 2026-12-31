@@ -97,6 +97,10 @@
             <translation>RVP 會在一張產生的畫面上（不開視窗、不出聲音）測量 MVTools 與 RIFE 在這台電腦上以 480p 到 2160p 的每個預設集每秒能產生多少影格，做法與 SVP 相同。測量需要一到三分鐘，期間播放會暫停。之後每個檔案都從能維持其速率的最佳預設集開始。處理器、顯示卡、其驅動程式或引擎變更時，RVP 會自動重新測量。</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>動態平滑已關閉。校準只會在平滑開啟時執行：請先在「動態平滑」頁面開啟平滑。</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>已完成 %1，最多剩 %2</translation>
         </message>

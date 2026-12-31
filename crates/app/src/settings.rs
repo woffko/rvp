@@ -12,6 +12,13 @@ use crate::input::{Bindings, KeyChord, MouseGesture};
 use crate::normalizer::Normalizer;
 use crate::video::{Color, Deinterlace, Shaders, VapourSynth, VideoEffect};
 
+/// mpv's `hwdec` in new settings (D27), and in place of one that is no
+/// decoder's name. Windows' frames stay on the graphics card, where the
+/// Direct3D 11 renderer ([`crate::render::Renderer::default`]) takes them;
+/// what needs them in memory (SVP, RVP's own filters) still gets the
+/// copy-back variant (`App::effective_hwdec`).
+pub const DEFAULT_HWDEC: &str = if cfg!(windows) { "auto" } else { "auto-copy" };
+
 /// RVP's settings.
 // Each flag is an independent option as the settings file stores it.
 #[allow(clippy::struct_excessive_bools)]
@@ -21,7 +28,7 @@ pub struct Settings {
     /// The `.dsf` skin to load. Unset: RVP Default, the skin built into
     /// RVP.
     pub skin: Option<PathBuf>,
-    /// mpv `hwdec`.
+    /// mpv `hwdec` ([`DEFAULT_HWDEC`]).
     pub hwdec: String,
     /// SVP 4 Manager may attach to RVP (SVP mode, with `ipc_server`): off
     /// by default (the owner, 2026-11-12), when RVP opens no endpoint and
@@ -188,7 +195,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             skin: None,
-            hwdec: "auto-copy".to_owned(),
+            hwdec: DEFAULT_HWDEC.to_owned(),
             svp_enabled: false,
             ipc_server: rvp_engine::default_ipc_server().to_owned(),
             seek_seconds: [5.0, 30.0, 60.0, 300.0],
@@ -332,8 +339,32 @@ mod tests {
     fn missing_fields_take_defaults() {
         let settings: Settings = serde_json::from_str(r#"{ "volume-step": 2 }"#).expect("parses");
         assert!((settings.volume_step - 2.0).abs() < f64::EPSILON);
-        assert_eq!(settings.hwdec, "auto-copy");
+        assert_eq!(settings.hwdec, DEFAULT_HWDEC);
+        assert_eq!(settings.render, crate::render::RenderSettings::default());
         assert!(settings.remember_positions);
+    }
+
+    /// D27: Windows' defaults leave the frames on the graphics card, for
+    /// the Direct3D 11 renderer; Linux copies them back, for OpenGL.
+    #[test]
+    fn new_settings_decode_for_their_renderer() {
+        use crate::render::Renderer;
+        let settings = Settings::default();
+        let expected = if cfg!(windows) {
+            ("auto", Renderer::Direct3d11)
+        } else {
+            ("auto-copy", Renderer::OpenGl)
+        };
+        assert_eq!(
+            (settings.hwdec.as_str(), settings.render.renderer),
+            expected
+        );
+        // Settings written before keep what they say, on both systems.
+        let kept: Settings =
+            serde_json::from_str(r#"{ "hwdec": "auto-copy", "render": { "renderer": "opengl" } }"#)
+                .expect("parses");
+        assert_eq!(kept.hwdec, "auto-copy");
+        assert_eq!(kept.render.renderer, Renderer::OpenGl);
     }
 
     #[test]

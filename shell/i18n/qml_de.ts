@@ -97,6 +97,10 @@
             <translation>RVP misst, wie viele Bilder pro Sekunde MVTools und RIFE auf diesem Computer in jeder Qualitätsstufe von 480p bis 2160p erzeugen, an einem generierten Testbild ohne Fenster und Ton, wie SVP es tut. Das dauert ein bis drei Minuten, und die Wiedergabe pausiert dafür. Danach beginnt jede Datei mit der besten Qualitätsstufe, die ihre Bildrate hält. RVP misst von selbst erneut, wenn sich Prozessoren, Grafikkarten, deren Treiber oder die Engines ändern.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Die Bewegungsglättung ist ausgeschaltet. Die Kalibrierung läuft nur bei eingeschalteter Glättung: Schalten Sie zuerst die Glättung auf der Seite „Bewegungsglättung“ ein.</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>%1 erledigt, höchstens %2 übrig</translation>
         </message>

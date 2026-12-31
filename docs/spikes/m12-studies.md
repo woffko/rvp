@@ -209,6 +209,17 @@ taken when RVP starts); OpenGL stays the default. The Direct3D 11 renderer
 - When mpv's output cannot start, the window stays empty and RVP says so
   once per file; OpenGL is the way back.
 
+2026-12-30: for new settings on Windows the default is Direct3D 11 now,
+with hardware decoding without copy-back (D27 in `docs/PLAN.md`). While
+other programs loaded the processors, the OpenGL picture lost frames or
+stood still in 149 of the 212 seconds in which the window's thread was
+held up for 80 ms or more, and Direct3D 11's in none of 43. The cause is
+not established: OpenGL's frames wait for the window's thread for 20 ms
+at most (`frame_ready` in `shell/src/video.rs`), so the load may have held
+up both. RVP first tries whether Direct3D 11 works
+(`shell/cpp/direct3d.cpp`, `shell/src/direct3d.rs`) and draws with OpenGL
+for that run when it does not. Linux keeps OpenGL.
+
 What it cannot do: exclusive fullscreen (the swapchain's window is a child,
 not a top-level window), and RVP's layers show over black rather than over
 the picture. On Linux a foreign child window works on X11 only, not on

@@ -97,6 +97,10 @@
             <translation>RVP は、MVTools と RIFE がこのコンピューターで 1 秒あたり何フレームを作れるかを、480p から 2160p までの各プリセットで測定します。SVP と同様に、ウィンドウも音もない生成画像を使います。所要時間は 1 分から 3 分で、その間は再生が一時停止します。測定後、各ファイルはフレームレートを維持できる最良のプリセットで始まります。プロセッサー、グラフィックスカード、それらのドライバー、またはエンジンが変わると、自動的に再測定します。</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>モーションスムージングはオフです。性能測定は、スムージングがオンのときだけ実行されます。先に「モーションスムージング」ページでスムージングをオンにしてください。</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>%1 完了、残り最大 %2</translation>
         </message>

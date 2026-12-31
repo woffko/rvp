@@ -14,6 +14,9 @@ Window {
     required property Player player
     required property Window owner
     property var status: ({})
+    // Motion smoothing is off, which alone keeps a run from starting.
+    readonly property bool needsSmoothing: status.smoothing === false && status.state !== "running"
+                                           && status.state !== "unavailable"
 
     width: 560
     height: 440
@@ -71,6 +74,13 @@ Window {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes one to three minutes, and playback pauses for it. Each file then starts at the best preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.")
+        }
+        // No run starts then, not with Start either (App::calibration_due).
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: calibration.needsSmoothing
+            text: qsTr("Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.")
         }
         Label {
             Layout.fillWidth: true

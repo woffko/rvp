@@ -69,6 +69,11 @@ pub mod bridge {
         fn rvp_video_window_create() -> usize;
         /// Closes the video window and ends its thread (after mpv quit).
         fn rvp_video_window_close();
+        /// Whether Direct3D 11 works here (`cpp/direct3d.cpp`,
+        /// `crate::direct3d`): `ok<TAB>` and what works, or `no<TAB>` and
+        /// why not. Any thread may call it once the application object
+        /// exists; a driver may hold it up.
+        fn rvp_direct3d_probe() -> String;
         /// Keeps the mouse pointer on the main window's display (`true`) or
         /// lets it go (Windows' ClipCursor; nothing elsewhere).
         fn rvp_confine_cursor(on: bool);

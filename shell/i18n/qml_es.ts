@@ -97,6 +97,10 @@
             <translation>RVP mide cuántos fotogramas por segundo generan MVTools y RIFE en este equipo con cada preajuste, de 480p a 2160p, sobre una imagen generada, sin ventana ni sonido, como hace SVP. Tarda de uno a tres minutos y la reproducción se pausa mientras tanto. Después, cada archivo empieza con el mejor preajuste que mantiene su velocidad de fotogramas. RVP vuelve a medir por sí solo cuando cambian los procesadores, las tarjetas gráficas, sus controladores o los motores.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>El suavizado de movimiento está desactivado. La calibración solo se ejecuta cuando está activado: actívelo primero en la página “Suavizado de movimiento”.</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>Completado: %1; quedan %2 como máximo</translation>
         </message>

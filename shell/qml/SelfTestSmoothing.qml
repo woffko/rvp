@@ -161,6 +161,10 @@ Item {
             t.check("calibration_window_opens", calibration && calibration.visible
                         && ["waiting", "unavailable"].indexOf(calibration.status.state) >= 0,
                     calibration ? JSON.stringify(calibration.status) : "no window")
+            // Smoothing is off by now, and the window says that it must be on.
+            t.check("calibration_asks_for_smoothing", calibration && calibration.status.smoothing === false
+                        && calibration.needsSmoothing === (calibration.status.state !== "unavailable"),
+                    calibration ? "needs smoothing " + calibration.needsSmoothing : "no window")
             if (calibration)
                 calibration.close()
             // The Log page is a group of its own.

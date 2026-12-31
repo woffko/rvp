@@ -241,7 +241,12 @@ impl Settings {
     }
 
     fn validate_texts(&mut self, notes: &mut Vec<String>) {
-        plain(&mut self.hwdec, "auto-copy", "hwdec", notes);
+        plain(
+            &mut self.hwdec,
+            crate::settings::DEFAULT_HWDEC,
+            "hwdec",
+            notes,
+        );
         plain(&mut self.audio_device, "auto", "audio-device", notes);
         one_of(
             &mut self.video_sync,
@@ -900,7 +905,7 @@ mod tests {
         );
         assert!((settings.seek_seconds[1] - 0.1).abs() < 1e-9);
         assert_eq!(settings.video_sync, "audio");
-        assert_eq!(settings.hwdec, "auto-copy");
+        assert_eq!(settings.hwdec, Settings::default().hwdec);
         assert_eq!(settings.subtitle_languages, "en,ru");
         assert_eq!(
             settings.drive_map.keys().collect::<Vec<_>>(),
@@ -980,7 +985,7 @@ mod tests {
         let (imported, notes) = import(&file).expect("import");
         assert!((imported.volume_step - 0.1).abs() < 1e-9);
         assert!((imported.normalizer.level - 50.0).abs() < 1e-9);
-        assert_eq!(imported.hwdec, "auto-copy");
+        assert_eq!(imported.hwdec, Settings::default().hwdec);
         assert_eq!(
             imported.drive_map.get("Q:").map(String::as_str),
             Some("/mnt/q")

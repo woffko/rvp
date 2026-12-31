@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use rvp_engine::{
     EndReason, Engine, EngineEvent, EngineOptions, PlayerModel, PropertyId, Seek, TrackKind,
+    VideoOutput,
 };
 
 /// 96x72, 10 fps H.264 with an Opus tone; 60 s long.
@@ -562,6 +563,24 @@ fn per_file_options_reach_mpv_with_commas_intact() {
     let protocols = player.engine.protocols();
     assert!(protocols.iter().any(|p| p == "file"), "{protocols:?}");
     println!("status protocols={}", protocols.join(","));
+}
+
+/// In a window of its own mpv keeps the display on by itself. RVP turns
+/// that off on Windows alone, where it asks the system itself; on Linux it
+/// may find no D-Bus service to ask.
+#[test]
+fn mpvs_window_keeps_the_display_on_by_itself_except_on_windows() {
+    // Nothing plays, so mpv opens no output and never uses the number.
+    let engine = Engine::new(&EngineOptions {
+        video: VideoOutput::Window(1),
+        ..EngineOptions::headless()
+    })
+    .expect("libmpv starts");
+    let expected = if cfg!(windows) { "no" } else { "yes" };
+    assert_eq!(
+        engine.get_text("stop-screensaver").as_deref(),
+        Some(expected)
+    );
 }
 
 #[test]

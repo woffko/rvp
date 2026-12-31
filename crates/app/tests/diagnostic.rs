@@ -8,6 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rvp_app::log::{self, Level};
+use rvp_app::render::Renderer;
 use rvp_app::{App, Settings, diagnostic};
 use rvp_engine::{Engine, EngineOptions, PropertyId};
 
@@ -93,6 +94,14 @@ fn it_names_nothing_of_the_users() {
         ..Settings::default()
     };
     let mut app = App::new(settings, &root.join("state")).expect("app");
+    // Direct3D 11's fallback, as the shell keeps it before the log opens:
+    // whole here, where it says why another renderer draws.
+    app.settings.render.renderer = Renderer::Direct3d11;
+    app.set_running_renderer(Renderer::OpenGl);
+    app.keep_line(
+        Level::Warning,
+        "Direct3D 11 does not work here: no flip-model swapchain (0x887a0022)".to_owned(),
+    );
     app.start(&engine, &[movie.display().to_string()])
         .expect("start");
     assert_eq!(app.log_file(), file);
@@ -132,6 +141,8 @@ fn it_names_nothing_of_the_users() {
     for wanted in [
         "RVP ",
         "diagnostic log: it names no files",
+        "video: renderer OpenGl (drawn by the window; the settings name Direct3d11), hwdec ",
+        "WARN  Direct3D 11 does not work here: no flip-model swapchain (0x887a0022)",
         "file: one was loaded",
         "video: 96x72, 10.000 fps",
         "mpv [vd] ",

@@ -438,9 +438,9 @@ pub struct App {
     /// mpv's own downscaler and chroma scaler, read before RVP sets its
     /// (`App::apply_render`).
     pub(crate) render_defaults: Option<[String; 2]>,
-    /// mpv draws into the Direct3D 11 renderer's window (set by the shell
-    /// before the engine starts; `render.renderer` is the wish).
-    pub(crate) native_video: bool,
+    /// The renderer that runs (set by the shell before the engine starts;
+    /// `render.renderer` is the wish, `App::running_renderer`).
+    pub(crate) running_renderer: crate::render::Renderer,
     /// The Direct3D 11 video processor's entry last put in the chain: a
     /// new video or display size changes the chain only when it changes.
     pub(crate) processor_entry: std::cell::RefCell<Option<String>>,
@@ -620,7 +620,7 @@ impl App {
             clock: None,
             interface_languages: Vec::new(),
             render_defaults: None,
-            native_video: false,
+            running_renderer: crate::render::Renderer::OpenGl,
             processor_entry: std::cell::RefCell::new(None),
             gpu: crate::gpu_power::Budget::default(),
             smoothing: crate::smoothing::Smoothing::default(),
@@ -743,7 +743,7 @@ impl App {
         let (builtin_scripts, controller) = crate::controller::engine_options(
             &settings.controller,
             &self.mpv_folder(),
-            self.native_video,
+            self.native_video(),
         );
         options.builtin_scripts = builtin_scripts;
         options.optional.extend(controller);
@@ -829,6 +829,7 @@ impl App {
         if let Some(error) = self.apply_log(engine) {
             self.warnings.push(error);
         }
+        self.write_kept_lines();
         if let Some(volume) = self.settings.audio.startup_volume {
             engine.set_volume(crate::volume::mpv_volume(volume))?;
         }

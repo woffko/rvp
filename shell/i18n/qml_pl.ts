@@ -97,6 +97,10 @@
             <translation>RVP mierzy, ile klatek na sekundę tworzą MVTools i RIFE na tym komputerze w każdym profilu od 480p do 2160p, na generowanym obrazie, bez okna i dźwięku, tak jak SVP. Trwa to od jednej do trzech minut, a odtwarzanie jest na ten czas wstrzymywane. Potem każdy plik zaczyna od najlepszego profilu, który utrzymuje jego częstotliwość. Pomiar powtarza się sam, gdy zmienią się procesory, karty graficzne, ich sterowniki lub silniki.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Wygładzanie ruchu jest wyłączone. Kalibracja działa tylko wtedy, gdy jest ono włączone: najpierw włącz je na stronie „Wygładzanie ruchu”.</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>ukończono %1, pozostało najwyżej %2</translation>
         </message>

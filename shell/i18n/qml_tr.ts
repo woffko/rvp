@@ -97,6 +97,10 @@
             <translation>RVP, MVTools ve RIFE motorlarının bu makinede 480p'den 2160p'ye kadar her ön ayarda saniyede kaç kare ürettiğini SVP gibi, pencere ve ses olmadan, üretilmiş bir görüntü üzerinde ölçer. Bu bir ile üç dakika sürer ve bu sırada oynatma duraklar. Ardından her dosya, kare hızını koruyan en iyi ön ayarla başlar. İşlemciler, ekran kartları, sürücüleri ya da motorlar değiştiğinde RVP kendiliğinden yeniden ölçer.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Hareket yumuşatma kapalı. Kalibrasyon yalnızca yumuşatma açıkken çalışır: önce Hareket yumuşatma sayfasında yumuşatmayı açın.</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>%1 tamamlandı, en çok %2 kaldı</translation>
         </message>

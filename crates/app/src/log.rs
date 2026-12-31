@@ -300,6 +300,13 @@ pub fn report(level: Level, text: &str) {
     write(level, text);
 }
 
+/// [`report`] for a line of [`write_plain`]'s kind.
+#[track_caller]
+pub fn report_plain(level: Level, text: &str) {
+    eprintln!("rvp: {text}");
+    write_plain(level, text);
+}
+
 /// The local time's offset from UTC (the window's clock gives it; without
 /// a window the times are UTC).
 pub fn set_utc_offset(seconds: i32) {
@@ -575,6 +582,8 @@ pub(crate) struct LogState {
     counts: Option<Counts>,
     /// The file's video was described.
     video_told: bool,
+    /// Lines of the start, made before the log opened ([`App::keep_line`]).
+    kept: Vec<(Level, String)>,
 }
 
 impl App {
@@ -624,6 +633,42 @@ impl App {
         None
     }
 
+    /// A line of RVP's start for the log, which opens only with
+    /// [`App::start`]: written then. It is made of RVP's own words and
+    /// numbers ([`write_plain`]).
+    pub fn keep_line(&mut self, level: Level, text: String) {
+        self.log.kept.push((level, text));
+    }
+
+    /// Writes the lines kept for the log now that it is open, a problem's
+    /// to the standard error too ([`report`]).
+    pub(crate) fn write_kept_lines(&mut self) {
+        for (level, text) in std::mem::take(&mut self.log.kept) {
+            if level <= Level::Warning {
+                report_plain(level, &text);
+            } else {
+                write_plain(level, &text);
+            }
+        }
+    }
+
+    /// The video output for the log: the renderer that runs, and the one
+    /// the settings name where that is another (it could not run here, or
+    /// it was changed and waits for the next start).
+    fn renderer_text(&self) -> String {
+        let (runs, chosen) = (self.running_renderer(), self.settings.render.renderer);
+        let place = if self.native_video() {
+            "mpv's own window"
+        } else {
+            "drawn by the window"
+        };
+        if runs == chosen {
+            format!("{runs:?} ({place})")
+        } else {
+            format!("{runs:?} ({place}; the settings name {chosen:?})")
+        }
+    }
+
     /// The first lines of a log: RVP, the machine and what plays video.
     fn log_opened(&self) {
         let offset = UTC_OFFSET.load(Ordering::Relaxed);
@@ -655,13 +700,8 @@ impl App {
         write_plain(
             Level::Info,
             &format!(
-                "video: renderer {:?} ({}), hwdec {}, video-sync {}, {}; smoothing {}: {} {} at {}, motion compensation up to {}p, steps down after {}; here: {}",
-                settings.render.renderer,
-                if self.native_video {
-                    "mpv's own window"
-                } else {
-                    "drawn by the window"
-                },
+                "video: renderer {}, hwdec {}, video-sync {}, {}; smoothing {}: {} {} at {}, motion compensation up to {}p, steps down after {}; here: {}",
+                self.renderer_text(),
                 settings.hwdec,
                 settings.video_sync,
                 // The window tells the screen after the log opens at start.

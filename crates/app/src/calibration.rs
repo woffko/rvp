@@ -1021,8 +1021,9 @@ impl App {
 
     /// The calibration for the settings window: its state, date, the
     /// largest size each engine and preset keeps at 60 frames a second
-    /// (`height` 0: below 480p), the engines that did not run, and the
-    /// progress of a run.
+    /// (`height` 0: below 480p), the engines that did not run, the
+    /// progress of a run, and whether motion smoothing is on (`smoothing`):
+    /// no run starts while it is off, not even one asked for.
     #[must_use]
     pub fn calibration_status(&self) -> serde_json::Value {
         let state = &self.calibration;
@@ -1078,6 +1079,7 @@ impl App {
             "left": state.progress.1,
             "current": state.current,
             "playing": self.model.playing(),
+            "smoothing": self.settings.smoothing.enabled,
         })
     }
 }
@@ -1299,6 +1301,23 @@ mod tests {
         // Asked for: every engine again.
         app.calibration.asked = true;
         assert!(app.calibration_alone().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The calibration window says why no run starts, not even with Start:
+    /// motion smoothing is off, as it is in new settings.
+    #[test]
+    fn the_status_says_whether_smoothing_is_on() {
+        let dir =
+            std::env::temp_dir().join(format!("rvp-calibration-status-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut app = App::new(crate::Settings::default(), &dir).expect("app");
+        app.set_hardware("cpu; cards".to_owned());
+        assert_eq!(app.calibration_status()["smoothing"], false);
+        app.calibration.asked = true;
+        assert!(!app.calibration_due());
+        app.settings.smoothing.enabled = true;
+        assert_eq!(app.calibration_status()["smoothing"], true);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

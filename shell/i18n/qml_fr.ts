@@ -97,6 +97,10 @@
             <translation>RVP mesure combien d'images par seconde MVTools et RIFE produisent sur cette machine à chaque préréglage, de 480p à 2160p, sur une image générée, sans fenêtre ni son, comme le fait SVP. Cela prend une à trois minutes, et la lecture est mise en pause pendant ce temps. Chaque fichier démarre ensuite au meilleur préréglage qui tient sa fréquence. La mesure se refait d'elle-même quand les processeurs, les cartes graphiques, leurs pilotes ou les moteurs changent.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Le lissage du mouvement est désactivé. Le calibrage ne s'exécute que lorsque le lissage est activé : activez d'abord le lissage sur la page « Lissage du mouvement ».</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>Effectué : %1, restant : %2 au plus</translation>
         </message>

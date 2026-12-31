@@ -97,6 +97,10 @@
             <translation>RVP는 SVP처럼 창과 소리 없이 생성한 영상으로, MVTools와 RIFE가 480p부터 2160p까지 각 프리셋에서 이 컴퓨터로 초당 몇 프레임을 만드는지 측정합니다. 1~3분이 걸리며 그동안 재생이 일시 정지됩니다. 이후 각 파일은 프레임 속도를 유지하는 가장 좋은 프리셋으로 시작합니다. 프로세서, 그래픽 카드, 드라이버 또는 엔진이 바뀌면 자동으로 다시 측정합니다.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>모션 스무딩이 꺼져 있습니다. 캘리브레이션은 스무딩이 켜져 있을 때만 실행됩니다. 먼저 “모션 스무딩” 페이지에서 스무딩을 켜십시오.</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>%1 완료, 최대 %2 남음</translation>
         </message>

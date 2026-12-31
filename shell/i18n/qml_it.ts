@@ -97,6 +97,10 @@
             <translation>RVP misura quanti fotogrammi al secondo MVTools e RIFE producono su questo computer con ogni preset da 480p a 2160p, su un'immagine generata, senza finestra né audio, come fa SVP. Richiede da uno a tre minuti e intanto la riproduzione resta in pausa. Ogni file parte poi dal preset migliore che ne mantiene la frequenza. La misurazione si ripete da sola quando cambiano i processori, le schede video, i loro driver o i motori.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Il movimento fluido è disattivato. La calibrazione parte solo quando è attivo: attivalo prima nella pagina «Movimento fluido».</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>Completato: %1, mancano al massimo %2</translation>
         </message>

@@ -331,6 +331,14 @@ impl Engine {
                     // it from mpv's) and RVP hides it itself.
                     init.set_option("input-cursor", "no")?;
                     init.set_option("cursor-autohide", "no")?;
+                    // mpv keeps the display on by itself in a window it
+                    // owns, whatever RVP's setting says. On Windows RVP asks
+                    // the system instead (the shell's `awake`), as the
+                    // setting says. On Linux RVP's own way needs a D-Bus
+                    // service that a bare X11 session may lack: mpv's stays.
+                    if cfg!(windows) {
+                        init.set_option("stop-screensaver", "no")?;
+                    }
                 }
             }
             if options.audio == AudioOutput::Null {

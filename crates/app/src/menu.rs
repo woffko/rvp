@@ -1448,16 +1448,14 @@ impl App {
         items
     }
 
-    /// The video output that runs: the renderer is taken at start, so the
-    /// window's kind tells it (a changed setting waits for the next start).
+    /// The video output that runs, not the one the settings name: a changed
+    /// setting waits for the next start, and OpenGL runs where Direct3D 11
+    /// does not work.
     fn video_output(&self) -> &'static str {
-        if !self.native_video {
-            return "libmpv render API (OpenGL)";
-        }
-        match self.settings.render.renderer {
-            crate::render::Renderer::Vulkan => "gpu-next in RVP's window (Vulkan)",
+        match self.running_renderer {
+            crate::render::Renderer::OpenGl => "libmpv render API (OpenGL)",
             crate::render::Renderer::Direct3d11 => "gpu-next in RVP's window (Direct3D 11)",
-            crate::render::Renderer::OpenGl => "gpu-next in RVP's window",
+            crate::render::Renderer::Vulkan => "gpu-next in RVP's window (Vulkan)",
         }
     }
 
@@ -1865,11 +1863,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rvp-menu-output-{}", std::process::id()));
         let mut app = App::new(crate::Settings::default(), &dir).expect("app");
         assert_eq!(app.video_output(), "libmpv render API (OpenGL)");
-        app.native_video = true;
-        app.settings.render.renderer = crate::render::Renderer::Vulkan;
+        app.set_running_renderer(crate::render::Renderer::Vulkan);
         assert_eq!(app.video_output(), "gpu-next in RVP's window (Vulkan)");
-        app.settings.render.renderer = crate::render::Renderer::Direct3d11;
+        app.set_running_renderer(crate::render::Renderer::Direct3d11);
         assert_eq!(app.video_output(), "gpu-next in RVP's window (Direct3D 11)");
+        // The setting is another's: Direct3D 11 did not work here.
+        app.settings.render.renderer = crate::render::Renderer::Direct3d11;
+        app.set_running_renderer(crate::render::Renderer::OpenGl);
+        assert_eq!(app.video_output(), "libmpv render API (OpenGL)");
         // Vulkan's filters, SVP's and the user's own go to their pages.
         assert_eq!(
             filter_page(Some("rvpsmoothvk"), true),

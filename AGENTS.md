@@ -231,10 +231,12 @@ smoothing for users without SVP, after a study of the engines.
   (2026-12-26). Only a frame that the skin's parts wait for goes through
   the window's thread, for 20 ms at most: whether it came in time shows in
   the frames begun (`BEGUN`), never in those drawn, since mpv's render call
-  returns only at the frame's time. A repaint is `synced` only where new
-  frames come (no song's cover, no native video window), or it waits for
-  the 150 ms timer; `--selftest=playback` counts those
-  (`skin_drawn_with_the_video`).
+  returns only at the frame's time. Under other programs' load OpenGL
+  still lost frames in 149 of the 212 seconds in which that thread was
+  held up for 80 ms or more (D27); why is not established. A repaint is
+  `synced` only where new frames come (no song's cover, no native video
+  window), or it waits for the 150 ms timer; `--selftest=playback` counts
+  those (`skin_drawn_with_the_video`).
 - A menu keeps its object and its window from one opening to the next
   (`Menus.qml` `kept`, `refresh`): only texts, keys and marks change where
   the items stay the same, and a submenu follows when it opens. A window
@@ -463,16 +465,28 @@ smoothing for users without SVP, after a study of the engines.
 - The VapourSynth runtime is chosen before any thread starts
   (`point_at_vapoursynth` sets `VSSCRIPT_PATH` through `rvp_set_env`); do
   not set environment variables later or from Rust (`set_var` is unsafe).
-- The Direct3D 11 renderer (M12, D4, `render.renderer`, taken at start):
-  mpv's `gpu-next` draws into a disabled native child window that its own
-  thread owns (`shell/cpp/video_window.cpp`; the GUI thread waits on mpv,
-  mpv's threads message their window's parent). QML places it from
+- The Direct3D 11 renderer (M12, D4, `render.renderer`, taken at start;
+  since D27 what new settings on Windows name, with `hwdec` "auto"; Linux
+  keeps "opengl" and "auto-copy"): mpv's `gpu-next` draws into a disabled
+  native child window that its own thread owns
+  (`shell/cpp/video_window.cpp`; the GUI thread waits on mpv, mpv's
+  threads message their window's parent). QML places it from
   `videoWindowPlace` and cuts holes for layers over the video; dialogs
   over it need `popupType: Tools.native_video ? Popup.Window : Popup.Item`.
   Window geometry goes through `setWindowGeometry` (one `setGeometry`:
   Windows reports changes late, so separate x/width writes undo each
   other). The VM's session 0 makes no swapchain: the picture is checked
-  on the host.
+  on the host. Before mpv starts RVP tries it (`shell/src/direct3d.rs`,
+  `shell/cpp/direct3d.cpp`: a hardware device and a flip-model swapchain
+  on a hidden window, on a thread started after the application object,
+  whose DPI awareness no window may precede); without an answer in 2 s,
+  or with a bad one, that run draws with OpenGL, the log has one warning
+  with the reason and the setting stays. So the VM's self-tests run with
+  OpenGL unless the renderer's own (`--selftest=direct3d11`) skips the
+  probe, and a host script that means OpenGL must name it in its
+  settings. What depends on mpv's output asks `App::running_renderer`
+  (or `native_video`), never the setting. mpv's own OSD shows notices
+  only while a video plays: without one `Main.qml` draws them.
 - The GPU power budget (D17, `crates/app/src/gpu_power.rs`): the cards
   are read while a file plays, on a thread of the shell's
   (`shell/src/gpu_power.rs`; `shell/cpp/gpu_power.cpp` loads NVML from

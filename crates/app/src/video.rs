@@ -796,18 +796,12 @@ impl App {
         !self.video_filters().is_empty() || crate::svp::svp_mode(&self.settings)
     }
 
-    /// mpv draws into the Direct3D 11 renderer's window: the shell says so
-    /// before the engine starts.
-    pub fn set_native_video(&mut self, on: bool) {
-        self.native_video = on;
-    }
-
     /// True when the Direct3D 11 video processor would run (GPU Super
-    /// Resolution, RTX Video HDR): only on Direct3D 11 frames, so with the
-    /// Direct3D 11 renderer, hardware decoding and nothing that needs the
-    /// frames in memory (RVP's filters, SVP).
+    /// Resolution, RTX Video HDR): only on Direct3D 11 frames, so while the
+    /// Direct3D 11 renderer runs, with hardware decoding and nothing that
+    /// needs the frames in memory (RVP's filters, SVP).
     pub(crate) fn processor_wanted(&self) -> bool {
-        self.native_video
+        self.running_renderer == crate::render::Renderer::Direct3d11
             && self.settings.render.wants_processor()
             && self.settings.hwdec.trim() != "no"
             && !self.needs_copy_back()

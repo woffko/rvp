@@ -97,6 +97,10 @@
             <translation>RVP измеряет, сколько кадров в секунду дают на этой машине MVTools и RIFE на каждой предустановке от 480p до 2160p, на сгенерированной картинке без окна и звука, как SVP. Это занимает от одной до трёх минут, воспроизведение на это время ставится на паузу. Затем каждый файл начинается с лучшей предустановки, которая держит его частоту. Измерение повторяется само при смене процессоров, видеокарт, их драйверов или движков.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Сглаживание движения выключено. Калибровка работает, только когда оно включено: сначала включите его на странице «Сглаживание движения».</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>готово %1, осталось не больше %2</translation>
         </message>

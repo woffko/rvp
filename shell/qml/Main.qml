@@ -1777,9 +1777,12 @@ Window {
         readonly property string v: root.osdLook.v || "top"
         readonly property int marginX: root.osdLook.right !== undefined ? root.osdLook.right : 16
         readonly property int marginY: root.osdLook.top !== undefined ? root.osdLook.top : 12
-        // mpv shows it over the Direct3D 11 renderer's window, and in the
-        // picture when the page says so.
-        visible: player.osd !== "" && !player.native_video && root.osdLook.video !== true
+        // mpv shows it over its own window (the Direct3D 11 and Vulkan
+        // renderers), and in the picture when the page says so. Without a
+        // video mpv has nothing to draw on: the window shows it then.
+        readonly property bool byMpv: player.has_video
+                                      && (player.native_video || root.osdLook.video === true)
+        visible: player.osd !== "" && !byMpv
         z: 20
         x: player.video_rect.x + (h === "left" ? marginX : h === "right" ? player.video_rect.width - width - marginX
                                                       : (player.video_rect.width - width) / 2)
@@ -1792,7 +1795,12 @@ Window {
             if (text === "")
                 return
             osdTimer.restart()
-            if (player.native_video || root.osdLook.video === true)
+            if (byMpv)
+                player.mpv_osd(text, osdTimer.interval)
+        }
+        // A video that starts under a notice covers the window's text.
+        onByMpvChanged: {
+            if (byMpv && text !== "" && osdTimer.running)
                 player.mpv_osd(text, osdTimer.interval)
         }
         Timer {
@@ -2038,7 +2046,8 @@ Window {
     //                         --mpv-log=FILE and --mpv-options=log-file=FILE
     //                         (mpv's errors say whether each compiled)
     //   --selftest=direct3d11 D4's renderer (render.renderer "direct3d11"
-    //                         in the settings, Windows; =vulkan with
+    //                         in the settings, Windows, taken without the
+    //                         probe of src/direct3d.rs; =vulkan with
     //                         "vulkan", also Linux's X11 window): mpv's
     //                         native video window, its place, holes and
     //                         fullscreen
@@ -2613,7 +2622,8 @@ Window {
             // A second for the picture to settle in the window.
             if (Date.now() - t.stepStarted < 1000)
                 break
-            t.seesVideo = root.checkPicture("picture_upright", "upright", s, false)
+            // The grabs hold no picture of mpv's own window.
+            t.seesVideo = root.checkPicture("picture_upright", "upright", s, player.native_video)
             // The pointer over the picture changes nothing.
             player.mouse_move(player.video_rect.x + player.video_rect.width / 2,
                               player.video_rect.y + player.video_rect.height / 2)

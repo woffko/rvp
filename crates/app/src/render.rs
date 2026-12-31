@@ -17,6 +17,12 @@
 //! Direct3D 11 or with Vulkan. Vulkan output is what M18's NVIDIA Optical
 //! Flow smoothing needs (its frames stay on the GPU, D18); Direct3D 11's
 //! video processor (GPU Super Resolution, RTX Video HDR) needs Direct3D 11.
+//!
+//! New settings name Direct3D 11 on Windows and OpenGL on Linux (D27). The
+//! setting is the wish for the next start; what runs is
+//! [`App::running_renderer`], which the shell tells before mpv starts:
+//! OpenGL where Direct3D 11 does not work (`shell/src/direct3d.rs`) or the
+//! window could not be made. What depends on mpv's output asks the latter.
 
 use rvp_engine::Engine;
 use serde::{Deserialize, Serialize};
@@ -70,10 +76,9 @@ pub const DEINTERLACERS: &[&str] = &["", "bwdif", "yadif", "w3fdif"];
 pub const FIELD_ORDERS: &[&str] = &["auto", "top", "bottom"];
 
 /// The video renderer (`render.renderer`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Renderer {
     /// mpv's `gpu` renderer through the render API, drawn by Qt Quick.
-    #[default]
     #[serde(rename = "opengl")]
     OpenGl,
     /// mpv's `gpu-next` with Direct3D 11 in a native window (Windows).
@@ -85,6 +90,19 @@ pub enum Renderer {
     Vulkan,
 }
 
+impl Default for Renderer {
+    /// What new settings name (D27): Direct3D 11 on Windows, where its
+    /// picture lost no frame in the seconds in which other programs' load
+    /// held the window's thread up and OpenGL's did, and OpenGL elsewhere.
+    fn default() -> Self {
+        if cfg!(windows) {
+            Renderer::Direct3d11
+        } else {
+            Renderer::OpenGl
+        }
+    }
+}
+
 impl Renderer {
     /// mpv draws into RVP's native video window.
     #[must_use]
@@ -93,7 +111,8 @@ impl Renderer {
     }
 }
 
-/// The renderers' settings names, the first the default.
+/// The renderers' settings names. Linux has the first and the last; the
+/// default is [`Renderer::default`].
 pub const RENDERERS: &[&str] = &["opengl", "direct3d11", "vulkan"];
 
 /// GPU Super Resolution: off, NVIDIA's RTX Video Super Resolution or
@@ -168,7 +187,7 @@ impl Default for RenderSettings {
             target_peak: 0,
             deinterlacer: String::new(),
             field_order: "auto".to_owned(),
-            renderer: Renderer::OpenGl,
+            renderer: Renderer::default(),
             hdr_output: true,
             ten_bit: false,
             super_resolution: "off".to_owned(),
@@ -316,10 +335,11 @@ impl RenderSettings {
     }
 
     /// True when the Direct3D 11 video processor has work: GPU Super
-    /// Resolution or RTX Video HDR.
+    /// Resolution or RTX Video HDR. Whether its renderer runs is
+    /// `App::processor_wanted`'s to ask.
     #[must_use]
     pub fn wants_processor(&self) -> bool {
-        self.renderer == Renderer::Direct3d11 && (self.super_resolution != "off" || self.rtx_hdr)
+        self.super_resolution != "off" || self.rtx_hdr
     }
 
     /// The Direct3D 11 video processor's filter for a video that the
@@ -338,7 +358,7 @@ impl RenderSettings {
         if self.rtx_hdr {
             options.push("nvidia-true-hdr=yes".to_owned());
         }
-        if !self.wants_processor() || options.is_empty() {
+        if options.is_empty() {
             return None;
         }
         Some((
@@ -398,6 +418,26 @@ pub enum RenderToggle {
 }
 
 impl App {
+    /// The shell says which renderer runs, before the engine starts:
+    /// [`Renderer::OpenGl`] too where the one the settings name does not
+    /// work here.
+    pub fn set_running_renderer(&mut self, renderer: Renderer) {
+        self.running_renderer = renderer;
+    }
+
+    /// The renderer that runs. `render.renderer` is the wish, taken at
+    /// start: it may name another after a change or a fallback.
+    #[must_use]
+    pub fn running_renderer(&self) -> Renderer {
+        self.running_renderer
+    }
+
+    /// mpv draws into a native window of RVP's (Direct3D 11 or Vulkan).
+    #[must_use]
+    pub fn native_video(&self) -> bool {
+        self.running_renderer.native_window()
+    }
+
     /// Sets the rendering options on mpv (start and settings changes); a
     /// scaler set back to the default gets mpv's own, read at start.
     pub(crate) fn apply_render(&mut self, engine: &Engine) {
@@ -417,7 +457,7 @@ impl App {
             drop(engine.set_text(name, &value));
         }
         // The HDR output changes while playing; the context only at start.
-        if self.settings.render.renderer.native_window() {
+        if self.native_video() {
             drop(engine.set_text(
                 "target-colorspace-hint",
                 self.settings.render.colorspace_hint(),
@@ -466,8 +506,7 @@ impl App {
     fn toggle_super_resolution(&mut self, engine: &Engine) -> UiRequest {
         const NAME: &str = "RTX Video Super Resolution";
         let on = !self.render_checked(RenderToggle::SuperResolution);
-        let running = self.native_video && self.settings.render.renderer == Renderer::Direct3d11;
-        if on && !running {
+        if on && self.running_renderer != Renderer::Direct3d11 {
             return UiRequest::Osd(format!(
                 "{NAME} needs the Direct3D 11 renderer (Preferences > Video, taken at start)"
             ));
@@ -581,10 +620,6 @@ mod tests {
                 ("d3d11-output-format", "auto".to_owned()),
             ]
         );
-        assert_eq!(
-            serde_json::to_value(RenderSettings::default()).expect("json")["renderer"],
-            "opengl"
-        );
         let mut vulkan: RenderSettings =
             serde_json::from_str(r#"{ "renderer": "vulkan" }"#).expect("settings");
         let mut notes = Vec::new();
@@ -604,11 +639,81 @@ mod tests {
     }
 
     #[test]
-    fn the_video_processor_upscales_and_maps_to_hdr() {
-        let mut settings = RenderSettings {
-            renderer: Renderer::Direct3d11,
-            ..RenderSettings::default()
+    fn new_settings_name_direct3d_11_on_windows_and_opengl_elsewhere() {
+        let name = if cfg!(windows) {
+            "direct3d11"
+        } else {
+            "opengl"
         };
+        assert_eq!(
+            serde_json::to_value(RenderSettings::default()).expect("json")["renderer"],
+            name
+        );
+        assert_eq!(RenderSettings::default().renderer, Renderer::default());
+        // A file without the setting takes the default; one that names a
+        // renderer, as every file RVP wrote does, keeps it.
+        let missing: RenderSettings = serde_json::from_str("{}").expect("settings");
+        assert_eq!(missing.renderer, Renderer::default());
+        let mut kept: RenderSettings =
+            serde_json::from_str(r#"{ "renderer": "opengl" }"#).expect("settings");
+        let mut notes = Vec::new();
+        kept.validate(&mut notes);
+        assert_eq!(kept.renderer, Renderer::OpenGl);
+        // The default is one the settings window offers and repairs leave.
+        assert!(RENDERERS.contains(&name));
+        let mut default = RenderSettings::default();
+        default.validate(&mut notes);
+        assert_eq!(default.renderer, Renderer::default());
+        assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    /// An app whose settings name `chosen` while `running` runs.
+    fn app(name: &str, chosen: Renderer, running: Renderer) -> App {
+        let dir = std::env::temp_dir().join(format!("rvp-render-{name}-{}", std::process::id()));
+        let mut settings = crate::Settings {
+            hwdec: "auto".to_owned(),
+            ..crate::Settings::default()
+        };
+        settings.render.super_resolution = "nvidia".to_owned();
+        settings.render.rtx_hdr = true;
+        let mut app = App::new(settings, &dir).expect("app");
+        let _ = std::fs::remove_dir_all(&dir);
+        // Past the repairs, which give Linux OpenGL.
+        app.settings.render.renderer = chosen;
+        app.set_running_renderer(running);
+        app
+    }
+
+    /// Direct3D 11 is chosen and does not work here: everything that needs
+    /// mpv's own window goes by the OpenGL that runs, and the setting
+    /// stays.
+    #[test]
+    fn after_a_fallback_the_renderer_that_runs_decides() {
+        let fallen = app("fallback", Renderer::Direct3d11, Renderer::OpenGl);
+        assert!(!fallen.native_video());
+        assert!(!fallen.processor_wanted());
+        // Not the video processor's d3d11va.
+        assert_eq!(fallen.effective_hwdec(), "auto");
+        assert_eq!(fallen.settings.render.renderer, Renderer::Direct3d11);
+
+        let running = app("runs", Renderer::Direct3d11, Renderer::Direct3d11);
+        assert!(running.native_video());
+        assert!(running.processor_wanted());
+        assert_eq!(running.effective_hwdec(), "d3d11va");
+
+        // Changed in the settings window: the choice waits for the next
+        // start, and until then Direct3D 11 runs on.
+        let changed = app("changed", Renderer::OpenGl, Renderer::Direct3d11);
+        assert!(changed.processor_wanted());
+        // Vulkan's window has no Direct3D 11 frames.
+        let vulkan = app("vulkan", Renderer::Direct3d11, Renderer::Vulkan);
+        assert!(vulkan.native_video());
+        assert!(!vulkan.processor_wanted());
+    }
+
+    #[test]
+    fn the_video_processor_upscales_and_maps_to_hdr() {
+        let mut settings = RenderSettings::default();
         assert!(!settings.wants_processor());
         assert_eq!(settings.processor_filter(2.0), None);
         settings.super_resolution = "nvidia".to_owned();
@@ -631,9 +736,6 @@ mod tests {
             settings.processor_filter(0.5).map(|(_, entry)| entry),
             Some("@rvpvpp:d3d11vpp=nvidia-true-hdr=yes".to_owned())
         );
-        // OpenGL has no Direct3D 11 frames.
-        settings.renderer = Renderer::OpenGl;
-        assert_eq!(settings.processor_filter(2.0), None);
         let mut notes = Vec::new();
         settings.super_resolution = "amd".to_owned();
         settings.validate(&mut notes);

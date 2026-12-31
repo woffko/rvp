@@ -589,10 +589,11 @@ fn video() -> Vec<Row> {
 }
 
 /// The renderers with a counterpart, by PotPlayer's numbers: its own for
-/// Direct3D 11 (Windows' alone) and OpenGL. Auto stays RVP's default.
+/// Direct3D 11 (Windows' alone) and OpenGL. Auto is RVP's default (D27).
 fn renderer(raw: &Raw) -> Result<Value, Reason> {
     match raw.number() {
-        Some(0 | 12) => Ok(json!("opengl")),
+        Some(0) => Ok(json!(crate::render::Renderer::default())),
+        Some(12) => Ok(json!("opengl")),
         Some(15) if cfg!(windows) => Ok(json!("direct3d11")),
         Some(0..=16) => Err(Reason::NoCounterpart),
         _ => Err(Reason::Unexpected),
@@ -864,6 +865,13 @@ mod tests {
             );
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn potplayers_automatic_renderer_is_rvps_default() {
+        let auto = renderer(&Raw::Number(0));
+        assert_eq!(auto, Ok(json!(Settings::default().render.renderer)));
+        assert_eq!(renderer(&Raw::Number(12)), Ok(json!("opengl")));
     }
 
     #[test]

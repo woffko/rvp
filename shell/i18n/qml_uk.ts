@@ -97,6 +97,10 @@
             <translation>RVP вимірює, скільки кадрів за секунду MVTools і RIFE створюють на цьому комп’ютері з кожним пресетом від 480p до 2160p, на згенерованому зображенні без вікна та звуку, як це робить SVP. Це триває від однієї до трьох хвилин, і відтворення на цей час призупиняється. Потім кожен файл починається з найкращим пресетом, що втримує його частоту кадрів. RVP сам вимірює знову, коли змінюються процесори, відеокарти, їхні драйвери або рушії.</translation>
         </message>
         <message>
+            <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
+            <translation>Згладжування руху вимкнено. Калібрування запускається, лише коли згладжування ввімкнено: спочатку ввімкніть згладжування на сторінці «Згладжування руху».</translation>
+        </message>
+        <message>
             <source>%1 done, at most %2 left</source>
             <translation>Готово: %1, залишилося не більше %2</translation>
         </message>

@@ -25,6 +25,7 @@ mod cpu;
 mod crash;
 mod desktop;
 mod devices;
+mod direct3d;
 mod disc;
 mod disc_ffi;
 mod ffi;
@@ -84,6 +85,8 @@ fn main() {
     // DesktopEntry) by it.
     QGuiApplication::set_desktop_file_name(&QString::from("rvp"));
     single_instance(&cli, &settings);
+    // While Qt loads the window (`Player::start` takes the answer).
+    direct3d::start(&cli, settings.render.renderer);
     ffi::bridge::rvp_set_c_numeric_locale();
     ffi::bridge::rvp_set_window_icon();
     ffi::bridge::rvp_controls_style();

@@ -778,7 +778,7 @@ fn the_direct3d_video_processor_runs_without_copy_back() {
         settings.render.super_resolution = "nvidia".to_owned();
         settings.render.rtx_hdr = true;
     });
-    h.app.set_native_video(true);
+    h.app.set_running_renderer(Renderer::Direct3d11);
     h.app.set_screen(
         &h.engine,
         Screen {
@@ -851,6 +851,28 @@ fn rendering_and_decoder_choices_reach_mpv() {
     settings.render.dscale.clear();
     h.app.apply_settings(&h.engine, settings);
     assert_eq!(h.text("dscale"), dscale);
+}
+
+/// The HDR output is asked for from mpv's own window alone: the renderer
+/// that runs decides, not the one the settings name for the next start or
+/// the one that did not work here.
+#[test]
+fn the_hdr_output_follows_the_renderer_that_runs() {
+    use rvp_app::render::{RenderToggle, Renderer};
+
+    const HINT: &str = "target-colorspace-hint";
+    let mut h = Harness::new("hint", |settings| settings.render.hdr_output = true);
+    h.engine.set_text(HINT, "no").expect("mpv has the option");
+    // A colour item sets all rendering options again.
+    let mut hint = |chosen, running| {
+        h.app.settings.render.renderer = chosen;
+        h.app.set_running_renderer(running);
+        h.app
+            .dispatch(&h.engine, Action::Render(RenderToggle::Metadata));
+        h.text(HINT)
+    };
+    assert_eq!(hint(Renderer::Direct3d11, Renderer::OpenGl), "no");
+    assert_eq!(hint(Renderer::OpenGl, Renderer::Direct3d11), "yes");
 }
 
 /// What libmpv's FFmpeg offers M12 (printed for the record; the Windows
