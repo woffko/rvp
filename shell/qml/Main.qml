@@ -2574,6 +2574,10 @@ Window {
     // The output device's aspect and the rotation by aspect ratio follow
     // the screen the window is on.
     onScreenChanged: player.set_screen(Tools.screen_json(root))
+    // So does motion smoothing (the size it makes a picture for), and the
+    // same screen may get another resolution or scale while RVP runs.
+    readonly property string screenSize: Screen.width + "x" + Screen.height + " " + Screen.devicePixelRatio
+    onScreenSizeChanged: player.set_screen(Tools.screen_json(root))
     function sceneBrowser() { return sceneLoader.item }
 
     function resumeTick() {

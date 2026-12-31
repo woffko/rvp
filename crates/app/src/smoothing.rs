@@ -4,9 +4,24 @@
 //!   frames blended at the display's rate, no motion estimation) and three
 //!   motion-compensated engines: MVTools (CPU) and RIFE (GPU, Vulkan) in
 //!   VapourSynth, and `fruc_vulkan` (NVIDIA's optical flow, RTX 30 and later)
-//!   in FFmpeg. Turned on, smoothing is MVTools medium up to 1080p and
-//!   Blend above it (`max-height`), at the display's rate (owner,
-//!   2026-10-19). `docs/spikes/m18-smoothing.md` has the study.
+//!   in FFmpeg. Turned on, smoothing is MVTools medium at the display's
+//!   rate (owner, 2026-10-19), above 1080p ([`large`]) only once the
+//!   calibration has shown that an engine keeps the rate there, and Blend
+//!   until then (D28). `docs/spikes/m18-smoothing.md` has the study.
+//! * A picture larger than the screen is made as large as the screen
+//!   before MVTools or RIFE get it (`crate::shape`, `fit-screen`), and the
+//!   plan, the calibration's answer and `max-height` go by the size they
+//!   get ([`Picture`]). Not for `fruc_vulkan`, whose frames are on the
+//!   card, nor for Blend, which mpv does as it draws.
+//! * mpv asks a script for frames well ahead ([`Work::queue`]): the
+//!   finished ones are a reserve for the moments in which other programs
+//!   hold the processors. How many are worked on at once is the script's
+//!   own limit ([`Work::at_once`]).
+//! * Above 1080p MVTools' Fast and Medium look for the motion on a
+//!   half-size copy and move the full picture by it ([`half_search`]).
+//! * Record Video keeps the video's own size, so it has a plan and a script
+//!   of its own (`App::recording_plan`): the size playback works on says
+//!   nothing of the one a recording gets.
 //! * The motion-compensated engines are RVP's labelled filter
 //!   [`LABEL`] after RVP's other filters (`App::video_filters`); like them
 //!   they need copy-back decoding. `fruc_vulkan` works on frames on the
@@ -53,9 +68,11 @@ use std::time::{Duration, Instant};
 
 use rvp_engine::{DemuxVideo, Engine as Mpv, PropertyId};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::app::{App, UiRequest};
 use crate::gpu_power::Step;
+use crate::shape::Fit;
 
 /// The label of RVP's smoothing filter.
 pub const LABEL: &str = "rvpsmooth";
@@ -238,8 +255,12 @@ pub struct SmoothingSettings {
     pub preset: Preset,
     /// The rate it makes: one of [`TARGETS`].
     pub target: String,
-    /// Videos taller than this get Blend instead of motion compensation.
+    /// Pictures taller than this, as the engine gets them, get Blend
+    /// instead of motion compensation.
     pub max_height: u32,
+    /// A picture larger than the screen is made smaller before MVTools or
+    /// RIFE works on it (`crate::shape`).
+    pub fit_screen: bool,
     /// Seconds of dropped frames counted before a lighter step (0:
     /// never; [`DROP_WINDOWS`]).
     pub drop_window: u32,
@@ -253,6 +274,33 @@ pub struct SmoothingSettings {
     /// resumes at once but about 60 frames drop at the switch, the host's
     /// runs of 2026-11-08).
     pub original_first_tensorrt: bool,
+}
+
+/// The page's limit RVP before D28 wrote into every settings file.
+const OLD_MAX_HEIGHT: u64 = 1080;
+
+/// Gives `smoothing`, as a settings file holds it, today's limit for the
+/// one RVP before D28 wrote there by itself (the owner, 2026-12-31).
+/// `fit-screen` came with D28 and tells such a file: beside it a 1080 is
+/// the user's own choice and stays.
+pub(crate) fn raise_old_limit(smoothing: &mut Value) {
+    if let Some(values) = smoothing.as_object_mut()
+        && !values.contains_key("fit-screen")
+        && values.get("max-height").and_then(Value::as_u64) == Some(OLD_MAX_HEIGHT)
+    {
+        let new = SmoothingSettings::default();
+        values.insert("max-height".to_owned(), new.max_height.into());
+        values.insert("fit-screen".to_owned(), new.fit_screen.into());
+    }
+}
+
+/// The smoothing settings out of a settings file ([`raise_old_limit`]).
+pub(crate) fn from_file<'de, D: serde::Deserializer<'de>>(
+    file: D,
+) -> Result<SmoothingSettings, D::Error> {
+    let mut smoothing = Value::deserialize(file)?;
+    raise_old_limit(&mut smoothing);
+    serde_json::from_value(smoothing).map_err(serde::de::Error::custom)
 }
 
 impl SmoothingSettings {
@@ -275,7 +323,8 @@ impl Default for SmoothingSettings {
             engine: Engine::MvTools,
             preset: Preset::Medium,
             target: "display".to_owned(),
-            max_height: 1080,
+            max_height: 2160,
+            fit_screen: true,
             drop_window: 20,
             original_first: 1,
             scene_change: "normal".to_owned(),
@@ -326,12 +375,31 @@ impl SmoothingSettings {
     }
 }
 
+/// mpv's values the plan is made from: a change makes it again.
+pub(crate) const PLANNED_BY: [PropertyId; 8] = [
+    PropertyId::VideoWidth,
+    PropertyId::VideoHeight,
+    PropertyId::VideoPixel,
+    PropertyId::VideoRotation,
+    PropertyId::VideoCropWidth,
+    PropertyId::VideoCropHeight,
+    PropertyId::ContainerFps,
+    PropertyId::VideoFilters,
+];
+
 /// What the plan needs to know about the file and the machine.
+// Independent facts, each asked on its own.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Facts {
-    /// The video's width and height (height 0: no video).
+    /// The picture's width and height as RVP's own filters leave it for
+    /// the smoothing (height 0: no video).
     pub width: u32,
     pub height: u32,
+    /// Those filters changed the video's own size.
+    pub resized: bool,
+    /// What it is made for a smaller screen (`crate::shape`).
+    pub fit: Option<Fit>,
     /// The source's frame rate (0: unknown).
     pub source_fps: f64,
     /// The display's refresh rate (0: unknown).
@@ -344,8 +412,80 @@ pub struct Facts {
     pub script_slot: bool,
     pub engines: Engines,
     /// What keeps the file's rate by the calibration
-    /// (`crate::calibration`; `None`: not calibrated, all may run).
+    /// (`crate::calibration`; `None`: not calibrated, all may run on
+    /// pictures that are not [`large`]).
     pub fitting: Option<crate::calibration::Fitting>,
+}
+
+impl Facts {
+    /// The picture `engine` works on. `fruc_vulkan` works on the graphics
+    /// card on frames in its own memory and gets them as they are.
+    fn picture(&self, engine: Engine) -> Picture {
+        match self.fit {
+            Some(fit) if engine != Engine::FrucVulkan => Picture {
+                width: fit.width,
+                height: fit.height,
+                resized: true,
+                fit: Some(fit),
+            },
+            _ => Picture {
+                width: self.width,
+                height: self.height,
+                resized: self.resized,
+                fit: None,
+            },
+        }
+    }
+
+    /// Why `engine` at `preset` may not work on this file's pictures
+    /// (`None`: it may): the page's height, and the calibration's
+    /// measurements. A [`large`] picture needs one that says the engine
+    /// keeps the rate: guessed, it left most frames out on the machines
+    /// that cannot. NVIDIA Optical Flow is never measured, so it stays
+    /// below.
+    fn refusal(
+        &self,
+        settings: &SmoothingSettings,
+        engine: Engine,
+        preset: Preset,
+    ) -> Option<&'static str> {
+        let picture = self.picture(engine);
+        if engine == Engine::MvTools && !self.engines.mvtools {
+            return Some("MVTools is missing");
+        }
+        if picture.height > settings.max_height {
+            return Some("higher than the Motion Smoothing page allows");
+        }
+        match self.fitting.filter(|fitting| fitting.knows(engine)) {
+            Some(fitting) if fitting.fits(engine, preset) => None,
+            Some(_) => Some("too slow here at this size"),
+            None if large(picture.width, picture.height) => Some("not calibrated yet"),
+            None => None,
+        }
+    }
+}
+
+/// The picture an engine works on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    /// The size is not the video's own: RVP's filters or the screen
+    /// changed it.
+    pub resized: bool,
+    /// It is made smaller for the screen first.
+    pub fit: Option<Fit>,
+}
+
+/// Whether a picture is larger than 1080p, by its lines or its pixels (a
+/// 2560x1066 film has a third more than 1080p). This one border decides
+/// how MVTools searches ([`half_search`]), that the plan needs a
+/// calibration ([`Facts::refusal`]), and which measurements stand for which
+/// pictures (`crate::calibration`): MVTools' scripts differ on its two
+/// sides, so a speed measured on one says nothing of the other.
+#[must_use]
+pub fn large(width: u32, height: u32) -> bool {
+    height > 1080 || u64::from(width) * u64::from(height) > 1920 * 1080
 }
 
 /// The motion-compensated engines this machine has.
@@ -384,38 +524,58 @@ pub struct Lightened {
 pub enum Plan {
     /// Nothing; why, for the status.
     Off(&'static str),
-    /// mpv's interpolation at the display's rate.
-    Blend,
+    /// mpv's interpolation at the display's rate; why in place of the
+    /// engine the settings ask for, for the status (empty: they ask for
+    /// Blend).
+    Blend(&'static str),
     /// RVP's filter: a motion-compensated engine, its preset and the rate
     /// it makes (a fraction).
     Filter {
         engine: Engine,
         preset: Preset,
         rate: (u64, u64),
+        picture: Picture,
     },
 }
 
 impl Plan {
-    /// The status's text: `MVTools Medium, 59.94 fps`, `Blend`, `Off
-    /// (SVP is attached)`.
+    /// The status's text: `MVTools Medium, 59.94 fps`, with the picture's
+    /// size where it is not the video's (`MVTools Fast, 59.94 fps at
+    /// 2560x1440`), `Blend (not calibrated yet)`, `Off (SVP is attached)`.
     #[must_use]
     pub fn text(&self) -> String {
         match self {
             Plan::Off("off") => "Off".to_owned(),
             Plan::Off(reason) => format!("Off ({reason})"),
-            Plan::Blend => "Blend".to_owned(),
+            Plan::Blend("") => "Blend".to_owned(),
+            Plan::Blend(reason) => format!("Blend ({reason})"),
             Plan::Filter {
                 engine,
                 preset,
-                rate: (num, den),
+                rate,
+                picture,
             } => {
-                // Rates are small fractions, far inside f64's exact range.
-                #[allow(clippy::cast_precision_loss)]
-                let fps = *num as f64 / *den as f64;
-                format!("{} {}, {fps:.2} fps", engine.text(), preset.text())
+                let mut text = format!(
+                    "{} {}, {:.2} fps",
+                    engine.text(),
+                    preset.text(),
+                    per_second(*rate)
+                );
+                if picture.resized {
+                    let _ = write!(text, " at {}x{}", picture.width, picture.height);
+                }
+                text
             }
         }
     }
+}
+
+/// The frames a second of a rate.
+fn per_second(rate: (u64, u64)) -> f64 {
+    // Rates are small fractions, far inside f64's exact range.
+    #[allow(clippy::cast_precision_loss)]
+    let fps = rate.0 as f64 / rate.1.max(1) as f64;
+    fps
 }
 
 /// A frame rate as a fraction: within 0.05 % of an NTSC rate (half the
@@ -488,14 +648,14 @@ pub fn plan(settings: &SmoothingSettings, facts: &Facts, lightened: Lightened) -
     let Some(rate) = target_rate(&settings.target, facts.source_fps, facts.display_fps) else {
         return Plan::Off("the frame rate is unknown");
     };
-    // A small fraction of small numbers.
-    #[allow(clippy::cast_precision_loss)]
-    let target_fps = rate.0 as f64 / rate.1 as f64;
-    if facts.source_fps > 0.0 && target_fps <= facts.source_fps * 1.05 {
+    if facts.source_fps > 0.0 && per_second(rate) <= facts.source_fps * 1.05 {
         return Plan::Off("the video plays at that rate already");
     }
-    if settings.engine == Engine::Blend || lightened.blend || facts.height > settings.max_height {
-        return Plan::Blend;
+    if settings.engine == Engine::Blend {
+        return Plan::Blend("");
+    }
+    if lightened.blend {
+        return Plan::Blend("the GPU power budget");
     }
     let mut engine = match settings.engine {
         Engine::FrucVulkan if !facts.engines.fruc => Engine::MvTools,
@@ -507,46 +667,41 @@ pub fn plan(settings: &SmoothingSettings, facts: &Facts, lightened: Lightened) -
     };
     let mut preset = settings.preset;
     // The calibration's start: the first step that keeps the rate with
-    // room (each step that does not is passed over, here and below).
-    let fits = |engine: Engine, preset: Preset| {
-        facts
-            .fitting
-            .is_none_or(|fitting| fitting.fits(engine, preset))
-    };
+    // room (each step that does not is passed over, here and below), or
+    // why the last one, MVTools Fast, does not run.
     let fit = |mut step: (Engine, Preset)| {
-        while !fits(step.0, step.1) {
-            step = step_down(step.0, step.1, settings.preset)?;
+        while let Some(why) = facts.refusal(settings, step.0, step.1) {
+            step = step_down(step.0, step.1, settings.preset).ok_or(why)?;
         }
-        Some(step)
+        Ok(step)
     };
-    let Some(start) = fit((engine, preset)) else {
-        return Plan::Blend;
+    (engine, preset) = match fit((engine, preset)) {
+        Ok(start) => start,
+        Err(why) => return Plan::Blend(why),
     };
-    (engine, preset) = start;
     if lightened.lighter {
         if engine.is_rife() {
             engine = Engine::MvTools;
         } else {
             preset = preset.lighter();
         }
-        let Some(lighter) = fit((engine, preset)) else {
-            return Plan::Blend;
+        let Ok(lighter) = fit((engine, preset)) else {
+            return Plan::Blend("the GPU power budget");
         };
         (engine, preset) = lighter;
     }
     for _ in 0..lightened.dropped {
-        let Some(lighter) = step_down(engine, preset, settings.preset).and_then(fit) else {
-            return Plan::Blend;
+        let lighter = step_down(engine, preset, settings.preset);
+        let Some(Ok(lighter)) = lighter.map(fit) else {
+            return Plan::Blend("frames were dropped");
         };
         (engine, preset) = lighter;
-    }
-    if engine == Engine::MvTools && !facts.engines.mvtools {
-        return Plan::Blend;
     }
     Plan::Filter {
         engine,
         preset,
         rate,
+        picture: facts.picture(engine),
     }
 }
 
@@ -598,6 +753,171 @@ pub fn steps_past(
         .unwrap_or(8)
 }
 
+/// What a script and its filter are made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Work {
+    pub engine: Engine,
+    pub preset: Preset,
+    /// The source's frames a second and the ones to make, as fractions.
+    pub source: (u64, u64),
+    pub rate: (u64, u64),
+    /// The size of the pictures they get.
+    pub width: u32,
+    pub height: u32,
+}
+
+// The numbers of the reserve ([`Work::queue`]) and of the work done at
+// once, measured on the host on 2026-12-31 with the calibration's picture
+// (`docs/spikes/m18-smoothing.md`).
+
+/// The finished frames kept ahead, in seconds of the output. What takes the
+/// processors for shorter than this shows no dropped frame: on a 4K film
+/// 384 of 385 dropped frames fell into bursts of 1 to 3 s of other
+/// programs' load, which a quarter of a second did not outlast. At 2160p
+/// (Fast), a load on every processor for 2 s cost 7 of 240 frames with this
+/// reserve and 50 without it. A seek takes about 0.08 s longer.
+pub const RESERVE: f64 = 0.75;
+
+/// The most memory the queues on both sides of a script may take, the
+/// decoded frames before it and the finished ones after it: at 2160p about
+/// 1 GB each. It bounds these only: what the engine itself works in is two
+/// to four times as much ([`Work::memory`]).
+pub const RESERVE_BYTES: u64 = 2 << 30;
+
+/// What MVTools' scripts work in above 1080p, in bytes a pixel of the
+/// picture they get, at Fast, Medium and Quality: the whole process with a
+/// 10-bit 2160p film and 16 threads, 3.0 and 4.3 GB at 1440p, 6.1, 8.8 and
+/// 12.7 GB at 2160p (`docs/spikes/m18-smoothing.md`). On Windows the
+/// script alone took less: 2.9 GB for Medium at 1440p, 5.4 GB at 2160p, and
+/// [`MVTOOLS_AT_ONCE`]'s 24 threads up to 0.9 GB more than 16.
+pub const MVTOOLS_BYTES: [u64; 3] = [800, 1150, 1550];
+
+/// The frames MVTools works on at once; a machine with fewer processors
+/// works on as many as it has. The host's runs of 2026-11-04 (Quality,
+/// 1080p23.976 at 59.94, 64 threads), when frames asked for ahead were also
+/// the ones worked on: 12 to 24 dropped none, 8 fell short of the rate, 32
+/// dropped one in 48 s and 64 dropped 162. Those of 2026-12-31, frames a
+/// second with 16, 24 and 32, quiet and with half of the processors taken:
+/// Medium at 1440p 158, 157, 152 and 120, 140, 144; Fast at 2160p 72, 82,
+/// 75 and 59, 66, 70.
+pub const MVTOOLS_AT_ONCE: u32 = 24;
+
+/// The frames RIFE works on at once: they keep its GPU threads busy.
+pub const RIFE_AT_ONCE: u32 = 8;
+
+/// The source's frames mpv keeps for a script beyond those the frames
+/// asked for lie over: the engines look one or two frames further, the
+/// cuts' part ([`cut_script`]) three back. A script that asks for one mpv
+/// has let go fails.
+const SOURCE_SPARE: f64 = 8.0;
+
+/// The most mpv's `concurrent-frames` takes.
+const MOST_ASKED: u32 = 99;
+
+/// The queues of mpv's `vapoursynth` filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Queue {
+    /// `buffered-frames`: the decoded frames kept for the script, as a
+    /// multiple of `asked`.
+    pub buffered: u32,
+    /// `concurrent-frames`: the frames asked for ahead, and so the most
+    /// that stand finished.
+    pub asked: u32,
+}
+
+impl Work {
+    /// The frames worked on at once (the script's `core.num_threads`).
+    #[must_use]
+    pub fn at_once(&self) -> u32 {
+        if self.engine.is_rife() {
+            RIFE_AT_ONCE
+        } else {
+            MVTOOLS_AT_ONCE
+        }
+    }
+
+    /// How far ahead mpv asks for frames: [`RESERVE`] of the output within
+    /// [`RESERVE_BYTES`], and never fewer than are worked on at once.
+    ///
+    /// The script's own thread limit makes this a reserve only: asked for
+    /// without it, 64 frames were worked on at once, and the frame due next
+    /// waited for its turn. A seek waits for the frames whose work has
+    /// begun, about as many as the threads; the others end at once.
+    #[must_use]
+    pub fn queue(&self) -> Queue {
+        let rate = per_second(self.rate);
+        let share = per_second(self.source) / rate;
+        let buffered = |asked: u32| {
+            let frames = f64::from(asked);
+            // A small whole number.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let buffered = ((frames * share + SOURCE_SPARE) / frames).ceil() as u32;
+            buffered.clamp(1, 8)
+        };
+        // As above.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let mut asked = ((RESERVE * rate).ceil() as u32).clamp(self.at_once(), MOST_ASKED);
+        // Ten bits of 4:2:0, the largest frames films come in: three bytes
+        // a pixel.
+        let frame = u64::from(self.width) * u64::from(self.height) * 3;
+        let bytes = |asked: u32| frame * u64::from(asked) * u64::from(1 + buffered(asked));
+        while asked > self.at_once() && bytes(asked) > RESERVE_BYTES {
+            asked -= 1;
+        }
+        Queue {
+            buffered: buffered(asked),
+            asked,
+        }
+    }
+
+    /// The memory a [`large`] picture's MVTools script works in, both queues
+    /// included, in bytes ([`MVTOOLS_BYTES`]); `None` where it was not
+    /// measured.
+    #[must_use]
+    pub fn memory(&self) -> Option<u64> {
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        (self.engine == Engine::MvTools && large(self.width, self.height)).then(|| {
+            pixels
+                * match self.preset {
+                    Preset::Fast => MVTOOLS_BYTES[0],
+                    Preset::Medium => MVTOOLS_BYTES[1],
+                    Preset::Quality => MVTOOLS_BYTES[2],
+                }
+        })
+    }
+
+    /// Whether MVTools looks for the motion on a half-size picture and
+    /// moves the full one by it ([`half_search`]). Quality keeps the search
+    /// on the full picture.
+    #[must_use]
+    pub fn half_search(&self) -> bool {
+        self.engine == Engine::MvTools
+            && self.preset != Preset::Quality
+            && large(self.width, self.height)
+    }
+}
+
+/// What a script does beside its engine's work.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Parts<'a> {
+    /// Seconds of the original first ([`SmoothingSettings::original_for`]).
+    pub original: u32,
+    /// The cut threshold ([`scene_threshold`]).
+    pub scene: Option<f64>,
+    /// The file whose change tells the script that playback runs
+    /// ([`original_script`]; none where nothing writes one).
+    pub sign: Option<&'a Path>,
+    /// The calibration's moving picture takes the place of the video's
+    /// ([`CALIBRATION_PICTURE`]).
+    pub calibration: bool,
+}
+
+/// The calibration's picture, a part of its script: 10 bits, a texture with
+/// grain that moves two ways in three bands. It is made once, and each
+/// frame is cut out of it, which costs next to nothing beside an engine.
+/// Its names stay inside one function: a script's parts share theirs.
+pub const CALIBRATION_PICTURE: &str = include_str!("calibration_picture.py");
+
 /// The engines' files a script loads.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Files<'a> {
@@ -611,6 +931,13 @@ pub struct Files<'a> {
     pub tensorrt: Option<(&'a Path, &'a Path)>,
 }
 
+/// The clip RIFE's scripts convert to RGB: its frames without the mark of
+/// interlaced ones, which RIFE takes as whole pictures anyway. For a marked
+/// frame zimg wants a height that divides by four in 4:2:0, and a picture
+/// made smaller for the screen may have 810 or 946 lines: the script then
+/// failed, and mpv played on without it.
+const PROGRESSIVE: &str = "core.std.SetFieldBased(clip, 0)";
+
 /// The shapes of RIFE (TensorRT)'s engine, as SVP builds its own: one
 /// engine for every picture from 128x128 to [`TRT_LARGEST`], fastest at
 /// 1920x1088.
@@ -621,15 +948,9 @@ pub const TRT_LARGEST: (u32, u32) = (2560, 1440);
 /// rate's ratio, its engine in the install folder's `engines` (built by
 /// `trtexec` the first time, two minutes on the host's RTX 30-series card); the
 /// presets are its CUDA streams (1, 2 and 3).
-fn rife_trt_script(
-    text: &mut String,
-    preset: Preset,
-    source: (u64, u64),
-    rate: (u64, u64),
-    folder: &Path,
-    scripts: &Path,
-) {
-    let streams = match preset {
+fn rife_trt_script(text: &mut String, work: &Work, folder: &Path, scripts: &Path) {
+    let (source, rate) = (work.source, work.rate);
+    let streams = match work.preset {
         Preset::Fast => 1,
         Preset::Medium => 2,
         Preset::Quality => 3,
@@ -644,7 +965,7 @@ fn rife_trt_script(
          matrix = '709' if clip.height > 576 else '170m'\n\
          width, height = clip.width, clip.height\n\
          padded = ((width + 31) // 32 * 32, (height + 31) // 32 * 32)\n\
-         rgb = core.resize.Bicubic(clip, format=vs.RGBH, matrix_in_s=matrix)\n\
+         rgb = core.resize.Bicubic({PROGRESSIVE}, format=vs.RGBH, matrix_in_s=matrix)\n\
          if padded != (width, height):\n    \
          rgb = core.std.AddBorders(rgb, right=padded[0] - width, bottom=padded[1] - height)\n\
          backend = vsmlrt.Backend.TRT(fp16=True, device_id=0, num_streams={streams}, \
@@ -708,20 +1029,17 @@ fn cut_script(text: &mut String, source: (u64, u64), rate: (u64, u64), threshold
 /// Without `sign` they are the script's first `first` frames. With it
 /// (the file RVP writes anew whenever playback restarted,
 /// `App::smoothing_sign`) they last until that file changes and `first`
-/// frames more. An exact seek makes mpv play every frame from the keyframe
+/// frames more, less the frames mpv had asked for ahead by then
+/// ([`Work::queue`]): those come as the original too, and the engine starts
+/// on its first frame that much before it shows. An exact seek makes mpv play every frame from the keyframe
 /// on through the filter before its target (the filter counts its frames:
 /// `App::apply_seek_framedrop`), up to ten seconds of film that nobody
 /// sees: as the original they cost a copy each, through the engine they
 /// made a seek take seconds (the owner, 2026-11-10). The script cannot
 /// know where the target is; RVP can tell when mpv got there. A sign that
 /// never comes is taken as given after [`SIGN_WAIT`].
-fn original_script(
-    text: &mut String,
-    source: (u64, u64),
-    rate: (u64, u64),
-    first: u64,
-    sign: Option<&Path>,
-) {
+fn original_script(text: &mut String, work: &Work, first: u64, sign: Option<&Path>) {
+    let (source, rate) = (work.source, work.rate);
     let _ = write!(
         text,
         "def original(n):\n    \
@@ -754,8 +1072,9 @@ fn original_script(
          asked[0] = now\n        \
          if sign() != before or now - loaded > {wait}:\n            \
          since.append(n)\n    \
-         return made if since and n >= since[0] + {first} else shown\n\
+         return made if since and n >= since[0] + {rest} else shown\n\
          clip = core.std.FrameEval(clip, started)\n",
+        rest = first.saturating_sub(u64::from(work.queue().asked)),
         path = python_path(sign),
         wait = SIGN_WAIT.as_secs(),
     );
@@ -766,40 +1085,135 @@ fn python_path(path: &Path) -> String {
     crate::video::python_string(&path.to_string_lossy())
 }
 
+/// MVTools' search and rendering of `clip` on the full picture, as lines
+/// of a script. (Pel, block, search, flow, recalculate.) A [`large`]
+/// picture's Quality is a smaller one's Medium: the second search would
+/// cost more than what is left to gain at that size.
+fn full_search(preset: Preset, large: bool, rate: (u64, u64)) -> String {
+    let (pel, block, search, flow, recalculate) = match preset {
+        Preset::Fast => (1, 32, 2, false, false),
+        Preset::Medium => (2, 16, 3, true, false),
+        Preset::Quality => (2, 16, 3, true, !large),
+    };
+    let mut text = format!(
+        "sup = core.mv.Super(clip, pel={pel}, hpad=16, vpad=16, sharp=2, rfilter=4)\n\
+         kw = dict(blksize={block}, overlap={half}, search={search}, truemotion=True)\n\
+         bv = core.mv.Analyse(sup, isb=True, **kw)\n\
+         fv = core.mv.Analyse(sup, isb=False, **kw)\n",
+        half = block / 2,
+    );
+    if recalculate {
+        text.push_str(
+            "rkw = dict(blksize=8, overlap=4, search=3, truemotion=True)\n\
+             bv = core.mv.Recalculate(sup, bv, **rkw)\n\
+             fv = core.mv.Recalculate(sup, fv, **rkw)\n",
+        );
+    }
+    let _ = if flow {
+        writeln!(
+            text,
+            "clip = core.mv.FlowFPS(clip, sup, bv, fv, num={}, den={}, mask=2, ml=100)",
+            rate.0, rate.1
+        )
+    } else {
+        writeln!(
+            text,
+            "clip = core.mv.BlockFPS(clip, sup, bv, fv, num={}, den={}, mode=3, \
+             thscd1=400, thscd2=130)",
+            rate.0, rate.1
+        )
+    };
+    text
+}
+
+/// MVTools' search on a half-size picture ([`Work::half_search`]), as
+/// lines of a script: the motion is looked for on a half-size 8-bit copy of
+/// the luma, a quarter of the pixels in half the bytes, to half a pixel of
+/// the copy, which is a whole one of the picture; the full picture is then
+/// moved by it in its own depth, chroma too. Fast's blocks are 32 pixels of
+/// the full picture and Medium's 16, as on smaller pictures.
+///
+/// MVTools describes a vector clip in a property of its frames
+/// (`MVTools_MVAnalysisData`, 21 numbers), which its renderers compare with
+/// the picture they are given: `full` rewrites it to the full picture's
+/// (the block, the overlap, the padding and the size doubled, whole-pixel
+/// vectors, the picture's subsampling), and the vectors, in halves of the
+/// copy's pixels, are then whole pixels of the picture. The sums of
+/// differences stay the half-size blocks', a quarter of the full ones', and
+/// so does the scene change threshold (`thscd1` 100 for 400).
+///
+/// An MVTools that keeps other numbers there refuses the clip as the script
+/// loads, and the full search takes its place.
+fn half_search(preset: Preset, rate: (u64, u64)) -> String {
+    let (block, render) = match preset {
+        Preset::Fast => (16, "BlockFPS(clip, sup, bv, fv, mode=3, "),
+        Preset::Medium | Preset::Quality => (8, "FlowFPS(clip, sup, bv, fv, mask=1, ml=100, "),
+    };
+    let full: String =
+        full_search(preset, true, rate)
+            .lines()
+            .fold(String::new(), |mut text, line| {
+                let _ = writeln!(text, "    {line}");
+                text
+            });
+    format!(
+        "import struct\n\
+         def half_search(clip):\n    \
+         hw, hh = clip.width // 4 * 2, clip.height // 4 * 2\n    \
+         low = core.resize.Bilinear(core.std.SetFieldBased(core.std.ShufflePlanes(clip, 0, vs.GRAY), 0), \
+         hw, hh, format=vs.GRAY8, src_width=hw * 2, src_height=hh * 2)\n    \
+         half = core.mv.Super(low, pel=2, hpad=8, vpad=8, sharp=1, rfilter=2)\n    \
+         kw = dict(blksize={block}, overlap={overlap}, search=2, truemotion=True)\n    \
+         def full(vectors):\n        \
+         header = vectors.get_frame(0).props['MVTools_MVAnalysisData']\n        \
+         h = list(struct.unpack('21i', header))\n        \
+         for i in (2, 3, 12, 13, 19, 20):\n            \
+         h[i] *= 2\n        \
+         h[4], h[10], h[11] = 1, clip.width, clip.height\n        \
+         h[17], h[18] = 1 << clip.format.subsampling_h, 1 << clip.format.subsampling_w\n        \
+         return core.std.SetFrameProps(vectors, MVTools_MVAnalysisData=struct.pack('21i', *h))\n    \
+         bv = full(core.mv.Analyse(half, isb=True, **kw))\n    \
+         fv = full(core.mv.Analyse(half, isb=False, **kw))\n    \
+         sup = core.mv.Super(clip, pel=1, hpad=16, vpad=16, levels=1)\n    \
+         return core.mv.{render}num={num}, den={den}, thscd1=100, thscd2=130)\n\
+         def full_search(clip):\n\
+         {full}    \
+         return clip\n\
+         try:\n    \
+         clip = half_search(clip)\n\
+         except Exception:\n    \
+         clip = full_search(clip)\n",
+        overlap = block / 2,
+        num = rate.0,
+        den = rate.1,
+    )
+}
+
 /// The VapourSynth script of a motion-compensated engine that runs in
-/// VapourSynth (MVTools, RIFE) for a source at `source` frames a second
-/// (a fraction), making `rate`. `rife` names RIFE's plugin and model,
-/// `mvtools` MVTools' plugin where the runtime does not load it itself
-/// (RVP's Linux runtime: its compiled-in plugin folder is the build's).
-/// `original` is [`SmoothingSettings::original_for`] the engine, `scene` the cut
-/// threshold ([`scene_threshold`]), `sign` the file whose change tells the
-/// script that playback runs ([`original_script`]; none where nothing
-/// writes one: the calibration, or with no original first).
+/// VapourSynth (MVTools, RIFE) for `work`. `files` names the engines'
+/// plugins (MVTools' where the runtime does not load it itself: RVP's
+/// Linux runtime, whose compiled-in plugin folder is the build's).
 #[must_use]
-// One value each of what a script is made from.
-#[allow(clippy::too_many_arguments)]
-pub fn script(
-    engine: Engine,
-    preset: Preset,
-    source: (u64, u64),
-    rate: (u64, u64),
-    files: &Files<'_>,
-    original: u32,
-    scene: Option<f64>,
-    sign: Option<&Path>,
-) -> String {
-    let (rife, mvtools) = (files.rife, files.mvtools);
+pub fn script(work: &Work, files: &Files<'_>, parts: &Parts<'_>) -> String {
+    let (preset, source, rate) = (work.preset, work.source, work.rate);
     let mut text = format!(
         "# Generated by RVP (M18): motion smoothing.\n\
          import vapoursynth as vs\n\
          core = vs.core\n\
-         clip = core.std.AssumeFPS(video_in, fpsnum={}, fpsden={})\n\
-         src = clip\n",
-        source.0, source.1
+         # mpv asks for more frames ahead than are worked on at once.\n\
+         core.num_threads = min(core.num_threads, {})\n\
+         clip = core.std.AssumeFPS(video_in, fpsnum={}, fpsden={})\n",
+        work.at_once(),
+        source.0,
+        source.1
     );
-    if let (Engine::RifeTrt, Some((folder, scripts))) = (engine, files.tensorrt) {
-        rife_trt_script(&mut text, preset, source, rate, folder, scripts);
-    } else if let (Engine::Rife, Some((plugin, model))) = (engine, rife) {
+    if parts.calibration {
+        text.push_str(CALIBRATION_PICTURE);
+    }
+    text.push_str("src = clip\n");
+    if let (Engine::RifeTrt, Some((folder, scripts))) = (work.engine, files.tensorrt) {
+        rife_trt_script(&mut text, work, folder, scripts);
+    } else if let (Engine::Rife, Some((plugin, model))) = (work.engine, files.rife) {
         let threads = match preset {
             Preset::Fast => 1,
             Preset::Medium => 2,
@@ -809,7 +1223,7 @@ pub fn script(
             text,
             "core.std.LoadPlugin({plugin})\n\
                  matrix = '709' if clip.height > 576 else '170m'\n\
-                 rgb = core.resize.Bicubic(clip, format=vs.RGBS, matrix_in_s=matrix)\n\
+                 rgb = core.resize.Bicubic({PROGRESSIVE}, format=vs.RGBS, matrix_in_s=matrix)\n\
                  rgb = core.rife.RIFE(rgb, model_path={model}, fps_num={num}, fps_den={den}, \
                  gpu_thread={threads})\n\
                  clip = core.resize.Bicubic(rgb, format=clip.format.id, matrix_s=matrix)\n",
@@ -819,47 +1233,18 @@ pub fn script(
             den = rate.1,
         );
     } else {
-        let (pel, block, search, flow, recalculate) = match preset {
-            Preset::Fast => (1, 32, 2, false, false),
-            Preset::Medium => (2, 16, 3, true, false),
-            Preset::Quality => (2, 16, 3, true, true),
-        };
-        if let Some(plugin) = mvtools {
+        if let Some(plugin) = files.mvtools {
             let _ = writeln!(
                 text,
                 "if not hasattr(core, 'mv'):\n    core.std.LoadPlugin({})",
                 python_path(plugin)
             );
         }
-        let _ = write!(
-            text,
-            "sup = core.mv.Super(clip, pel={pel}, hpad=16, vpad=16, sharp=2, rfilter=4)\n\
-                 kw = dict(blksize={block}, overlap={half}, search={search}, truemotion=True)\n\
-                 bv = core.mv.Analyse(sup, isb=True, **kw)\n\
-                 fv = core.mv.Analyse(sup, isb=False, **kw)\n",
-            half = block / 2,
-        );
-        if recalculate {
-            text.push_str(
-                "rkw = dict(blksize=8, overlap=4, search=3, truemotion=True)\n\
-                     bv = core.mv.Recalculate(sup, bv, **rkw)\n\
-                     fv = core.mv.Recalculate(sup, fv, **rkw)\n",
-            );
-        }
-        let _ = if flow {
-            writeln!(
-                text,
-                "clip = core.mv.FlowFPS(clip, sup, bv, fv, num={}, den={}, mask=2, ml=100)",
-                rate.0, rate.1
-            )
+        text.push_str(&if work.half_search() {
+            half_search(preset, rate)
         } else {
-            writeln!(
-                text,
-                "clip = core.mv.BlockFPS(clip, sup, bv, fv, num={}, den={}, mode=3, \
-                     thscd1=400, thscd2=130)",
-                rate.0, rate.1
-            )
-        };
+            full_search(preset, large(work.width, work.height), rate)
+        });
     }
     // SVP's way (the owner, 2026-11-04): mpv loads the script again after
     // each start and seek, and for its first `original` seconds the output
@@ -868,12 +1253,12 @@ pub fn script(
     // instead dropped 80 frames as mpv's chain changed (the host, 1080p).
     // RIFE (TensorRT) gets none unless the page asks for it
     // (`SmoothingSettings::original_for`).
-    if let Some(threshold) = scene {
+    if let Some(threshold) = parts.scene {
         cut_script(&mut text, source, rate, threshold);
     }
-    let first = rate.0 * u64::from(original) / rate.1.max(1);
+    let first = rate.0 * u64::from(parts.original) / rate.1.max(1);
     if first > 0 {
-        original_script(&mut text, source, rate, first, sign);
+        original_script(&mut text, work, first, parts.sign);
     }
     text.push_str(
         "# mpv answers frames asked for while the script loads with black ones;\n\
@@ -886,11 +1271,13 @@ pub fn script(
 
 /// The `vf` entry of RVP's smoothing filter: VapourSynth on `script`
 /// (mpv splits its arguments at `:`, so the path goes with its length), or
-/// FFmpeg's `fruc_vulkan`.
+/// FFmpeg's `fruc_vulkan`. With `fit` the filter that makes the picture
+/// smaller for the screen comes before it, in one entry: mpv loads the
+/// script anew for each size it gets, so the two go in together.
 #[must_use]
-pub fn filter_entry(engine: Engine, preset: Preset, rate: (u64, u64), script: &Path) -> String {
-    if engine == Engine::FrucVulkan {
-        let perf = match preset {
+pub fn filter_entry(work: &Work, fit: Option<Fit>, script: &Path) -> String {
+    if work.engine == Engine::FrucVulkan {
+        let perf = match work.preset {
             Preset::Fast => "fast",
             Preset::Medium => "medium",
             Preset::Quality => "slow",
@@ -903,25 +1290,18 @@ pub fn filter_entry(engine: Engine, preset: Preset, rate: (u64, u64), script: &P
         return format!(
             "@{nv12}:format=fmt=nv12,@{vulkan}:format=fmt=vulkan,\
              @{LABEL}:lavfi=[fruc_vulkan=fps={}/{}:perf={perf}]:hwdec_interop=vulkan",
-            rate.0, rate.1
+            work.rate.0, work.rate.1
         );
     }
     let path = script.to_string_lossy().replace('\\', "/");
-    let entry = format!("@{LABEL}:vapoursynth=file=%{}%{path}", path.len());
-    if engine.is_rife() {
-        // RIFE keeps its GPU threads busy with the frames in flight.
-        format!("{entry}:buffered-frames=8:concurrent-frames=8")
-    } else {
-        // MVTools spreads over the CPU's threads only as far as frames are
-        // asked for at once. 4 at once left 1080p at 2.5x dropping about 48
-        // of its 60 frames a second on the host (64 threads); mpv's default,
-        // one per logical CPU, dropped one about every 64 frames (the
-        // owner's log, 2026-11-03), more buffered frames dropped more. The
-        // host's runs of 2026-11-04 (MVTools Quality, 1080p23.976 at 59.94):
-        // 12 to 24 at once dropped none, 8 fell short of the rate, 32
-        // dropped one in 48 s and 64 dropped 162.
-        format!("{entry}:buffered-frames=4:concurrent-frames=16")
-    }
+    let queue = work.queue();
+    let smaller = fit.map_or_else(String::new, |fit| fit.entry() + ",");
+    format!(
+        "{smaller}@{LABEL}:vapoursynth=file=%{}%{path}:buffered-frames={}:concurrent-frames={}",
+        path.len(),
+        queue.buffered,
+        queue.asked
+    )
 }
 
 /// RIFE's plugin and model in the VapourSynth runtime whose VSScript
@@ -1035,6 +1415,10 @@ pub(crate) struct Smoothing {
     pub(crate) fruc: bool,
     /// The plan mpv got last.
     applied: Option<Plan>,
+    /// The plan whose filter mpv was given last (`App::video_filters`):
+    /// other filters' changes give it the plan of the moment too, before
+    /// `App::apply_smoothing` hears of it.
+    given: std::cell::RefCell<Option<Plan>>,
     /// Blend's options are set.
     blend: bool,
     /// What mpv got last for `hr-seek-framedrop` (`None`: the engine's
@@ -1409,21 +1793,24 @@ pub enum SmoothingCommand {
 impl App {
     /// What the plan knows about the file that plays and this machine.
     fn smoothing_facts(&self) -> Facts {
+        self.facts_for(false)
+    }
+
+    /// [`App::smoothing_facts`], or with `recorded` the ones for Record
+    /// Video: the picture keeps its own size, and mpv's encoder has no
+    /// Vulkan device for `fruc_vulkan`.
+    fn facts_for(&self, recorded: bool) -> Facts {
         let vs = &self.settings.vapoursynth;
-        let size = |id| {
-            self.model
-                .int(id)
-                .and_then(|value| u32::try_from(value).ok())
-                .unwrap_or(0)
-        };
         // The decoded size and rate once a frame came, the demuxer's before
         // (`App::smoothing_preloaded`).
         let preloaded = self.smoothing.held.and_then(|held| held.video);
-        let decoded = (size(PropertyId::VideoWidth), size(PropertyId::VideoHeight));
-        let (width, height) = match preloaded {
-            Some(video) if decoded.0 == 0 || decoded.1 == 0 => (video.width, video.height),
-            _ => decoded,
-        };
+        let shape = self.smoothing_shape(preloaded);
+        let fit = shape
+            .filter(|_| !recorded)
+            .and_then(|(_, shape)| self.smoothing_fit(shape, preloaded));
+        let (decoded, width, height) = shape.map_or(((0, 0), 0, 0), |(decoded, shape)| {
+            (decoded, shape.width, shape.height)
+        });
         let source_fps = self
             .model
             .double(PropertyId::ContainerFps)
@@ -1431,9 +1818,14 @@ impl App {
             .or(preloaded.map(|video| video.fps))
             .unwrap_or(0.0);
         let display_fps = self.picture.screen.refresh;
+        // What the engines the calibration measures get.
+        let (worked_width, worked_height) =
+            fit.map_or((width, height), |fit| (fit.width, fit.height));
         Facts {
             width,
             height,
+            resized: (width, height) != decoded,
+            fit,
             source_fps,
             display_fps,
             svp_attached: self
@@ -1447,10 +1839,11 @@ impl App {
                 rife: self.smoothing.runtime.rife.is_some(),
                 // Its frames stay on the Vulkan device of mpv's output.
                 fruc: self.smoothing.fruc
+                    && !recorded
                     && self.running_renderer == crate::render::Renderer::Vulkan,
                 rife_trt: self.rife_trt_ready(),
             },
-            fitting: self.calibration_fitting(width, height, source_fps, display_fps),
+            fitting: self.calibration_fitting(worked_width, worked_height, source_fps, display_fps),
         }
     }
 
@@ -1474,12 +1867,33 @@ impl App {
         )
     }
 
+    /// What runs for a recording of the file that plays (Record Video), as
+    /// [`App::smoothing_plan`] but by the size the recording has, the
+    /// video's own. The engine of a film made smaller for the screen may be
+    /// far beyond what this machine does at the film's size: RIFE at 2160p
+    /// took a graphics card down (`docs/spikes/m18-smoothing.md`).
+    fn recording_plan(&self) -> Plan {
+        plan(
+            &self.settings.smoothing,
+            &self.facts_for(true),
+            self.smoothing_lightened(),
+        )
+    }
+
     /// The script mpv reads again at every start and seek: this process's
     /// own, as each RVP plays its own file.
     pub(crate) fn smoothing_script_path(&self) -> PathBuf {
         self.state_dir()
             .join("vapoursynth")
             .join(crate::storage::process_file_name("rvp-smooth", "vpy"))
+    }
+
+    /// The script of Record Video's core, which goes on with it while the
+    /// player's is written for the next file.
+    pub(crate) fn recording_script_path(&self) -> PathBuf {
+        self.state_dir()
+            .join("vapoursynth")
+            .join(crate::storage::process_file_name("rvp-record", "vpy"))
     }
 
     /// The file whose change tells this process's script that playback
@@ -1528,72 +1942,113 @@ impl App {
         }
     }
 
-    /// RVP's smoothing filter while a motion-compensated engine runs
-    /// (`App::video_filters`).
-    pub(crate) fn smoothing_filter(&self) -> Option<(String, String)> {
-        match self.smoothing_plan() {
-            Plan::Filter {
-                engine,
-                preset,
-                rate,
-            } => Some((
-                LABEL.to_owned(),
-                filter_entry(engine, preset, rate, &self.smoothing_script_path()),
-            )),
-            Plan::Off(_) | Plan::Blend => None,
-        }
-    }
-
-    /// Writes the VapourSynth script of the plan in force
-    /// (`App::apply_video_filters`).
-    pub(crate) fn write_smoothing_script(&self) -> Result<(), String> {
+    /// What `plan`'s filter is made for; `None` without one.
+    fn smoothing_work(&self, plan: &Plan) -> Option<Work> {
         let Plan::Filter {
             engine,
             preset,
             rate,
-        } = self.smoothing_plan()
+            picture,
+        } = *plan
         else {
-            return Ok(());
+            return None;
         };
-        if engine == Engine::FrucVulkan {
-            return Ok(());
+        Some(Work {
+            engine,
+            preset,
+            source: self.smoothing_source(),
+            rate,
+            width: picture.width,
+            height: picture.height,
+        })
+    }
+
+    /// RVP's smoothing filter while a motion-compensated engine runs
+    /// (`App::video_filters`), and before it the one that makes the picture
+    /// smaller for the screen.
+    pub(crate) fn smoothing_filter(&self) -> Option<(String, String)> {
+        let plan = self.smoothing_plan();
+        let work = self.smoothing_work(&plan)?;
+        let fit = match plan {
+            Plan::Filter { picture, .. } => picture.fit,
+            _ => None,
+        };
+        Some((
+            LABEL.to_owned(),
+            filter_entry(&work, fit, &self.smoothing_script_path()),
+        ))
+    }
+
+    /// The smoothing filter for a recording ([`App::recording_plan`]), its
+    /// script written; `None` where no engine keeps the rate at the video's
+    /// size: the recording has the video's own frames then.
+    pub(crate) fn recorded_smoothing(&self) -> Option<(String, String)> {
+        let plan = self.recording_plan();
+        let work = self.smoothing_work(&plan)?;
+        let path = self.recording_script_path();
+        // The encoder waits for every frame: no original first.
+        let parts = Parts {
+            scene: scene_threshold(&self.settings.smoothing.scene_change),
+            ..Parts::default()
+        };
+        let text = self.smoothing_script(&work, &parts);
+        if let Err(error) = crate::storage::write_unflushed(&path, text.as_bytes()) {
+            crate::log::report(
+                crate::log::Level::Warning,
+                &format!(
+                    "smoothing: the recording goes without it: {}: {error}",
+                    path.display()
+                ),
+            );
+            return None;
         }
-        let source = self.smoothing_source();
+        crate::log::write_plain(
+            crate::log::Level::Info,
+            &format!("smoothing: the recording gets {}", plan.text()),
+        );
+        Some((LABEL.to_owned(), filter_entry(&work, None, &path)))
+    }
+
+    /// The script for `work` with this machine's engines.
+    fn smoothing_script(&self, work: &Work, parts: &Parts<'_>) -> String {
         let folder = self.tensorrt_folder();
+        let runtime = &self.smoothing.runtime;
         let files = Files {
-            rife: self.smoothing.runtime.rife_files(),
-            mvtools: self.smoothing.runtime.mvtools_plugin.as_deref(),
-            tensorrt: self
-                .smoothing
-                .runtime
+            rife: runtime.rife_files(),
+            mvtools: runtime.mvtools_plugin.as_deref(),
+            tensorrt: runtime
                 .tensorrt_scripts()
                 .map(|scripts| (folder.as_path(), scripts)),
         };
+        script(work, &files, parts)
+    }
+
+    /// Writes the VapourSynth script of the plan in force, for the filter
+    /// that `App::apply_video_filters` gives mpv next.
+    pub(crate) fn write_smoothing_script(&self) -> Result<(), String> {
+        let plan = self.smoothing_plan();
+        let work = self.smoothing_work(&plan);
+        *self.smoothing.given.borrow_mut() = Some(plan);
+        let Some(work) = work.filter(|work| work.engine != Engine::FrucVulkan) else {
+            return Ok(());
+        };
         let path = self.smoothing_script_path();
         let smoothing = &self.settings.smoothing;
-        let scene = scene_threshold(&smoothing.scene_change);
         let sign = self.smoothing_sign_path();
+        let parts = Parts {
+            original: smoothing.original_for(work.engine),
+            scene: scene_threshold(&smoothing.scene_change),
+            sign: Some(&sign),
+            calibration: false,
+        };
         // mpv loads the script with the next frame; when no seek follows
         // (a filter changed while a file plays), no restart says so.
         self.smoothing
             .sign_due
             .set(Some(Instant::now() + SIGN_AFTER));
-        crate::storage::write_unflushed(
-            &path,
-            script(
-                engine,
-                preset,
-                source,
-                rate,
-                &files,
-                smoothing.original_for(engine),
-                scene,
-                Some(&sign),
-            )
-            .as_bytes(),
-        )
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-        self.smoothing.script_source.set(Some(source));
+        crate::storage::write_unflushed(&path, self.smoothing_script(&work, &parts).as_bytes())
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        self.smoothing.script_source.set(Some(work.source));
         Ok(())
     }
 
@@ -1628,11 +2083,20 @@ impl App {
                 source.0, source.1, written.0, written.1
             ),
         );
-        match self.write_smoothing_script() {
-            Ok(()) => self.resync_audio(engine),
-            Err(error) => {
-                crate::log::report(crate::log::Level::Warning, &format!("smoothing: {error}"));
-            }
+        // The filter keeps more of the source's frames for some rates
+        // ([`Work::queue`]).
+        let queue = |source| {
+            self.smoothing_work(&self.smoothing_plan())
+                .map(|work| Work { source, ..work }.queue())
+        };
+        let result = if queue(written) == queue(source) {
+            self.write_smoothing_script()
+                .map(|()| self.resync_audio(engine))
+        } else {
+            self.apply_video_filters(engine)
+        };
+        if let Err(error) = result {
+            crate::log::report(crate::log::Level::Warning, &format!("smoothing: {error}"));
         }
     }
 
@@ -1701,7 +2165,7 @@ impl App {
             }
             return None;
         }
-        let blend = plan == Plan::Blend;
+        let blend = matches!(plan, Plan::Blend(_));
         if blend != self.smoothing.blend {
             self.smoothing.blend = blend;
             drop(engine.post_text("interpolation", if blend { "yes" } else { "no" }));
@@ -1733,7 +2197,9 @@ impl App {
         );
         self.smoothing.applied = Some(plan.clone());
         self.smoothing.watch = FilterWatch::default();
-        if filter_before || filter_now {
+        // Another filter's change may have given mpv this plan's already.
+        let given = self.smoothing.given.borrow().as_ref() == Some(&plan);
+        if (filter_before || filter_now) && !given {
             drop(self.apply_video_filters(engine));
         }
         Some(plan)
@@ -1983,7 +2449,7 @@ impl App {
 
     /// Which engines this machine has, for the settings window.
     #[must_use]
-    pub fn smoothing_engines(&self) -> serde_json::Value {
+    pub fn smoothing_engines(&self) -> Value {
         serde_json::json!({
             "mvtools": self.smoothing.runtime.mvtools,
             "rife": self.smoothing.runtime.rife.is_some(),
@@ -2000,7 +2466,7 @@ impl App {
                 lighter_changes(engine, preset)
             }
             (Step::SmoothingBlend, Plan::Filter { .. })
-            | (Step::SmoothingOff, Plan::Filter { .. } | Plan::Blend) => true,
+            | (Step::SmoothingOff, Plan::Filter { .. } | Plan::Blend(_)) => true,
             _ => false,
         }
     }
@@ -2027,8 +2493,17 @@ mod tests {
         assert!(lighter_changes(Engine::MvTools, Preset::Medium));
     }
 
+    /// 1080p as the video has it.
+    const HD: Picture = Picture {
+        width: 1920,
+        height: 1080,
+        resized: false,
+        fit: None,
+    };
+
     fn facts() -> Facts {
         Facts {
+            width: 1920,
             height: 1080,
             source_fps: 24000.0 / 1001.0,
             display_fps: 60.0,
@@ -2039,6 +2514,18 @@ mod tests {
                 rife_trt: false,
             },
             ..Facts::default()
+        }
+    }
+
+    /// What a script and a filter are made for at 1080p.
+    fn work(engine: Engine, preset: Preset, source: (u64, u64), rate: (u64, u64)) -> Work {
+        Work {
+            engine,
+            preset,
+            source,
+            rate,
+            width: 1920,
+            height: 1080,
         }
     }
 
@@ -2078,21 +2565,26 @@ mod tests {
             ),
             Plan::Off("off")
         );
-        // On: MVTools medium at the display's rate up to 1080p, Blend above.
+        // On: MVTools medium at the display's rate up to 1080p; above it
+        // Blend as long as no calibration says what keeps the rate.
         let settings = on(Engine::MvTools);
         assert_eq!(
             plan(&settings, &facts(), Lightened::default()),
             Plan::Filter {
                 engine: Engine::MvTools,
                 preset: Preset::Medium,
-                rate: (60, 1)
+                rate: (60, 1),
+                picture: HD,
             }
         );
         let tall = Facts {
+            width: 3840,
             height: 2160,
             ..facts()
         };
-        assert_eq!(plan(&settings, &tall, Lightened::default()), Plan::Blend);
+        let blend = plan(&settings, &tall, Lightened::default());
+        assert_eq!(blend, Plan::Blend("not calibrated yet"));
+        assert_eq!(blend.text(), "Blend (not calibrated yet)");
         // SVP attached, RVP's own script, or nothing to gain: off.
         for (changed, reason) in [
             (
@@ -2161,12 +2653,315 @@ mod tests {
         };
         assert_eq!(
             plan(&on(Engine::Rife), &none, Lightened::default()),
-            Plan::Blend
+            Plan::Blend("MVTools is missing")
+        );
+        let chosen = plan(&on(Engine::Blend), &facts(), Lightened::default());
+        assert_eq!(chosen, Plan::Blend(""));
+        assert_eq!(chosen.text(), "Blend");
+    }
+
+    /// A 4K film as a 2560x1440 screen gets it.
+    fn film(fitting: Option<crate::calibration::Fitting>) -> Facts {
+        Facts {
+            width: 3840,
+            height: 2160,
+            fit: Some(Fit {
+                width: 2560,
+                height: 1440,
+                screen: (2560, 1440),
+            }),
+            fitting,
+            ..facts()
+        }
+    }
+
+    /// A finished calibration of MVTools by which every preset keeps 60
+    /// frames a second up to 1080p, Fast alone at 1440p and none at 2160p.
+    fn fast_at_1440p() -> crate::calibration::Calibration {
+        let mut points = Vec::new();
+        while let Some((engine, preset, (width, height))) =
+            crate::calibration::next(&points, &[Engine::MvTools], &[])
+        {
+            let fps = match (preset, height) {
+                (_, ..=1080) => 200.0,
+                (Preset::Fast, 1440) => 140.0,
+                (Preset::Medium, 1440) => 70.0,
+                _ => 48.0,
+            };
+            points.push(crate::calibration::Point {
+                engine,
+                preset,
+                width,
+                height,
+                fps,
+            });
+        }
+        crate::calibration::Calibration {
+            version: crate::calibration::VERSION,
+            points,
+            ..crate::calibration::Calibration::default()
+        }
+    }
+
+    #[test]
+    fn the_plan_goes_by_the_size_the_engine_gets() {
+        let calibration = fast_at_1440p();
+        let settings = on(Engine::MvTools);
+        let run = |facts: &Facts| plan(&settings, facts, Lightened::default());
+        // Made smaller for the screen, the film gets the preset that keeps
+        // the rate at that size, and the status says the size.
+        let smaller = run(&film(Some(calibration.fitting(2560, 1440, 60.0))));
+        assert_eq!(
+            smaller,
+            Plan::Filter {
+                engine: Engine::MvTools,
+                preset: Preset::Fast,
+                rate: (60, 1),
+                picture: Picture {
+                    width: 2560,
+                    height: 1440,
+                    resized: true,
+                    fit: film(None).fit,
+                },
+            }
+        );
+        assert_eq!(smaller.text(), "MVTools Fast, 60.00 fps at 2560x1440");
+        // On a 4K screen the engine gets all of it: nothing keeps that.
+        let whole = Facts {
+            fit: None,
+            ..film(Some(calibration.fitting(3840, 2160, 60.0)))
+        };
+        assert_eq!(run(&whole), Plan::Blend("too slow here at this size"));
+        // The video's own size goes unsaid.
+        assert_eq!(run(&facts()).text(), "MVTools Medium, 60.00 fps");
+        // RVP's own filters changed it (Video > Resize): it is said.
+        let resized = Facts {
+            width: 1280,
+            height: 720,
+            resized: true,
+            ..facts()
+        };
+        assert_eq!(
+            run(&resized).text(),
+            "MVTools Medium, 60.00 fps at 1280x720"
+        );
+    }
+
+    #[test]
+    fn above_1080p_an_engine_runs_only_when_the_calibration_promises_it() {
+        let settings = on(Engine::MvTools);
+        let run = |facts: &Facts| plan(&settings, facts, Lightened::default());
+        // Not calibrated: Blend, however the picture got its size; a film of
+        // 1066 lines has a third more pixels than 1080p.
+        let uncalibrated = Plan::Blend("not calibrated yet");
+        assert_eq!(run(&film(None)), uncalibrated);
+        for (width, height) in [(2560, 1440), (2560, 1066), (1440, 1100)] {
+            let native = Facts {
+                width,
+                height,
+                ..facts()
+            };
+            assert_eq!(run(&native), uncalibrated, "{width}x{height}");
+        }
+        // Up to 1080p an engine runs at once, a film made that small too.
+        let small = Facts {
+            fit: Some(Fit {
+                width: 1920,
+                height: 1080,
+                screen: (1920, 1080),
+            }),
+            ..film(None)
+        };
+        assert_eq!(run(&small).text(), "MVTools Medium, 60.00 fps at 1920x1080");
+        // The page's height counts for the picture the engine gets.
+        let fitting = Some(fast_at_1440p().fitting(2560, 1440, 60.0));
+        let limit = |max_height| SmoothingSettings {
+            max_height,
+            ..on(Engine::MvTools)
+        };
+        for (max_height, runs) in [(1080, false), (1440, true), (2160, true)] {
+            let plan = plan(&limit(max_height), &film(fitting), Lightened::default());
+            assert_eq!(matches!(plan, Plan::Filter { .. }), runs, "{max_height}");
+            if !runs {
+                let why = "higher than the Motion Smoothing page allows";
+                assert_eq!(plan, Plan::Blend(why));
+            }
+        }
+        // A calibration stopped in MVTools' measurements says nothing of it
+        // yet: Blend above 1080p, the engine below.
+        let mut stopped = fast_at_1440p();
+        stopped.points.pop();
+        let half = |width, height| Some(stopped.fitting(width, height, 60.0));
+        assert_eq!(run(&film(half(2560, 1440))), uncalibrated);
+        let hd = Facts {
+            fitting: half(1920, 1080),
+            ..facts()
+        };
+        assert_eq!(run(&hd).text(), "MVTools Medium, 60.00 fps");
+        // NVIDIA Optical Flow gets the film as it is and is not measured:
+        // MVTools takes its place, or Blend.
+        let optical = |fitting| {
+            plan(
+                &on(Engine::FrucVulkan),
+                &film(fitting),
+                Lightened::default(),
+            )
+        };
+        assert_eq!(
+            optical(fitting).text(),
+            "MVTools Fast, 60.00 fps at 2560x1440"
+        );
+        assert_eq!(optical(None), uncalibrated);
+        let hd = plan(&on(Engine::FrucVulkan), &facts(), Lightened::default());
+        assert!(matches!(
+            hd,
+            Plan::Filter {
+                engine: Engine::FrucVulkan,
+                picture: HD,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn the_reserve_is_bounded_by_time_and_memory() {
+        let queue = |engine, source, rate, width, height| {
+            let queue = Work {
+                width,
+                height,
+                ..work(engine, Preset::Fast, source, rate)
+            }
+            .queue();
+            (queue.buffered, queue.asked)
+        };
+        let film = (24000, 1001);
+        let ntsc = (60000, 1001);
+        // Three quarters of a second of the output, of 1080p and 1440p.
+        assert_eq!(queue(Engine::MvTools, film, ntsc, 1920, 1080), (1, 45));
+        assert_eq!(queue(Engine::MvTools, film, ntsc, 2560, 1440), (1, 45));
+        assert_eq!(queue(Engine::Rife, film, ntsc, 1920, 1080), (1, 45));
+        // At 2160p as many as 1 GB of finished and 1 GB of decoded frames
+        // hold: 25 MB each in 10 bits.
+        assert_eq!(queue(Engine::MvTools, film, ntsc, 3840, 2160), (1, 43));
+        // Never fewer than are worked on at once, nor more than mpv takes.
+        assert_eq!(queue(Engine::MvTools, film, ntsc, 7680, 4320), (1, 24));
+        assert_eq!(queue(Engine::Rife, film, (48, 1), 7680, 4320), (2, 8));
+        assert_eq!(queue(Engine::MvTools, film, (240, 1), 1920, 1080), (1, 99));
+        // Little to make between the source's frames: those the script
+        // reads lie as far as the frames asked for, and mpv keeps more.
+        assert_eq!(
+            queue(Engine::MvTools, (50, 1), (60, 1), 1920, 1080),
+            (2, 45)
         );
         assert_eq!(
-            plan(&on(Engine::Blend), &facts(), Lightened::default()),
-            Plan::Blend
+            queue(Engine::MvTools, (57, 1), (60, 1), 1920, 1080),
+            (2, 45)
         );
+        // The script works on as many at once as before, however many are
+        // asked for.
+        for (engine, threads) in [(Engine::MvTools, 24), (Engine::Rife, 8)] {
+            let text = script(
+                &work(engine, Preset::Fast, film, ntsc),
+                &Files::default(),
+                &Parts::default(),
+            );
+            assert!(
+                text.contains(&format!(
+                    "core.num_threads = min(core.num_threads, {threads})\n"
+                )),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn above_1080p_mvtools_searches_on_a_half_size_copy() {
+        let text = |preset, width, height| {
+            script(
+                &Work {
+                    width,
+                    height,
+                    ..work(Engine::MvTools, preset, (24000, 1001), (60, 1))
+                },
+                &Files::default(),
+                &Parts::default(),
+            )
+        };
+        // Blocks of 16 on the copy are Fast's 32 of the picture, 8 are
+        // Medium's 16; the full picture is moved.
+        let fast = text(Preset::Fast, 2560, 1440);
+        assert!(fast.contains("kw = dict(blksize=16, overlap=8, search=2"));
+        assert!(fast.contains(
+            "return core.mv.BlockFPS(clip, sup, bv, fv, mode=3, num=60, den=1, thscd1=100"
+        ));
+        let medium = text(Preset::Medium, 2560, 1066);
+        assert!(medium.contains("kw = dict(blksize=8, overlap=4, search=2"));
+        assert!(medium.contains("return core.mv.FlowFPS(clip, sup, bv, fv, mask=1, ml=100"));
+        for half in [&fast, &medium] {
+            assert!(half.contains("format=vs.GRAY8"), "{half}");
+            // The full search stands behind it.
+            assert!(
+                half.contains(
+                    "try:\n    clip = half_search(clip)\n\
+                     except Exception:\n    clip = full_search(clip)\n"
+                ),
+                "{half}"
+            );
+        }
+        assert!(medium.contains("    kw = dict(blksize=16, overlap=8, search=3"));
+        assert!(
+            medium.contains("    clip = core.mv.FlowFPS(clip, sup, bv, fv, num=60, den=1, mask=2")
+        );
+        // Quality searches the full picture, once.
+        let quality = text(Preset::Quality, 3840, 2160);
+        assert!(!quality.contains("half_search") && !quality.contains("Recalculate"));
+        assert!(quality.contains("\nkw = dict(blksize=16, overlap=8, search=3"));
+        // Up to 1080p every preset is what it was.
+        for preset in Preset::ALL {
+            assert!(!text(preset, 1920, 1080).contains("half_search"));
+        }
+        assert!(text(Preset::Quality, 1920, 1080).contains("Recalculate"));
+    }
+
+    #[test]
+    fn the_smaller_picture_comes_before_the_script_in_one_entry() {
+        let fit = Fit {
+            width: 2560,
+            height: 1440,
+            screen: (2560, 1440),
+        };
+        let entry = filter_entry(
+            &work(Engine::MvTools, Preset::Fast, (24000, 1001), (60, 1)),
+            Some(fit),
+            Path::new("/s.vpy"),
+        );
+        assert!(
+            entry.starts_with("@rvpsmoothfit:lavfi=[scale=w='min(iw,"),
+            "{entry}"
+        );
+        assert!(
+            entry.contains(":flags=bicubic],@rvpsmooth:vapoursynth=file=%6%/s.vpy:"),
+            "{entry}"
+        );
+    }
+
+    #[test]
+    fn the_calibration_measures_a_moving_picture_through_the_same_script() {
+        let work = work(Engine::MvTools, Preset::Fast, (24000, 1001), (60, 1));
+        let measured = script(
+            &work,
+            &Files::default(),
+            &Parts {
+                calibration: true,
+                ..Parts::default()
+            },
+        );
+        let played = script(&work, &Files::default(), &Parts::default());
+        assert_eq!(measured.replacen(CALIBRATION_PICTURE, "", 1), played);
+        // Before the source's frames are taken for the cuts and the
+        // original.
+        let at = |part: &str| measured.find(part).unwrap_or(usize::MAX);
+        assert!(at("clip = calibration_picture(clip)\n") < at("src = clip\n"));
     }
 
     #[test]
@@ -2198,7 +2993,10 @@ mod tests {
             blend: true,
             ..lighter
         };
-        assert_eq!(plan(&quality, &facts(), blend), Plan::Blend);
+        assert_eq!(
+            plan(&quality, &facts(), blend),
+            Plan::Blend("the GPU power budget")
+        );
         let off = Lightened { off: true, ..blend };
         assert_eq!(
             plan(&quality, &facts(), off),
@@ -2229,6 +3027,7 @@ mod tests {
             engine,
             preset,
             rate: (60, 1),
+            picture: HD,
         };
         // A RIFE far beyond the card gives way to MVTools at once from
         // the preset it runs at.
@@ -2260,7 +3059,7 @@ mod tests {
                     filter(gpu, Preset::Fast),
                     filter(Engine::MvTools, Preset::Medium),
                     filter(Engine::MvTools, Preset::Fast),
-                    Plan::Blend,
+                    Plan::Blend("frames were dropped"),
                 ]
             );
         }
@@ -2270,7 +3069,7 @@ mod tests {
         );
         assert_eq!(
             plan(&on(Engine::MvTools), &machine, dropped(2)),
-            Plan::Blend
+            Plan::Blend("frames were dropped")
         );
         // 5 % of 60 frames a second over 6 s: 18 frames.
         assert!(!too_many_drops(18, 60.0, 6.0, DROP_SHARE));
@@ -2451,48 +3250,46 @@ mod tests {
     fn with_a_sign_the_original_lasts_until_playback_runs() {
         let sign = Path::new("/state/vapoursynth/rvp-smooth-7.go");
         let text = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24, 1),
-            (60000, 1001),
+            &work(Engine::MvTools, Preset::Medium, (24, 1), (60000, 1001)),
             &Files::default(),
-            1,
-            None,
-            Some(sign),
+            &Parts {
+                original: 1,
+                sign: Some(sign),
+                ..Parts::default()
+            },
         );
         // The original as without a sign, but no fixed count of it: it
         // lasts until RVP's file changed (or the wait is over) and a
-        // second more.
+        // second more: the 45 frames mpv had asked for ahead by then and
+        // 14 of the engine's 59.
         assert!(text.contains("shown = core.std.AssumeFPS(core.std.FrameEval(clip, original)"));
         assert!(!text.contains("shown[:"), "{text}");
         assert!(text.contains(&format!("with open({}, 'rb') as file:", python_path(sign))));
         assert!(text.contains("if sign() != before or now - loaded > 5:"));
-        assert!(text.contains("return made if since and n >= since[0] + 59 else shown"));
+        assert!(text.contains("return made if since and n >= since[0] + 14 else shown"));
         assert!(text.contains("clip = core.std.FrameEval(clip, started)\n# mpv answers"));
         // With cuts looked for as well, each part keeps its own names.
         let cuts = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24, 1),
-            (60000, 1001),
+            &work(Engine::MvTools, Preset::Medium, (24, 1), (60000, 1001)),
             &Files::default(),
-            1,
-            Some(0.1),
-            Some(sign),
+            &Parts {
+                original: 1,
+                scene: Some(0.1),
+                sign: Some(sign),
+                ..Parts::default()
+            },
         );
         assert_eq!(cuts.matches("smooth = ").count(), 1, "{cuts}");
         assert_eq!(cuts.matches("made = ").count(), 1, "{cuts}");
         // With no original first nothing waits for a sign: the engine's
         // frames from the first one on (RIFE (TensorRT) by default).
         let at_once = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24, 1),
-            (60000, 1001),
+            &work(Engine::MvTools, Preset::Medium, (24, 1), (60000, 1001)),
             &Files::default(),
-            0,
-            None,
-            Some(sign),
+            &Parts {
+                sign: Some(sign),
+                ..Parts::default()
+            },
         );
         assert!(!at_once.contains("sign()") && !at_once.contains("FrameEval"));
         if std::env::var_os("RVP_PRINT_SCRIPT").is_some() {
@@ -2505,14 +3302,12 @@ mod tests {
         // A second at 60 frames a second of the 24000/1001 source: output
         // frame n shows source frame n * 1 * 24000 / (60 * 1001).
         let first = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24000, 1001),
-            (60, 1),
+            &work(Engine::MvTools, Preset::Medium, (24000, 1001), (60, 1)),
             &Files::default(),
-            1,
-            None,
-            None,
+            &Parts {
+                original: 1,
+                ..Parts::default()
+            },
         );
         assert!(first.contains("src = clip\n"));
         assert!(
@@ -2521,14 +3316,9 @@ mod tests {
         assert!(first.contains("fpsnum=60, fpsden=1)\nclip = shown[:60] + clip[60:]\n"));
         assert!(first.ends_with("core.clear_cache()\nclip.set_output()\n"));
         let at_once = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24000, 1001),
-            (60, 1),
+            &work(Engine::MvTools, Preset::Medium, (24000, 1001), (60, 1)),
             &Files::default(),
-            0,
-            None,
-            None,
+            &Parts::default(),
         );
         assert!(!at_once.contains("FrameEval"));
         // RIFE (TensorRT) starts with its own frames unless the page asks
@@ -2540,17 +3330,15 @@ mod tests {
         assert_eq!(settings.original_for(Engine::RifeTrt), 1);
         let tensorrt = |original| {
             script(
-                Engine::RifeTrt,
-                Preset::Medium,
-                (24000, 1001),
-                (60, 1),
+                &work(Engine::RifeTrt, Preset::Medium, (24000, 1001), (60, 1)),
                 &Files {
                     tensorrt: Some((Path::new("/trt"), Path::new("/vs-mlrt"))),
                     ..Files::default()
                 },
-                original,
-                None,
-                None,
+                &Parts {
+                    original,
+                    ..Parts::default()
+                },
             )
         };
         assert!(tensorrt(0).contains("vsmlrt.RIFE(") && !tensorrt(0).contains("FrameEval"));
@@ -2713,17 +3501,17 @@ mod tests {
         let folder = Path::new(r"C:\Users\me\AppData\Local\RVP\tensorrt");
         let scripts = Path::new(r"C:\RVP\vapoursynth\vs-mlrt");
         let text = script(
-            Engine::RifeTrt,
-            Preset::Medium,
-            (24000, 1001),
-            (60000, 1001),
+            &work(
+                Engine::RifeTrt,
+                Preset::Medium,
+                (24000, 1001),
+                (60000, 1001),
+            ),
             &Files {
                 tensorrt: Some((folder, scripts)),
                 ..Files::default()
             },
-            0,
-            None,
-            None,
+            &Parts::default(),
         );
         let vstrt = format!(
             "core.std.LoadPlugin({})",
@@ -2738,18 +3526,21 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("num_streams=2"), "{text}");
+        assert!(
+            text.contains("rgb = core.resize.Bicubic(core.std.SetFieldBased(clip, 0), "),
+            "{text}"
+        );
         assert!(text.contains("max_shapes=(2560, 1440)"), "{text}");
         let engines = format!("engine_folder={}", python_path(&folder.join("engines")));
         assert!(text.contains(&engines), "{text}");
         assert!(text.ends_with("core.clear_cache()\nclip.set_output()\n"));
         assert!(
             filter_entry(
-                Engine::RifeTrt,
-                Preset::Medium,
-                (60, 1),
+                &work(Engine::RifeTrt, Preset::Medium, (24000, 1001), (60, 1)),
+                None,
                 Path::new("/s.vpy")
             )
-            .ends_with(":buffered-frames=8:concurrent-frames=8")
+            .ends_with(":buffered-frames=1:concurrent-frames=45")
         );
         // Not ready (not installed, or its engine not built yet): RIFE on
         // ncnn stands in, else MVTools; ready, it runs; the budget's lighter
@@ -2796,14 +3587,18 @@ mod tests {
         assert_eq!(scene_threshold("normal"), Some(0.1));
         assert_eq!(scene_threshold("high"), Some(0.05));
         let text = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24000, 1001),
-            (60000, 1001),
+            &work(
+                Engine::MvTools,
+                Preset::Medium,
+                (24000, 1001),
+                (60000, 1001),
+            ),
             &Files::default(),
-            1,
-            Some(0.1),
-            None,
+            &Parts {
+                original: 1,
+                scene: Some(0.1),
+                ..Parts::default()
+            },
         );
         // Each source frame against the next, in mean luma.
         assert!(text.contains("PlaneStats(src, src[1:] + src[-1], plane=0, prop='RvpScene')"));
@@ -2821,14 +3616,17 @@ mod tests {
         let cuts = text.find("at_cut").unwrap_or(usize::MAX);
         assert!(cuts < text.find("def original").unwrap_or(0));
         let off = script(
-            Engine::MvTools,
-            Preset::Medium,
-            (24000, 1001),
-            (60000, 1001),
+            &work(
+                Engine::MvTools,
+                Preset::Medium,
+                (24000, 1001),
+                (60000, 1001),
+            ),
             &Files::default(),
-            1,
-            None,
-            None,
+            &Parts {
+                original: 1,
+                ..Parts::default()
+            },
         );
         assert!(!off.contains("RvpScene"));
         let mut settings = on(Engine::MvTools);
@@ -2842,14 +3640,9 @@ mod tests {
     #[test]
     fn scripts_clear_the_cache_and_make_the_rate() {
         let mvtools = script(
-            Engine::MvTools,
-            Preset::Quality,
-            (24000, 1001),
-            (60, 1),
+            &work(Engine::MvTools, Preset::Quality, (24000, 1001), (60, 1)),
             &Files::default(),
-            0,
-            None,
-            None,
+            &Parts::default(),
         );
         assert!(mvtools.contains("AssumeFPS(video_in, fpsnum=24000, fpsden=1001)"));
         assert!(!mvtools.contains("LoadPlugin"));
@@ -2858,19 +3651,14 @@ mod tests {
         assert!(mvtools.contains("FlowFPS(clip, sup, bv, fv, num=60, den=1"));
         assert!(mvtools.ends_with("core.clear_cache()\nclip.set_output()\n"));
         let fast = script(
-            Engine::MvTools,
-            Preset::Fast,
-            (25, 1),
-            (50, 1),
+            &work(Engine::MvTools, Preset::Fast, (25, 1), (50, 1)),
             &Files {
                 mvtools: Some(Path::new(
                     "/opt/rvp/bin/vapoursynth/vs-plugins/libmvtools.so",
                 )),
                 ..Files::default()
             },
-            0,
-            None,
-            None,
+            &Parts::default(),
         );
         assert!(fast.contains("BlockFPS(clip, sup, bv, fv, num=50, den=1, mode=3"));
         assert!(fast.contains(
@@ -2879,17 +3667,12 @@ mod tests {
         let plugin = Path::new(r"C:\RVP\vapoursynth\rife\librife_windows_x86-64.dll");
         let model = Path::new(r"C:\RVP\vapoursynth\rife\models\it's");
         let rife = script(
-            Engine::Rife,
-            Preset::Quality,
-            (24000, 1001),
-            (60000, 1001),
+            &work(Engine::Rife, Preset::Quality, (24000, 1001), (60000, 1001)),
             &Files {
                 rife: Some((plugin, model)),
                 ..Files::default()
             },
-            0,
-            None,
-            None,
+            &Parts::default(),
         );
         assert!(rife.contains(
             r"core.std.LoadPlugin('C:\\RVP\\vapoursynth\\rife\\librife_windows_x86-64.dll')"
@@ -2897,21 +3680,20 @@ mod tests {
         assert!(rife.contains(r"model_path='C:\\RVP\\vapoursynth\\rife\\models\\it\'s'"));
         assert!(rife.contains("fps_num=60000, fps_den=1001, gpu_thread=4"));
         assert!(rife.contains("format=clip.format.id"));
+        assert!(rife.contains("rgb = core.resize.Bicubic(core.std.SetFieldBased(clip, 0), "));
         assert!(rife.contains("core.clear_cache()"));
         assert_eq!(
             filter_entry(
-                Engine::MvTools,
-                Preset::Medium,
-                (60, 1),
+                &work(Engine::MvTools, Preset::Medium, (24000, 1001), (60, 1)),
+                None,
                 Path::new(r"C:\s\a.vpy")
             ),
-            "@rvpsmooth:vapoursynth=file=%10%C:/s/a.vpy:buffered-frames=4:concurrent-frames=16"
+            "@rvpsmooth:vapoursynth=file=%10%C:/s/a.vpy:buffered-frames=1:concurrent-frames=45"
         );
         assert_eq!(
             filter_entry(
-                Engine::FrucVulkan,
-                Preset::Quality,
-                (60, 1),
+                &work(Engine::FrucVulkan, Preset::Quality, (24000, 1001), (60, 1)),
+                None,
                 Path::new("unused")
             ),
             "@rvpsmoothnv12:format=fmt=nv12,@rvpsmoothvk:format=fmt=vulkan,\
@@ -2962,10 +3744,38 @@ mod tests {
         let json = serde_json::to_value(SmoothingSettings::default()).expect("json");
         assert_eq!(json["engine"], "mvtools");
         assert_eq!(json["preset"], "medium");
-        assert_eq!(json["max-height"], 1080);
+        assert_eq!(json["max-height"], 2160);
+        assert_eq!(json["fit-screen"], true);
         let parsed: SmoothingSettings =
             serde_json::from_str(r#"{"enabled": true, "engine": "fruc-vulkan"}"#).expect("parse");
         assert_eq!(parsed.engine, Engine::FrucVulkan);
         assert!(parsed.enabled);
+    }
+
+    /// The 1080 lines RVP before D28 wrote into every settings file become
+    /// today's limit; any other value, and a 1080 chosen since, stay.
+    #[test]
+    fn the_old_limit_of_a_settings_file_is_raised() {
+        let read = |text: &str| {
+            let file: crate::settings::Settings =
+                serde_json::from_str(&format!(r#"{{"smoothing": {text}}}"#)).expect("parse");
+            (file.smoothing.max_height, file.smoothing.fit_screen)
+        };
+        assert_eq!(
+            read(r#"{"enabled": true, "max-height": 1080}"#),
+            (2160, true)
+        );
+        assert_eq!(read("{}"), (2160, true));
+        for kept in [720, 1440, 2160, 4320] {
+            assert_eq!(read(&format!(r#"{{"max-height": {kept}}}"#)), (kept, true));
+        }
+        for fit in [false, true] {
+            let chosen = format!(r#"{{"max-height": 1080, "fit-screen": {fit}}}"#);
+            assert_eq!(read(&chosen), (1080, fit));
+        }
+        let wrong = serde_json::from_str::<crate::settings::Settings>(
+            r#"{"smoothing": {"max-height": "high"}}"#,
+        );
+        assert!(wrong.is_err());
     }
 }

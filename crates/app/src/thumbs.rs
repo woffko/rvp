@@ -90,13 +90,15 @@ impl std::fmt::Debug for Thumbs {
 }
 
 /// mpv's `vf` changes neither the picture's shape nor its content: only
-/// the smoothing's filters, the deinterlacer and the forced matrix.
+/// the smoothing's filters (one that makes the picture smaller for the
+/// screen keeps its shape), the deinterlacer and the forced matrix.
 fn plain_filters(vf: &str) -> bool {
     crate::audio::chain::split(vf)
         .into_iter()
         .all(|(label, _)| {
             label.is_some_and(|label| {
                 label == crate::smoothing::LABEL
+                    || label == crate::shape::FIT_LABEL
                     || crate::smoothing::FRUC_LABELS.contains(&label)
                     || label == crate::render::MATRIX_LABEL
                     || label == crate::render::DEINTERLACE_LABEL
@@ -694,6 +696,9 @@ mod tests {
             "@rvpsmoothnv12:format=fmt=nv12,@rvpsmoothvk:format=fmt=vulkan,\
              @rvpsmooth:lavfi=[fruc_vulkan=fps=60/1:perf=medium]:hwdec_interop=vulkan"
         ));
+        assert!(plain_filters(&format!(
+            "@rvpsmoothfit:lavfi=[scale=w='min(iw,trunc(iw/2+0.5)*2)':h=ih:flags=bicubic],{smooth}"
+        )));
         // The picture's geometry, an effect, SVP's filter or the user's own.
         assert!(!plain_filters(&format!(
             "@rvpcrop:lavfi=[crop=iw:ih*3/4],{smooth}"

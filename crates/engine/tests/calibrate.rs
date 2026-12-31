@@ -23,7 +23,7 @@ fn probe(vf: &str) -> Probe {
 fn the_picture_is_generated_at_the_size_and_rate() {
     assert_eq!(
         source(&probe("")),
-        "av://lavfi:testsrc2=size=320x180:rate=24000/1001:duration=3600"
+        "av://lavfi:color=c=gray:size=320x180:rate=24000/1001:duration=3600,format=yuv420p10le"
     );
 }
 

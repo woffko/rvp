@@ -85,8 +85,12 @@
             <translation>Burada ölçülecek motor yok: RVP'nin MVTools veya RIFE içeren VapourSynth çalışma zamanı eksik.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>İptal edildi. “Başlat” düğmesiyle yeniden başlar.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>İptal edildi. “Başlat” düğmesiyle kaldığı yerden sürer.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Henüz bitmedi. Kaldığı yerden sürer.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ in %2 seconds</source>
             <translation>%1p (üstünde Blend)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Ekrandan büyük görüntüleri yumuşatmadan önce ekran boyutuna küçült</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Küçültme MVTools ve RIFE içindir ve buradaki sınırlar küçük boyuta göre uygulanır; bu sırada kaydedilen kareler de bu boyutta olur. “Video kaydet” videonun boyutunu korur ve bu boyuta uygun motoru kullanır, yoksa hiçbirini kullanmaz. 1080p üstünde bir motor ancak kalibrasyon burada kare hızını koruduğunu gösterdikten sonra çalışır; ölçülmeyen NVIDIA Optical Flow o zaman yerini MVTools'a, MVTools da Blend'e bırakır.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Önce özgün görüntüyü şu süre göster</translation>
         </message>
@@ -3648,8 +3660,12 @@ in %2 seconds</source>
             <translation>Kalibrasyon: burada ölçülecek motor yok.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>Kalibrasyon: iptal edildi; penceresindeki “Başlat” düğmesiyle yeniden başlar.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>Kalibrasyon: iptal edildi; penceresindeki “Başlat” düğmesiyle kaldığı yerden sürer.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Kalibrasyon: henüz bitmedi; yumuşatma açıkken birkaç saniye hiçbir şey oynamazsa kaldığı yerden sürer.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

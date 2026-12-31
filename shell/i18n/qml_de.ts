@@ -85,8 +85,12 @@
             <translation>Hier gibt es keine Engine zu messen: Die VapourSynth-Laufzeitumgebung von RVP mit MVTools oder RIFE fehlt.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>Abgebrochen. Mit „Start“ beginnt die Messung erneut.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>Abgebrochen. Mit „Start“ geht die Messung weiter.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Noch nicht abgeschlossen. Die Messung geht dort weiter, wo sie unterbrochen wurde.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ in %2 Sekunden</translation>
             <translation>%1p (darüber Blend)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Größere Bilder vor der Glättung auf Bildschirmgröße verkleinern</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Verkleinert wird für MVTools und RIFE, und die Grenzen hier richten sich nach der kleineren Größe; währenddessen gespeicherte Bilder haben sie ebenfalls. „Video aufnehmen“ behält die Größe des Videos bei und bekommt die Engine, die dazu passt, oder keine. Über 1080p läuft eine Engine erst, wenn die Kalibrierung gezeigt hat, dass sie die Bildrate hier hält; NVIDIA Optical Flow wird nicht gemessen und weicht dann MVTools, MVTools weicht Blend.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Zuerst das Original zeigen für</translation>
         </message>
@@ -3648,8 +3660,12 @@ in %2 Sekunden</translation>
             <translation>Kalibrierung: Hier gibt es keine Engine zu messen.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>Kalibrierung: abgebrochen; sie beginnt erneut mit „Start“ in ihrem Fenster.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>Kalibrierung: abgebrochen; mit „Start“ in ihrem Fenster geht sie weiter.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Kalibrierung: noch nicht abgeschlossen; sie geht weiter, wenn die Glättung aktiv ist und einige Sekunden lang nichts abgespielt wird.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

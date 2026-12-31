@@ -85,8 +85,12 @@
             <translation>Nenhum mecanismo a medir aqui: falta o runtime VapourSynth do RVP com MVTools ou RIFE.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>Cancelada. Recomeça com Iniciar.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>Cancelada. Continua com Iniciar.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Ainda não concluída. Continua de onde parou.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ em %2 segundos</translation>
             <translation>%1p (Blend acima)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Reduzir imagens maiores que a tela ao tamanho dela antes da suavização</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>A redução vale para o MVTools e o RIFE, e os limites desta página consideram o tamanho menor; os quadros salvos enquanto isso também têm esse tamanho. Gravar vídeo mantém o tamanho do vídeo e usa o mecanismo adequado a ele, ou nenhum. Acima de 1080p, um mecanismo roda apenas depois que a calibração mostra que ele mantém a taxa aqui; o NVIDIA Optical Flow, que não é medido, cede então o lugar ao MVTools, e o MVTools ao Blend.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Mostrar o original primeiro por</translation>
         </message>
@@ -3648,8 +3660,12 @@ em %2 segundos</translation>
             <translation>Calibração: nenhum mecanismo a medir aqui.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>Calibração: cancelada; ela recomeça com Iniciar na janela da calibração.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>Calibração: cancelada; ela continua com Iniciar na janela da calibração.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Calibração: ainda não concluída; ela continua quando a suavização está ligada e nada é reproduzido por alguns segundos.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

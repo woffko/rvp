@@ -85,8 +85,12 @@
             <translation>Nie ma tu silnika do zmierzenia: brak środowiska VapourSynth programu RVP z MVTools lub RIFE.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>Anulowano. Kliknij „Rozpocznij”, aby zacząć od nowa.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>Anulowano. Kliknij „Rozpocznij”, aby kontynuować.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Jeszcze nie ukończono. Pomiar zostanie wznowiony w miejscu przerwania.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ za %2 s</translation>
             <translation>%1p (powyżej Blend)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Zmniejszaj obrazy większe niż ekran do jego rozmiaru przed wygładzaniem</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Zmniejszanie dotyczy MVTools i RIFE, a limity na tej stronie odnoszą się do mniejszego rozmiaru; zapisane w tym czasie klatki też go mają. „Nagraj wideo” zachowuje rozmiar wideo i używa silnika, który do niego pasuje, albo żadnego. Powyżej 1080p silnik działa dopiero wtedy, gdy kalibracja wykazała, że utrzymuje tu częstotliwość; NVIDIA Optical Flow, który nie jest mierzony, ustępuje wtedy na rzecz MVTools, a MVTools na rzecz Blend.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Najpierw pokazuj oryginał przez</translation>
         </message>
@@ -3648,8 +3660,12 @@ za %2 s</translation>
             <translation>Kalibracja: nie ma tu silnika do zmierzenia.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>Kalibracja: anulowano; kliknij „Rozpocznij” w jej oknie, aby zacząć od nowa.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>Kalibracja: anulowano; kliknij „Rozpocznij” w jej oknie, aby kontynuować.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Kalibracja: jeszcze nie ukończono; zostanie wznowiona, gdy wygładzanie jest włączone, a przez kilka sekund nic nie jest odtwarzane.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

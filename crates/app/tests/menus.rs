@@ -205,6 +205,7 @@ fn track(id: i64, kind: TrackKind, language: &str, selected: bool) -> Track {
         sample_rate: None,
         bitrate: None,
         album_art: false,
+        rotation: None,
     }
 }
 

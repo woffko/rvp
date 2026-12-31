@@ -1487,10 +1487,6 @@ impl App {
             let value = if new.external_audio { "fuzzy" } else { "no" };
             drop(engine.set_text("audio-file-auto", value));
         }
-        if new.auto_rotate != old.auto_rotate && self.session.rotation == 0 {
-            let value = if new.auto_rotate { "0" } else { "no" };
-            drop(engine.set_text("video-rotate", value));
-        }
         if new.audio_folders != old.audio_folders {
             apply_audio_folders(engine, &new.audio_folders);
         }
@@ -1499,6 +1495,10 @@ impl App {
         }
         if new.shuffle != old.shuffle {
             self.reset_shuffle();
+        }
+        if self.settings.playback.auto_rotate != old.auto_rotate {
+            self.update_auto_rotation();
+            self.apply_rotation(engine);
         }
     }
 

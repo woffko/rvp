@@ -183,6 +183,12 @@ pub struct DemuxVideo {
     pub height: u32,
     /// Frames a second (0 when the container does not say).
     pub fps: f64,
+    /// The pixels' shape, width by height (1 when it does not say).
+    pub pixel: f64,
+    /// Degrees mpv turns the picture clockwise.
+    pub rotation: u16,
+    /// The container shows a part of the frame only.
+    pub cropped: bool,
 }
 
 /// How long a call from another thread than the window's waits for the
@@ -288,6 +294,8 @@ pub struct Track {
     pub bitrate: Option<i64>,
     /// A video track that is a cover picture (`albumart`).
     pub album_art: bool,
+    /// Degrees the container turns a video track clockwise.
+    pub rotation: Option<i64>,
 }
 
 /// One chapter (mpv's `chapter-list`).
@@ -1354,10 +1362,22 @@ impl Engine {
                 .and_then(|value| u32::try_from(value).ok())
                 .filter(|value| *value > 0)
         };
+        let (width, height) = (size("demux-w")?, size("demux-h")?);
         Some(DemuxVideo {
-            width: size("demux-w")?,
-            height: size("demux-h")?,
+            width,
+            height,
             fps: track["demux-fps"].as_f64().unwrap_or(0.0),
+            pixel: track["demux-par"]
+                .as_f64()
+                .filter(|pixel| *pixel > 0.0)
+                .unwrap_or(1.0),
+            rotation: track["demux-rotation"]
+                .as_i64()
+                .and_then(|degrees| u16::try_from(degrees.rem_euclid(360)).ok())
+                .unwrap_or(0),
+            // mpv gives a crop only when the container has one.
+            cropped: size("demux-crop-w").is_some_and(|crop| crop != width)
+                || size("demux-crop-h").is_some_and(|crop| crop != height),
         })
     }
 
@@ -1603,6 +1623,7 @@ pub(crate) fn parse_tracks(text: &str) -> Vec<Track> {
                 sample_rate: track["demux-samplerate"].as_i64(),
                 bitrate: track["demux-bitrate"].as_i64(),
                 album_art: track["albumart"].as_bool().unwrap_or(false),
+                rotation: track["demux-rotation"].as_i64(),
             })
         })
         .collect()

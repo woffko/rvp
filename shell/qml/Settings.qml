@@ -2372,8 +2372,15 @@ ApplicationWindow {
                         Amount {
                             label: qsTr("Motion compensation up to")
                             path: "smoothing.max-height"
-                            values: win.view.choices["smoothing-max-height"] || [1080]
+                            values: win.view.choices["smoothing-max-height"] || [2160]
                             format: v => qsTr("%1p (Blend above)").arg(v)
+                        }
+                        Check {
+                            path: "smoothing.fit-screen"
+                            text: qsTr("Shrink pictures larger than the screen to its size before smoothing")
+                        }
+                        Note {
+                            text: qsTr("Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.")
                         }
                         Amount {
                             label: qsTr("Show the original first for")
@@ -2439,7 +2446,9 @@ ApplicationWindow {
                                 if (status.state === "unavailable")
                                     return qsTr("Calibration: no engine to measure here.")
                                 if (status.state === "cancelled")
-                                    return qsTr("Calibration: cancelled; it starts again with Start in its window.")
+                                    return qsTr("Calibration: cancelled; it goes on with Start in its window.")
+                                if (status.state === "unfinished")
+                                    return qsTr("Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.")
                                 return qsTr("Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.")
                             }
                         }

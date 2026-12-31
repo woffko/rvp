@@ -54,7 +54,9 @@ Window {
         if (status.state === "unavailable")
             return qsTr("No engine to measure here: RVP's VapourSynth runtime with MVTools or RIFE is missing.")
         if (status.state === "cancelled")
-            return qsTr("Cancelled. It starts again with Start.")
+            return qsTr("Cancelled. It goes on with Start.")
+        if (status.state === "unfinished")
+            return qsTr("Not finished yet. It goes on where it stopped.")
         return qsTr("Not measured yet.")
     }
 

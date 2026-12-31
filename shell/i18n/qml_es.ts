@@ -85,8 +85,12 @@
             <translation>No hay ningún motor que medir: falta el entorno de VapourSynth de RVP con MVTools o RIFE.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>Cancelado. Se vuelve a medir con “Iniciar”.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>Cancelado. Continúa con “Iniciar”.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Aún sin terminar. Continúa donde se detuvo.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ en %2 segundos</translation>
             <translation>%1p (Blend por encima)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Reducir las imágenes mayores que la pantalla a su tamaño antes del suavizado</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>La reducción es para MVTools y RIFE, y los límites de esta página se rigen por el tamaño menor; los fotogramas que se guardan mientras tanto también lo tienen. “Grabar video” conserva el tamaño del video y usa el motor adecuado para él, o ninguno. Por encima de 1080p, un motor solo funciona cuando la calibración ha mostrado que mantiene aquí la frecuencia; NVIDIA Optical Flow, que no se mide, cede entonces su lugar a MVTools, y MVTools a Blend.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Mostrar primero el original durante</translation>
         </message>
@@ -3648,8 +3660,12 @@ en %2 segundos</translation>
             <translation>Calibración: no hay ningún motor que medir aquí.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>Calibración: cancelada; se vuelve a medir con “Iniciar” en su ventana.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>Calibración: cancelada; continúa con “Iniciar” en su ventana.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Calibración: aún sin terminar; continúa cuando el suavizado está activado y no se reproduce nada durante unos segundos.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

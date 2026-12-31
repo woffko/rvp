@@ -501,8 +501,9 @@ smoothing for users without SVP, after a study of the engines.
   `Step::ALL`. `rvp --selftest=gpu` gives its own readings
   (`Player.feed_gpu_power`); AMD's readers are untested on a card.
 - M18's motion smoothing (D18, `crates/app/src/smoothing.rs`): a plan per
-  file (off by default; MVTools medium up to 1080p, Blend above, at the
-  display's rate; off while `@svp` is in the chain or RVP's own script slot
+  file (off by default; MVTools medium at the display's rate, above 1080p
+  only what the calibration has shown to keep the rate, Blend until then;
+  off while `@svp` is in the chain or RVP's own script slot
   runs, and, in SVP mode while SVP 4 Manager runs, for SVP's 8 s after a
   file starts: SVP does not attach to a video RVP's filter already plays;
   SVP mode needs the SVP page's "Enable SVP support", `svp-enabled`, off
@@ -535,10 +536,15 @@ smoothing for users without SVP, after a study of the engines.
   `VSSCRIPT_PATH`), `rvp --selftest=smoothing`,
   `tools/windows-vm/m18-all.ps1`, and on the host, with permission,
   `tools/windows-vm/m18-host.ps1` (each GPU mode in RVP's window at the
-  power limit; `-Vm` tries it on the VM). MVTools' filter asks for 16
-  frames at once (`concurrent-frames`, the host's runs of 2026-11-04:
-  mpv's default of one per logical CPU dropped a frame a second), and,
-  as SVP does, the script's first `original-first` seconds (1 s) are the
+  power limit; `-Vm` tries it on the VM). MVTools works on 24 frames at
+  once (the host's runs of 2026-11-04, one per logical CPU dropped a frame
+  a second, and of 2026-12-31), which is the script's `core.num_threads`,
+  never mpv's
+  `concurrent-frames`: that is how far ahead mpv asks, and the finished
+  frames are a reserve against other programs' load (D28, `Work::queue`:
+  0.75 s of the output within 2 GB of frames; `buffered-frames` follows
+  from it, since a script that asks for a source frame mpv let go fails).
+  As SVP does, the script's first `original-first` seconds (1 s) are the
   source's frames repeated at the rate (`FrameEval`; not RIFE (TensorRT)'s):
   mpv loads the script again after each start and seek. While smoothing
   may run a filter, mpv holds each file at its `on_preloaded` hook
@@ -589,13 +595,45 @@ smoothing for users without SVP, after a study of the engines.
   does not win them back (2026-11-06, MVTools under a full WSL load: 45,
   44 and 38 dropped frames a second at normal, above normal and high):
   read the log's `processors` share before blaming a change.
+- Smoothing of pictures larger than 1080p (D28, 2026-12-31): a picture
+  larger than the screen is made as large as the screen by RVP's filter
+  `@rvpsmoothfit` right before `@rvpsmooth` (`crates/app/src/shape.rs`,
+  `smoothing.fit-screen`, on by default; one entry with the script, so
+  both come and go together), for MVTools and RIFE only. `App::smoothing_shape`
+  works out what RVP's own filters leave of the picture, so a new filter of
+  RVP's that changes the size or the pixels' shape needs its step there and
+  a case in `shape.rs`'s test against mpv. A file whose container crops the
+  picture is not made smaller: mpv's `lavfi` keeps the crop's numbers
+  without scaling them. Frames mpv saves have the smaller size; Record
+  Video keeps the video's, with a plan, a script and an engine for that
+  size (`App::recorded_smoothing`): the ones that play must never reach it
+  (2160p through a 1440p film's script took 13 GB, and RIFE at 2160p can
+  take a card down). The plan, `max-height`, the calibration's
+  answer and the status ("at 2560x1440") go by the size the engine gets.
+  Above 1080p (`smoothing::large`: more lines, or more pixels than
+  1920x1080) an engine runs only once the calibration has all of its
+  measurements (`Fitting::knows`; `Facts::refusal` says why not, and the
+  status shows it: "Blend (not calibrated yet)"), and Fast and
+  Medium search on a half-size 8-bit copy whose vectors move the full
+  picture (`half_search`: MVTools' own header in the vectors' frames is
+  rewritten; an MVTools that refuses it gets the full search). Putting the
+  filter in anew while a file plays loses the frames the old one held, so
+  `App::apply_video_filters` seeks to where playback is afterwards.
 - Smoothing's calibration (`crates/app/src/calibration.rs`, the owner,
   2026-11-07, SVP's way): while nothing plays, a core without a window
   (`rvp_engine::calibrate`: `vo=null` at speed 8, not `untimed`, which
-  leaves `estimated-vf-fps` at the source's rate) plays `testsrc2`
-  through each engine's script at 480p to 2160p; a size is skipped once
+  leaves `estimated-vf-fps` at the source's rate) plays a moving 10-bit
+  picture with grain (`calibration_picture.py`, part of the script; until
+  version 3 FFmpeg's `testsrc2`, which promised 75 frames a second for a
+  film that got 48) through each engine's playback script at 480p to
+  2160p; a size is skipped once
   the last one, scaled by the pixels, cannot keep 60 with room (RIFE at
-  2160p took the host's GPU down). Results and the machine's key
+  2160p took the host's GPU down), and MVTools' first size above 1080p,
+  which runs the half-size search, once the last one makes less than half
+  of that, or once its script takes more than half of the machine's memory
+  (`Work::memory`: MVTools works in 3 to 4 GB at 1440p and 6 to 13 GB at
+  2160p). A file that starts stops the run; what it measured is written and
+  the next one goes on from there. Results and the machine's key
   (`shell/src/hardware.rs`, `rvp_hardware` in `gpu_power.cpp`, libmpv,
   the engines' files by their contents, not their times or the kernel's
   release: a package or kernel update alone does not run it again, the

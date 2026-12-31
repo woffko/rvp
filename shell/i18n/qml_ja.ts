@@ -85,8 +85,12 @@
             <translation>測定できるエンジンがありません: MVTools または RIFE を含む RVP の VapourSynth ランタイムが見つかりません。</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>キャンセルしました。「開始」で再び始まります。</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>キャンセルしました。「開始」で続行します。</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>まだ完了していません。中断したところから続行します。</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ in %2 seconds</source>
             <translation>%1p (それ以上は Blend)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>画面より大きい映像をスムージングの前に画面のサイズまで縮小</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>縮小は MVTools と RIFE に適用され、このページの上限は縮小後のサイズで判断します。その間に保存したフレームも縮小後のサイズになります。「ビデオを録画」はビデオのサイズを保ち、そのサイズに合うエンジンを使います (なければスムージングなし)。1080p を超えると、エンジンは、この環境でフレームレートを維持できることが性能測定で確認されてから動作します。その場合、測定の対象外である NVIDIA Optical Flow は MVTools に、MVTools は Blend に譲ります。</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>最初にオリジナルを表示する時間</translation>
         </message>
@@ -3648,8 +3660,12 @@ in %2 seconds</source>
             <translation>性能測定: 測定できるエンジンがありません。</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>性能測定: キャンセルしました。性能測定のウィンドウで「開始」を押すと再び始まります。</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>性能測定: キャンセルしました。性能測定のウィンドウで「開始」を押すと続行します。</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>性能測定: まだ完了していません。スムージングがオンで、数秒間何も再生していないときに続行します。</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

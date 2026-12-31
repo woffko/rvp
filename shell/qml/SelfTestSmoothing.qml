@@ -41,6 +41,12 @@ Item {
         case 0: {
             const set = setSetting("log.level", "debug")
             t.check("log_level_set", set.error === "", set.error)
+            // The page's check box (Settings::validate takes no other value).
+            const off = setSetting("smoothing.fit-screen", false)
+            const bad = setSetting("smoothing.fit-screen", 2)
+            const on = setSetting("smoothing.fit-screen", true)
+            t.check("fit_screen_setting", off.error === "" && bad.error !== "" && on.error === "",
+                    JSON.stringify([off.error, bad.error, on.error]))
             t.next()
             break
         }
@@ -65,7 +71,7 @@ Item {
                               && diagnostics().estimated_vf_fps > 1.5 * diagnostics().container_fps,
                           15000, () => shown(s))
             else
-                t.waitFor("blend_without_mvtools", () => s.smoothing === "Blend"
+                t.waitFor("blend_without_mvtools", () => s.smoothing.startsWith("Blend")
                               && chain().indexOf("@rvpsmooth") < 0, 3000, () => shown(s))
             break
         case 5: {
@@ -133,7 +139,7 @@ Item {
                 t.waitFor("mvtools_fast_from_the_menu", () => s.smoothing.startsWith("MVTools Fast")
                               && chain().indexOf("@rvpsmooth:vapoursynth") >= 0, 5000, () => shown(s))
             else
-                t.waitFor("mvtools_gives_way_to_blend", () => s.smoothing === "Blend", 3000, () => shown(s))
+                t.waitFor("mvtools_gives_way_to_blend", () => s.smoothing.startsWith("Blend"), 3000, () => shown(s))
             break
         case 12:
             player.key(Qt.Key_I, Qt.ControlModifier | Qt.ShiftModifier)

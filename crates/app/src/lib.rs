@@ -63,6 +63,7 @@ mod resume;
 pub mod scenes;
 mod settings;
 pub mod shaders;
+pub mod shape;
 pub mod skin_marker;
 pub mod skins;
 pub mod smoothing;

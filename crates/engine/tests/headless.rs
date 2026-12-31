@@ -214,6 +214,47 @@ fn a_held_file_waits_before_its_first_frame() {
     });
 }
 
+/// The video track as the demuxer describes it at mpv's hold.
+fn held_video(name: &str) -> rvp_engine::DemuxVideo {
+    let mut player = Player::new();
+    player.engine.hold_preloaded().expect("hook");
+    let path = format!("{}/../../testdata/media/{name}", env!("CARGO_MANIFEST_DIR"));
+    player.engine.load(&path, false).expect("loadfile");
+    player.wait("the hold", |_, events| {
+        events
+            .iter()
+            .any(|event| matches!(event, EngineEvent::Preloaded { .. }))
+    });
+    let held = player.events.iter().find_map(|event| match event {
+        EngineEvent::Preloaded { hook, video } => Some((*hook, *video)),
+        _ => None,
+    });
+    let (hook, video) = held.expect("waited for it");
+    player.engine.continue_preloaded(hook).expect("continue");
+    video.expect("the video track")
+}
+
+/// What decides the size a picture is made for the screen before its
+/// first frame: the pixels' shape, a quarter turn and a container's crop.
+#[test]
+fn a_held_file_tells_its_pixels_turn_and_crop() {
+    let plain = held_video("fixture-square.mkv");
+    assert_eq!((plain.width, plain.height), (320, 240));
+    assert!((plain.pixel - 1.0).abs() < 1e-9, "{plain:?}");
+    assert_eq!((plain.rotation, plain.cropped), (0, false));
+    let turned = held_video("fixture-turned.mp4");
+    assert_eq!((turned.width, turned.height), (320, 240));
+    // libmpv before 0.38 does not say the demuxer's pixel shape.
+    assert!(
+        (turned.pixel - 4.0 / 3.0).abs() < 1e-3 || (turned.pixel - 1.0).abs() < 1e-9,
+        "{turned:?}"
+    );
+    assert_eq!((turned.rotation, turned.cropped), (90, false));
+    let cropped = held_video("fixture-cropped.mkv");
+    assert_eq!((cropped.width, cropped.height), (320, 240));
+    assert!(cropped.cropped, "{cropped:?}");
+}
+
 /// RVP closes while mpv holds a file at its hook, the event still waiting
 /// in the queue: once the hooks are released, the drains of the shutdown
 /// let the file go and mpv stops at once (it waits for a held file

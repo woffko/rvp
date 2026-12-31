@@ -197,3 +197,163 @@ All bundled licences are compatible with RVP's GPL-3.0-or-later.
   FFmpeg's master branch.
 - Default: off. Turned on, MVTools medium up to 1080p and Blend above.
 - Target rate: the display's.
+
+## 4K films without SVP (D28, 2026-12-31)
+
+What was seen on 2026-12-30 on Windows, with 64 logical processors, a
+2560x1440 screen at 60 Hz, a 3840x2160 HEVC film of 23.976 fps in 10 bits
+and the Direct3D 11 renderer:
+
+- MVTools Fast at 2160p made about 48 of the 60 frames a second needed;
+  mpv dropped about 45 of 60, and RVP went to Blend. The calibration had
+  promised 75: it measured FFmpeg's `testsrc2`, 8 bits and mostly still.
+- With RVP's own Resize to 2560x1440 before the smoothing the same preset
+  held 59.94: 137 of 153 s without a dropped frame. 384 of the 385 dropped
+  frames fell into bursts of 1 to 3 s in which other programs kept the
+  processors over 80 % busy. About a quarter of a second of finished
+  frames stood ready then.
+- RVP still chose the preset for 2160 lines.
+
+### What RVP does since
+
+| Part | Rule | Where |
+|------|------|-------|
+| Smaller first | MVTools and RIFE get a picture larger than the screen at the largest even size of its shape that fits (`smoothing.fit-screen`). Not one within 2 % of the screen, nor a file whose container crops the picture. | `crates/app/src/shape.rs` |
+| The plan's size | `max-height`, the calibration's answer, the log and the page's "Now:" go by the size the engine gets. | `smoothing::Facts::picture` |
+| Record Video | The recording keeps the video's size. The engine is chosen anew by that size, with a script of its own, or there is none. | `App::recorded_smoothing` |
+| Above 1080p | An engine runs only once the calibration has all of its measurements, otherwise Blend. "Now:" and the log say why Blend runs: "Blend (not calibrated yet)". "Above" is more than 1080 lines or more pixels than 1920x1080: a film of 2560x1066 is a third more work than 1080p. | `smoothing::large` |
+| Search | Fast and Medium above 1080p search on a half-size 8-bit copy; Quality searches the full picture, once. | `smoothing::half_search` |
+| Reserve | mpv asks 0.75 s of the output ahead, within 2 GB for the frames on both sides of the script; the script works on 16 (MVTools) or 8 (RIFE) at once. | `smoothing::Work::queue` |
+| Calibration | Version 4: a moving 10-bit picture with grain through playback's script. A run that a file stops keeps what it measured, on the disk too, and goes on from there. | `calibration.rs`, `calibration_picture.py` |
+| Memory | What takes more than half of the machine's memory is not measured, and so does not run above 1080p. | `Work::memory` |
+
+Settings that name `max-height` keep it, but for one value: RVP before D28
+wrote its limit of 1080 lines into every settings file, so a 1080 without
+`fit-screen` beside it (which came with D28) becomes 2160, in the presets
+too (the owner, 2026-12-31; `smoothing::raise_old_limit`, on reading and on
+merging the file). Nobody can tell there who had chosen 1080: the
+calibration still decides whether the engine runs above it, and a 1080
+chosen since stays. A picture above the limit gets Blend, and "Now:" says
+"Blend (higher than the Motion Smoothing page allows)". The release notes
+have to say that the limit was raised.
+
+mpv's queue: `concurrent-frames` is how many frames are asked for ahead,
+and so the most that stand finished; `buffered-frames` times that is how
+many decoded frames mpv keeps, and a script that asks for one mpv has let
+go fails. VapourSynth's own `core.num_threads` sets how many are worked on
+at once (each script load has a core of its own). In the numbers below the
+first is `buffered-frames`, the second `concurrent-frames`. The memory is
+calculated from the frames' sizes: it is that of the queues alone.
+
+| Picture, 23.976 to 59.94 | Before | Since | Decoded + finished frames, before | Since |
+|--------------------------|--------|-------|-----------------------------------|-------|
+| 2560x1440, 10 bits | 4, 16 | 1, 45 | 0.7 + 0.2 GB | 0.5 + 0.5 GB |
+| 3840x2160, 10 bits | 4, 16 | 1, 43 | 1.6 + 0.4 GB | 1.1 + 1.1 GB |
+
+The engine's own frames, vectors and caches take two to four times as much
+again. Measured on 2026-12-31 as the whole player process on Linux, with a
+3840x2160 10-bit source, 64 logical processors and 16 threads for the
+script:
+
+| MVTools works on | Fast | Medium | Quality |
+|------------------|------|--------|---------|
+| nothing (no smoothing) | 0.27 GB | | |
+| 2560x1440 | 3.0 GB | 4.3 GB | not measured |
+| 3840x2160 | 6.1 GB | 8.7 to 8.9 GB | 12.7 GB (the calibration's script) |
+
+At 2160p the queue of before (4, 16) took 8.2 GB, so the longer reserve
+adds little. A smaller `core.max_cache_size` (1024 or 256 MB) changed
+nothing; 8 threads instead of 16 took 7.0 GB. `Work::memory` goes by these
+numbers for each pixel (800, 1150 and 1550 bytes).
+
+### What functional tests showed
+
+They ran on Linux with libmpv and the VapourSynth runtime of the released
+package, on small fixtures. They say what happens, not how fast.
+
+- **Reserve.** A script held up for half a second, with sound: 12 frames
+  dropped with 16 asked ahead, none with 45.
+- **Seek.** mpv waits for the frames whose work has begun, about as many
+  as the threads (6 to 13); the others end at once. The reserve does not
+  make a seek longer by its own length.
+- **A filter put in anew** while a file plays loses the frames the old one
+  held: playback jumped by 0.9 s. RVP seeks to where playback is after it.
+- **The half-size search** on a moving square at 1600x1200, Medium: the
+  edge of a made frame lies within 1 pixel of halfway in most frames and 6
+  to 7 pixels off in 2 of 28; the full search stays within 3. The mask of
+  `FlowFPS` makes no difference to it, the coarser vectors do. On moving
+  textures the mean error of the luma is that of the full search; the
+  colours of Medium come out less exact (0.008 against 0.002 of the
+  range), as Fast's always were.
+- **Cuts** hold the scene's last frame as before.
+- **Colours.** The smaller picture keeps the matrix, the levels, the
+  primaries, HDR's transfer and its metadata, Dolby Vision's included.
+- **Saved frames.** What mpv saves of its picture (Save Current Source
+  Frame, Copy, consecutive images) has the smaller size.
+- **Record Video** keeps the video's: a picture of 1600x1200 that played at
+  960x720 came out at 1600x1200 with twice the frames, by a calibration
+  that promises it, and with its own frames without one.
+- **Interlaced frames.** zimg refuses frames marked as interlaced in 4:2:0
+  whose height does not divide by four, and the smaller picture may have
+  such a height: RIFE's scripts take the mark off before they convert.
+
+### Measured on the host (2026-12-31)
+
+Windows 11, 64 logical processors, a balanced power scheme, no window and
+no graphics card: RVP's scripts on the calibration's moving 10-bit picture
+of 3840x2160, 23.976 to 59.94. Other programs kept 4 to 5 processors busy
+all the time. Each number is one run of 4 s; "before" is 0.1.0-beta.1.
+
+Frames a second the script can make (RVP takes a preset from 72 on):
+
+| Preset | 1440p, before | Since | 2160p, before | Since |
+|--------|---------------|-------|---------------|-------|
+| Fast | 112 | 153 | 54 | 70 |
+| Medium | 64 | 151 | 22 | 70 |
+| Quality | 53 | 67 | 18 | 22 |
+
+The half-size search makes Medium as fast as Fast. "1440p" is the film made
+smaller for a screen of 2560x1440, which is part of the cost. On the film of
+2026-12-30 Fast at 2160p made about 48 where this picture gave 54: a film
+may be about a tenth slower.
+
+Frames worked on at once (`core.num_threads`), quiet and with half of the
+processors taken by another load:
+
+| | 12 | 16 | 24 | 32 |
+|--|----|----|----|----|
+| Medium at 1440p, quiet | 134 | 158 | 157 | 152 |
+| Medium at 1440p, loaded | 113 | 120 | 140 | 144 |
+| Fast at 2160p, quiet | 63 | 72 | 82 | 75 |
+| Fast at 2160p, loaded | 51 | 59 | 66 | 70 |
+
+RVP takes 24. The other tables were measured with 16.
+
+Frames dropped in playback around a load on half of the processors for 2 s
+(240 frames), on all of them for 1 s (210) and for 2 s (240):
+
+| Asked for ahead | Half, 2 s | All, 1 s | All, 2 s |
+|-----------------|-----------|----------|----------|
+| Medium at 1440p, before | 185 | 44 | 48 |
+| Medium at 1440p, 16, 30, 45 or 60 | 0 | 0 | 0 |
+| Fast at 2160p, 16 | 5 | 20 | 50 |
+| Fast at 2160p, 43 (the reserve) | 0 | 0 | 7 |
+
+At 1440p this load does not tell the reserves apart: the speed alone
+outlasts it. At 2160p the reserve does the work.
+
+A seek in a 2160p film with a keyframe every 5 s, the mean of four, at
+1440p with Medium: 0.23 s without smoothing, 0.80 s with it, 0.71 s without
+the reserve, 1.14 s before.
+
+### Still to be measured
+
+1. The film above with the defaults, for some minutes, in quiet and with
+   other programs' load: the preset chosen, the dropped frames, how long a
+   burst the reserve outlasts.
+2. The half-size search against the full one by eye.
+3. RVP's whole memory on Windows at 1440p and 2160p with each preset; the
+   script alone took 2.9 GB (Medium, 1440p) and 4.0, 5.4 and 10.2 GB
+   (Fast, Medium and Quality, 2160p) with 16 threads.
+4. RIFE and RIFE (TensorRT) with the longer queue and the calibration's
+   new picture, at the card's test power limit.

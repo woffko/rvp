@@ -85,8 +85,12 @@
             <translation>측정할 엔진이 없습니다. MVTools 또는 RIFE가 든 RVP VapourSynth 런타임이 없습니다.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>취소되었습니다. “시작” 버튼을 누르면 다시 시작합니다.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>취소되었습니다. “시작” 버튼을 누르면 이어서 측정합니다.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>아직 끝나지 않았습니다. 중단된 곳부터 이어서 측정합니다.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ in %2 seconds</source>
             <translation>%1p(더 높으면 Blend)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>화면보다 큰 영상을 스무딩 전에 화면 크기로 축소</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>축소는 MVTools와 RIFE에 적용되며, 이 페이지의 한도는 축소된 크기를 기준으로 합니다. 그동안 저장한 프레임도 이 크기가 됩니다. “비디오 녹화”는 비디오의 크기를 유지하고 그 크기에 맞는 엔진을 쓰며, 없으면 스무딩하지 않습니다. 1080p를 넘으면 엔진은 이 컴퓨터에서 프레임 속도를 유지한다는 것이 캘리브레이션으로 확인된 뒤에만 실행됩니다. 이때 측정하지 않는 NVIDIA Optical Flow는 MVTools에, MVTools는 Blend에 자리를 넘깁니다.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>처음에 원본을 보여 줄 시간</translation>
         </message>
@@ -3648,8 +3660,12 @@ in %2 seconds</source>
             <translation>캘리브레이션: 측정할 엔진이 없습니다.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>캘리브레이션: 취소되었습니다. 해당 창에서 “시작”을 누르면 다시 시작합니다.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>캘리브레이션: 취소되었습니다. 해당 창에서 “시작”을 누르면 이어서 측정합니다.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>캘리브레이션: 아직 끝나지 않았습니다. 스무딩이 켜져 있고 몇 초 동안 아무것도 재생하지 않으면 이어서 실행됩니다.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

@@ -85,8 +85,12 @@
             <translation>此处没有可测量的引擎：缺少带 MVTools 或 RIFE 的 RVP VapourSynth 运行时。</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>已取消。点击“开始”可重新运行。</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>已取消。点击“开始”可继续。</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>尚未完成。将从中断处继续。</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ in %2 seconds</source>
             <translation>%1p（更高则用 Blend）</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>平滑前将大于屏幕的画面缩小到屏幕大小</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>缩小适用于 MVTools 和 RIFE，此处的上限按缩小后的尺寸计算；期间保存的帧也是该尺寸。“录制视频”保持视频的尺寸，并使用适合该尺寸的引擎，没有则不平滑。高于 1080p 时，只有校准表明引擎能在此保持帧率后，引擎才会运行；不参与测量的 NVIDIA Optical Flow 此时让位给 MVTools，MVTools 让位给 Blend。</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>先显示原始画面的时长</translation>
         </message>
@@ -3648,8 +3660,12 @@ in %2 seconds</source>
             <translation>校准：此处没有可测量的引擎。</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>校准：已取消；可在其窗口中点击“开始”重新运行。</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>校准：已取消；可在其窗口中点击“开始”继续。</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>校准：尚未完成；在开启平滑且几秒钟内没有播放时继续。</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

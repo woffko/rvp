@@ -159,6 +159,7 @@ pub struct Settings {
     /// M12's decoders page.
     pub decoders: crate::decoders::DecoderSettings,
     /// M18's motion smoothing (D18).
+    #[serde(deserialize_with = "crate::smoothing::from_file")]
     pub smoothing: crate::smoothing::SmoothingSettings,
     /// M13's subtitle options (PotPlayer's Subtitles pages).
     pub subtitles: crate::subtitles::SubtitleSettings,

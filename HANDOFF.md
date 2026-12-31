@@ -65,6 +65,20 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
+- **After the first beta** (2026-12-31, in no release yet): Direct3D 11
+  with OpenGL as its fallback is the renderer of new settings on Windows
+  (D27), and smoothing holds 60 on 2160p films (D28, measured on the host:
+  `docs/spikes/m18-smoothing.md`). Open: a real film for some minutes with
+  the defaults, Direct3D 11's check at the start on a graphics card, the
+  half-size search by eye, RIFE with the longer queue. The release notes
+  have to name the raised limit (1080 becomes 2160 lines) and the
+  calibration that runs anew.
+- **A test that hangs with libmpv 0.37** (Ubuntu's, in WSL): in about one
+  run of four
+  `a_video_filter_changed_on_a_clip_shorter_than_the_wait_comes_at_its_next_start`
+  (`crates/app/tests/album_end.rs`) waits for good at the clip's second
+  start (`seeking` stays "yes"), with 0.1.0-beta.1's code as well (7 of 24
+  runs). None of 32 runs did with the libmpv of RVP's packages.
 - The first beta, v0.1.0-beta.1 (23917bf, 2026-12-30), is the newest
   pre-release on the repository's Releases page, made as the ones before:
   the page for a phone's browser (M21), PotPlayer's settings (M20), the

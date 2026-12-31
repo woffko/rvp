@@ -85,8 +85,12 @@
             <translation>Тут немає рушія для вимірювання: бракує середовища VapourSynth від RVP з MVTools або RIFE.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
-            <translation>Скасовано. Кнопка «Почати» запускає його знову.</translation>
+            <source>Cancelled. It goes on with Start.</source>
+            <translation>Скасовано. Кнопка «Почати» продовжує вимірювання.</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Ще не завершено. Вимірювання продовжиться з того місця, де зупинилося.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ in %2 seconds</source>
             <translation>%1p (вище — Blend)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Зменшувати зображення, більші за екран, до його розміру перед згладжуванням</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Зменшення діє для MVTools і RIFE, а межі тут рахуються за меншим розміром; збережені в цей час кадри теж мають цей розмір. «Записати відео» зберігає розмір відео й бере рушій, який йому підходить, або жодного. Вище 1080p рушій працює, лише коли калібрування показало, що він тут утримує частоту; NVIDIA Optical Flow не вимірюється й тоді поступається MVTools, а MVTools — Blend.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Спершу показувати оригінал протягом</translation>
         </message>
@@ -3648,8 +3660,12 @@ in %2 seconds</source>
             <translation>Калібрування: тут немає рушія для вимірювання.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
-            <translation>Калібрування: скасовано; кнопка «Почати» в його вікні запускає його знову.</translation>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
+            <translation>Калібрування: скасовано; кнопка «Почати» в його вікні продовжує його.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Калібрування: ще не завершено; воно продовжується, коли згладжування ввімкнено й кілька секунд нічого не відтворюється.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

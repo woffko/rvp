@@ -700,7 +700,7 @@ impl App {
         write_plain(
             Level::Info,
             &format!(
-                "video: renderer {}, hwdec {}, video-sync {}, {}; smoothing {}: {} {} at {}, motion compensation up to {}p, steps down after {}; here: {}",
+                "video: renderer {}, hwdec {}, video-sync {}, {}; smoothing {}: {} {} at {}, motion compensation up to {}p{}, steps down after {}; here: {}",
                 self.renderer_text(),
                 settings.hwdec,
                 settings.video_sync,
@@ -715,6 +715,11 @@ impl App {
                 smoothing.preset.text(),
                 smoothing.target,
                 smoothing.max_height,
+                if smoothing.fit_screen {
+                    ", pictures no larger than the screen"
+                } else {
+                    ""
+                },
                 match smoothing.drop_window {
                     0 => "never".to_owned(),
                     seconds => format!("{seconds} s of dropped frames"),

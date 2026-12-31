@@ -746,6 +746,23 @@ impl App {
     /// RVP's video filters, in the order they run.
     #[must_use]
     pub fn video_filters(&self) -> Vec<(String, String)> {
+        let mut filters = self.picture_and_effects();
+        // M18's motion smoothing comes last.
+        filters.extend(self.smoothing_filter());
+        filters
+    }
+
+    /// RVP's video filters for Record Video, which keeps the picture's own
+    /// size: the smoothing does not make it smaller for the screen, and
+    /// runs only what suits that size (`App::recording_plan`).
+    pub(crate) fn recorded_filters(&self) -> Vec<(String, String)> {
+        let mut filters = self.picture_and_effects();
+        filters.extend(self.recorded_smoothing());
+        filters
+    }
+
+    /// The filters before the smoothing's.
+    fn picture_and_effects(&self) -> Vec<(String, String)> {
         // The forced matrix and RVP's deinterlacer on the source, 3D and
         // 360° next, then the picture's geometry, the effects and the
         // script.
@@ -777,8 +794,6 @@ impl App {
                 script_entry(&wrapper, vs.buffered_frames),
             ));
         }
-        // M18's motion smoothing comes last.
-        filters.extend(self.smoothing_filter());
         filters
     }
 
@@ -849,6 +864,11 @@ impl App {
     /// `eof-reached` never comes), as an audio chain change can
     /// (`App::defer_chain_change`).
     ///
+    /// Every filter is put in again, and the film the smoothing's script
+    /// held is lost with it, up to a second of it that playback would skip:
+    /// while a file plays, playback goes on from where it is, with an exact
+    /// seek there (`App::resync_audio`).
+    ///
     /// # Errors
     /// Fails when the VapourSynth wrapper cannot be written or libmpv
     /// rejects a filter.
@@ -891,14 +911,19 @@ impl App {
         ]
         .into_iter()
         .chain(VideoEffect::ALL.iter().map(|effect| effect.label()))
-        .chain([SCRIPT_LABEL, crate::smoothing::LABEL])
+        .chain([
+            SCRIPT_LABEL,
+            crate::smoothing::LABEL,
+            crate::shape::FIT_LABEL,
+        ])
         .chain(crate::smoothing::FRUC_LABELS);
         for label in labels {
             if chain.contains(&format!("@{label}:")) {
                 drop(engine.remove_video_filter(label));
             }
         }
-        for (_, entry) in self.video_filters().iter().rev() {
+        let filters = self.video_filters();
+        for (_, entry) in filters.iter().rev() {
             engine
                 .prepend_video_filter(entry)
                 .map_err(|error| error.to_string())?;
@@ -911,6 +936,12 @@ impl App {
                 .map_err(|error| error.to_string())?;
         }
         *self.processor_entry.borrow_mut() = processor;
+        let script = format!("@{}:vapoursynth", crate::smoothing::LABEL);
+        if self.plays_on()
+            && (chain.contains(&script) || filters.iter().any(|(_, entry)| entry.contains(&script)))
+        {
+            self.resync_audio(engine);
+        }
         Ok(())
     }
 
@@ -1093,8 +1124,7 @@ impl App {
             Rotation::To(degrees) => degrees % 360,
         };
         self.session.rotation = next;
-        // An integer choice: mpv takes it as text, not as a double.
-        drop(engine.post_text("video-rotate", &next.to_string()));
+        self.apply_rotation(engine);
         UiRequest::Osd(format!("Rotation: {next}°"))
     }
 

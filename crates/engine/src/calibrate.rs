@@ -1,6 +1,8 @@
 //! How fast video filters run (M18's calibration, the owner, 2026-11-07):
-//! a core of its own plays a generated picture (FFmpeg's `testsrc2`
-//! through mpv's `av://lavfi:`, which needs no file) at a size and rate,
+//! a core of its own plays a grey picture (FFmpeg's `color` through mpv's
+//! `av://lavfi:`, which needs no file and costs next to nothing) at a size
+//! and rate, in the 10 bits of today's films; the filters measured put
+//! their own moving picture in its place (`rvp_app::smoothing`). It runs
 //! without a window or sound (`vo=null`), through the filters given, at
 //! [`SPEED`] times real time: as fast as they go up to that. The playback
 //! time it covers over a stretch of wall time, after a warm-up, says how
@@ -56,12 +58,12 @@ pub struct Measurement {
     pub errors: Vec<String>,
 }
 
-/// The generated picture for `probe`: `testsrc2` (moving colour bars, a
-/// gradient and counters) for as long as no measurement lasts.
+/// The picture for `probe`: grey, 10 bits of 4:2:0, for as long as no
+/// measurement lasts.
 #[must_use]
 pub fn source(probe: &Probe) -> String {
     format!(
-        "av://lavfi:testsrc2=size={}x{}:rate={}/{}:duration=3600",
+        "av://lavfi:color=c=gray:size={}x{}:rate={}/{}:duration=3600,format=yuv420p10le",
         probe.width, probe.height, probe.rate.0, probe.rate.1
     )
 }

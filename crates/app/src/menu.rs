@@ -612,7 +612,7 @@ fn chain_entries(text: &str) -> Vec<(Option<&str>, &str)> {
 fn filter_page(label: Option<&str>, video: bool) -> SettingsPage {
     use crate::audio::chain;
     match label {
-        Some(crate::smoothing::LABEL) => SettingsPage::Smoothing,
+        Some(crate::smoothing::LABEL | crate::shape::FIT_LABEL) => SettingsPage::Smoothing,
         Some(label) if crate::smoothing::FRUC_LABELS.contains(&label) => SettingsPage::Smoothing,
         Some("svp" | crate::video::SCRIPT_LABEL) => SettingsPage::Svp,
         Some(crate::picture::RESIZE_LABEL) => SettingsPage::Resize,
@@ -1874,6 +1874,10 @@ mod tests {
         // Vulkan's filters, SVP's and the user's own go to their pages.
         assert_eq!(
             filter_page(Some("rvpsmoothvk"), true),
+            SettingsPage::Smoothing
+        );
+        assert_eq!(
+            filter_page(Some("rvpsmoothfit"), true),
             SettingsPage::Smoothing
         );
         assert_eq!(filter_page(Some("svp"), true), SettingsPage::Svp);

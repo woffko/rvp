@@ -631,7 +631,7 @@ pub struct Screen {
 }
 
 impl Screen {
-    fn pixels(&self) -> Option<(u32, u32)> {
+    pub(crate) fn pixels(&self) -> Option<(u32, u32)> {
         (self.width > 0 && self.height > 0).then_some((self.width, self.height))
     }
 
@@ -970,7 +970,7 @@ impl App {
     /// `video-rotate`: the screen rotation plus the rotation by aspect
     /// ratio; "no" keeps the metadata's out when that is off.
     pub(crate) fn apply_rotation(&self, engine: &Engine) {
-        let total = (self.session.rotation + self.picture.auto_rotation) % 360;
+        let total = self.asked_rotation();
         let value = if total == 0 && !self.settings.playback.auto_rotate {
             "no".to_owned()
         } else {
@@ -978,6 +978,46 @@ impl App {
         };
         // An integer choice: mpv takes it as text, not as a double.
         drop(engine.post_text("video-rotate", &value));
+    }
+
+    /// The rotation RVP adds to the file's own.
+    pub(crate) fn asked_rotation(&self) -> u16 {
+        (self.session.rotation + self.picture.auto_rotation) % 360
+    }
+
+    /// How far mpv turns a picture whose file asks for `own` degrees, by
+    /// the value [`App::apply_rotation`] gives it.
+    pub(crate) fn shown_rotation(&self, own: i64) -> i64 {
+        match self.asked_rotation() {
+            0 if !self.settings.playback.auto_rotate => 0,
+            asked => (own + i64::from(asked)).rem_euclid(360),
+        }
+    }
+
+    /// The rotation the playing file asks for, its frames or its container
+    /// (0 while the General page leaves that out). mpv's
+    /// `video-params/rotate` is no answer: it counts RVP's own in, some time
+    /// after RVP asked for it.
+    fn file_rotation(&self) -> i64 {
+        if !self.settings.playback.auto_rotate {
+            return 0;
+        }
+        self.model
+            .int(PropertyId::FrameRotation)
+            .filter(|degrees| *degrees != 0)
+            .or_else(|| {
+                self.model
+                    .tracks()
+                    .iter()
+                    .find(|track| track.kind == rvp_engine::TrackKind::Video && track.selected)?
+                    .rotation
+            })
+            .unwrap_or(0)
+    }
+
+    /// Whether Video > Bottom Margin's filter runs (when it has a margin).
+    pub(crate) fn bottom_margin_runs(&self) -> bool {
+        !self.settings.picture.bottom_margin_subtitles_only || self.has_subtitles()
     }
 
     /// The picture's filters (resize, extend/crop, bottom margin), as
@@ -1005,8 +1045,9 @@ impl App {
             };
             filters.insert(at, (CROP_LABEL, graph));
         }
-        let margin_wanted = !picture.bottom_margin_subtitles_only || self.has_subtitles();
-        if margin_wanted && let Some(graph) = margin_graph(picture.bottom_margin) {
+        if self.bottom_margin_runs()
+            && let Some(graph) = margin_graph(picture.bottom_margin)
+        {
             filters.push((MARGIN_LABEL, graph));
         }
         filters
@@ -1060,12 +1101,12 @@ impl App {
     }
 
     /// Works out the rotation by aspect ratio for the video that plays.
-    fn update_auto_rotation(&mut self) -> bool {
+    pub(crate) fn update_auto_rotation(&mut self) -> bool {
         let aspect = self
             .model
             .double(PropertyId::VideoAspect)
             .unwrap_or(16.0 / 9.0);
-        let rotation = self.model.int(PropertyId::VideoRotation).unwrap_or(0);
+        let rotation = self.file_rotation();
         // Pictures turn the same way with the General page's option (M14).
         let mode = match self.settings.picture.auto_rotate {
             AutoRotate::Off if self.turns_pictures() => AutoRotate::Quarter,
@@ -1101,8 +1142,11 @@ impl App {
     /// mpv's properties changed: the rotation by aspect ratio follows the
     /// video, and the parts that wait for subtitles follow the track.
     pub(crate) fn picture_changed(&mut self, engine: &Engine, changes: rvp_engine::Changes) {
-        if changes.any(&[PropertyId::VideoAspect, PropertyId::VideoRotation])
-            && self.update_auto_rotation()
+        if changes.any(&[
+            PropertyId::VideoAspect,
+            PropertyId::FrameRotation,
+            PropertyId::TrackList,
+        ]) && self.update_auto_rotation()
         {
             self.apply_rotation(engine);
         }

@@ -1498,6 +1498,7 @@ mod tests {
             sample_rate: Some(sample_rate),
             bitrate: Some(bitrate),
             album_art: false,
+            rotation: None,
         }
     }
 

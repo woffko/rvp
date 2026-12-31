@@ -20,6 +20,11 @@
 #                       from the last by a sixth of the full range; at 6 s
 #                       a cut to wide bars that move up (lossless)
 #
+#   fixture-turned.mp4  2 s, 320x240 at 24 fps, pixels of 4:3 and a
+#                       quarter turn in the container (as phones write)
+#   fixture-cropped.mkv 2 s, 320x240 at 24 fps whose container shows 160
+#                       of its lines (matroska-crop.py)
+#
 # Twelve seconds: RVP's filter changes wait in the last 1.5 s of a file
 # (App::apply_video_filters), and the tests' steps must not land there.
 #
@@ -52,4 +57,16 @@ geq=lum='if(lt(mod(if(lt(N,144),X,Y)+8*N,80),40),235,16)':cb=128:cr=128" \
     -c:v libx264 -preset veryslow -qp 0 -pix_fmt yuv420p \
     -fflags +bitexact -metadata title="RVP panning fixture" "$OUT/fixture-pan.mkv"
 
-ls -l "$OUT/fixture-square.mkv" "$OUT/fixture-square-b.mkv" "$OUT/fixture-pan.mkv"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "color=0x808080:s=320x240:r=24:d=2,drawgrid=w=40:h=40:t=1:c=0x606060" \
+    -c:v libx264 -preset veryslow -qp 0 -pix_fmt yuv420p \
+    -fflags +bitexact "$WORK/still.mkv"
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y -display_rotation 270 -i "$WORK/still.mkv" \
+    -c copy -aspect 16:9 -fflags +bitexact \
+    -metadata title="RVP turned fixture" "$OUT/fixture-turned.mp4"
+python3 "$(dirname "$0")/matroska-crop.py" "$WORK/still.mkv" "$OUT/fixture-cropped.mkv" 40 40 0 0
+
+ls -l "$OUT/fixture-square.mkv" "$OUT/fixture-square-b.mkv" "$OUT/fixture-pan.mkv" \
+    "$OUT/fixture-turned.mp4" "$OUT/fixture-cropped.mkv"

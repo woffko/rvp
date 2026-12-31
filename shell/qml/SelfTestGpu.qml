@@ -178,7 +178,7 @@ Item {
             feed(0.2)
             const now = t.status().smoothing
             t.waitFor("gpu_smoothing_back", () => taken() === ""
-                          && (mvtools ? now.startsWith("MVTools Quality") : now === "Blend"),
+                          && (mvtools ? now.startsWith("MVTools Quality") : now.startsWith("Blend")),
                       20000, () => now + " [" + taken() + "]")
             break
         }

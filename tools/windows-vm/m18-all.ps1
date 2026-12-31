@@ -1,7 +1,8 @@
 # M18 checks on the Windows test VM (session 0 over SSH, software OpenGL,
 # no sound device, no GPU). Copy this file and run.ps1 to C:\rvp-test with
-# the bundle in C:\rvp-test\rvp-bundle, fixture-60s.mkv and
-# fixture-square.mkv next to rvp.exe, and the headless tests built for
+# the bundle in C:\rvp-test\rvp-bundle, fixture-60s.mkv, fixture-pan.mkv,
+# fixture-square.mkv and fixture-square-b.mkv (testdata\media) next to
+# rvp.exe, and the headless tests built for
 # Windows next to the bundle's libmpv-2.dll:
 #   cargo xwin test --no-run --release --target x86_64-pc-windows-msvc \
 #       -p rvp-app --test smoothing
@@ -21,7 +22,10 @@
 # 3. The headless smoothing tests (`crates/app/tests/smoothing.rs`): the
 #    moving square at twice the rate with the square halfway in the frames
 #    between, toggles, SVP's filter untouched, the script slot taking
-#    over; RVP_TESTDATA points at the bundle's fixtures.
+#    over, a picture made smaller for the screen, a recording smoothed by
+#    its own size, the half-size search, the reserve of finished frames
+#    and the calibration, stopped and gone on with; RVP_TESTDATA points at
+#    the bundle's fixtures.
 param(
     [string]$Exe = 'C:\rvp-test\rvp-bundle\rvp.exe',
     [string]$VsScript = 'C:\rvp-spikes\s2-bundle\VSScript.dll'

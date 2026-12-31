@@ -85,8 +85,12 @@
             <translation>Aucun moteur à mesurer ici : l'environnement VapourSynth de RVP avec MVTools ou RIFE est absent.</translation>
         </message>
         <message>
-            <source>Cancelled. It starts again with Start.</source>
+            <source>Cancelled. It goes on with Start.</source>
             <translation>Annulé. Le calibrage reprend avec « Démarrer ».</translation>
+        </message>
+        <message>
+            <source>Not finished yet. It goes on where it stopped.</source>
+            <translation>Pas encore terminé. Le calibrage reprend là où il s'est arrêté.</translation>
         </message>
         <message>
             <source>Not measured yet.</source>
@@ -3580,6 +3584,14 @@ dans %2 secondes</translation>
             <translation>%1p (Blend au-delà)</translation>
         </message>
         <message>
+            <source>Shrink pictures larger than the screen to its size before smoothing</source>
+            <translation>Ramener les images plus grandes que l'écran à sa taille avant le lissage</translation>
+        </message>
+        <message>
+            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Cela vaut pour MVTools et RIFE, et les limites de cette page portent sur la taille réduite ; les images enregistrées pendant ce temps l'ont aussi. « Enregistrer la vidéo » garde la taille de la vidéo et reçoit le moteur qui lui convient, ou aucun. Au-delà de 1080p, un moteur ne s'exécute qu'une fois que le calibrage a montré qu'il tient la fréquence ici ; NVIDIA Optical Flow, qui n'est pas mesuré, cède alors la place à MVTools, et MVTools à Blend.</translation>
+        </message>
+        <message>
             <source>Show the original first for</source>
             <translation>Afficher d'abord l'original pendant</translation>
         </message>
@@ -3648,8 +3660,12 @@ dans %2 secondes</translation>
             <translation>Calibrage : aucun moteur à mesurer ici.</translation>
         </message>
         <message>
-            <source>Calibration: cancelled; it starts again with Start in its window.</source>
+            <source>Calibration: cancelled; it goes on with Start in its window.</source>
             <translation>Calibrage : annulé ; il reprend avec « Démarrer » dans sa fenêtre.</translation>
+        </message>
+        <message>
+            <source>Calibration: not finished yet; it goes on when smoothing is on and nothing plays for a few seconds.</source>
+            <translation>Calibrage : pas encore terminé ; il reprend quand le lissage est activé et que rien n'est lu pendant quelques secondes.</translation>
         </message>
         <message>
             <source>Calibration: not measured yet; it runs when smoothing is on and nothing plays for a few seconds.</source>

@@ -249,7 +249,7 @@ impl App {
             ));
         }
         let vf = self
-            .video_filters()
+            .recorded_filters()
             .iter()
             .map(|(_, entry)| entry.as_str())
             .collect::<Vec<_>>()

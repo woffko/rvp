@@ -129,6 +129,14 @@ properties! {
     TrackList = "track-list", Text;
     ChapterList = "chapter-list", Text;
     VideoStereo = "video-params/stereo-in", Text;
+    // The decoded frame's pixels' shape (width by height), and the part of
+    // it the container shows: filters get the whole frame (rvp_app::shape).
+    VideoPixel = "video-params/par", Double;
+    VideoCropWidth = "video-params/crop-w", Int;
+    VideoCropHeight = "video-params/crop-h", Int;
+    // The turn the decoded frame itself asks for: `video-params` counts the
+    // container's and RVP's own in.
+    FrameRotation = "video-dec-params/rotate", Int;
 }
 
 impl PropertyId {

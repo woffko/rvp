@@ -1481,6 +1481,7 @@ impl qobject::Player {
                 .start(core.engine, &[])
                 .and_then(|()| core.app.remote(core.engine, &request))
         };
+        core.app.set_memory(crate::hardware::memory());
         // The calibration's key (after the start: libmpv's version).
         core.app.set_hardware(crate::hardware::describe());
         // `--install-tensorrt`: RIFE (TensorRT)'s download at once, NVIDIA's

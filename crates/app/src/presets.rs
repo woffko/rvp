@@ -618,6 +618,22 @@ impl App {
     }
 }
 
+/// [`crate::smoothing::raise_old_limit`] for a whole settings.json: the
+/// default's values and each preset's.
+fn raise_old_limits(file: &mut Value) {
+    if let Some(smoothing) = file.get_mut("smoothing") {
+        crate::smoothing::raise_old_limit(smoothing);
+    }
+    let presets = file
+        .pointer_mut("/presets/list")
+        .and_then(Value::as_array_mut);
+    for preset in presets.into_iter().flatten() {
+        if let Some(smoothing) = preset.pointer_mut("/values/smoothing") {
+            crate::smoothing::raise_old_limit(smoothing);
+        }
+    }
+}
+
 /// settings.json as several RVPs write it ([`crate::storage`]): this
 /// instance's file `ours`, changed from `base`, put onto `disk` by setting,
 /// with the presets' list by preset name (each preset by setting too).
@@ -630,6 +646,11 @@ pub(crate) fn merge_settings(disk: Value, base: &Value, ours: &Value) -> Value {
         }
     }
     let (mut disk, mut base, mut ours) = (disk, base.clone(), ours.clone());
+    // As the settings were read: the file gets the raised limit with the
+    // first change, so that a limit chosen now is told from the old one.
+    for file in [&mut disk, &mut base, &mut ours] {
+        raise_old_limits(file);
+    }
     let lists = (
         take_list(&mut disk),
         take_list(&mut base),

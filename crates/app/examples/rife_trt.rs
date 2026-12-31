@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use rvp_app::smoothing::{Engine, Files, Preset, filter_entry, script, tensorrt_package};
+use rvp_app::smoothing::{
+    Engine, Files, Parts, Preset, Work, filter_entry, script, tensorrt_package,
+};
 use rvp_app::tensorrt::{Event, Installer, Job, archives, installed};
 use rvp_engine::calibrate::{Probe, measure};
 
@@ -52,27 +54,27 @@ fn main() {
         tensorrt: Some((folder.as_path(), package.as_path())),
         ..Files::default()
     };
-    std::fs::write(
-        &path,
-        script(
-            Engine::RifeTrt,
-            preset,
-            (24000, 1001),
-            (60, 1),
-            &files,
-            0,
-            None,
-            None,
-        ),
-    )
-    .expect("script");
+    // The calibration's moving picture in place of the core's grey one.
+    let parts = Parts {
+        calibration: true,
+        ..Parts::default()
+    };
     let cancel = AtomicBool::new(false);
     for (width, height) in [(1280, 720), (1920, 1080), (2560, 1440)] {
+        let work = Work {
+            engine: Engine::RifeTrt,
+            preset,
+            source: (24000, 1001),
+            rate: (60, 1),
+            width,
+            height,
+        };
+        std::fs::write(&path, script(&work, &files, &parts)).expect("script");
         let probe = Probe {
             width,
             height,
-            rate: (24000, 1001),
-            vf: filter_entry(Engine::RifeTrt, preset, (60, 1), &path),
+            rate: work.source,
+            vf: filter_entry(&work, None, &path),
             warm_up: Duration::from_secs(2),
             measure: Duration::from_secs(4),
             extra: Vec::new(),

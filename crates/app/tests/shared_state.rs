@@ -287,6 +287,66 @@ fn presets_of_two_players_merge_by_name() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A settings file of an RVP before D28, which wrote its limit of 1080
+/// lines into every file: it is raised, in the presets too, and a 1080
+/// chosen since survives the next start (the file is merged by setting,
+/// so what tells the two has to be written with it).
+#[test]
+fn an_old_smoothing_limit_is_raised_once() {
+    let engine = Engine::new(&EngineOptions::headless()).expect("engine");
+    let dir = scratch("old-limit");
+    let dirs = Dirs::inside(&dir);
+    drop(App::load(&dirs).expect("the first start"));
+    let file = dirs.config.join("settings.json");
+    // As an old RVP wrote it: 1080, no `fit-screen`, in a preset as well.
+    let old = || {
+        let text = std::fs::read_to_string(&file).expect("read");
+        let mut settings: Value = serde_json::from_str(&text).expect("json");
+        let smoothing = settings["smoothing"].as_object_mut().expect("smoothing");
+        smoothing.remove("fit-screen");
+        smoothing.insert("max-height".to_owned(), json!(1080));
+        let mut values = settings.clone();
+        values.as_object_mut().expect("values").remove("presets");
+        settings["presets"] = json!({
+            "active": "",
+            "list": [{ "name": "Night", "conditions": {}, "values": values }],
+        });
+        std::fs::write(&file, settings.to_string()).expect("write");
+    };
+    let start = |changes: &[(&str, Value)], preset: &str| {
+        let mut app = App::load(&dirs).expect("start");
+        if app.settings.presets.active != preset {
+            app.activate_preset(&engine, preset, true);
+        }
+        for (path, value) in changes {
+            set(&mut app, &engine, path, value.clone());
+        }
+        let shown = (
+            app.settings.smoothing.max_height,
+            app.settings.smoothing.fit_screen,
+        );
+        app.shutdown(&engine, Instant::now()).expect("quit");
+        shown
+    };
+    for preset in ["", "Night"] {
+        // Another setting changed: the raised limit stays.
+        old();
+        assert_eq!(start(&[], preset), (2160, true), "{preset:?}");
+        start(&[("volume-step", json!(7))], preset);
+        assert_eq!(start(&[], preset), (2160, true), "{preset:?}");
+        // The page's own switch changed: the limit is no user's 1080.
+        old();
+        start(&[("smoothing.fit-screen", json!(false))], preset);
+        assert_eq!(start(&[], preset), (2160, false), "{preset:?}");
+        // 1080 chosen now is kept, in this start's file and the next.
+        old();
+        start(&[("smoothing.max-height", json!(1080))], preset);
+        start(&[("volume-step", json!(9))], preset);
+        assert_eq!(start(&[], preset), (1080, true), "{preset:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A file damaged on disk when a player writes: that player's whole copy
 /// is written, as one player alone would write it, and the other player's
 /// later saves go onto it.

@@ -424,7 +424,7 @@ const STEREO_STEP: i32 = 2;
 
 impl App {
     /// The 3D input in force: found or set.
-    fn stereo_input(&self) -> Option<Found> {
+    pub(crate) fn stereo_input(&self) -> Option<Found> {
         let stereo = &self.settings.stereo;
         let found = self.stereo.found.filter(|_| stereo.auto_detect);
         match stereo.mode {
@@ -481,13 +481,23 @@ impl App {
         } else {
             vr.projection
         };
+        vr_graph(
+            projection,
+            vr.four_views,
+            vr.fov,
+            self.vr_size(),
+            self.stereo.turn,
+        )
+    }
+
+    /// The size of the 360° view: the screen's.
+    pub(crate) fn vr_size(&self) -> (u32, u32) {
         let screen = self.picture.screen;
-        let size = if screen.width > 0 && screen.height > 0 {
+        if screen.width > 0 && screen.height > 0 {
             (screen.width.min(3840), screen.height.min(2160))
         } else {
             (1920, 1080)
-        };
-        vr_graph(projection, vr.four_views, vr.fov, size, self.stereo.turn)
+        }
     }
 
     /// A new file: its 3D input and whether it is named as 360° video.

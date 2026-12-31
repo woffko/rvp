@@ -1970,6 +1970,11 @@ impl App {
         }
     }
 
+    /// A file plays (or is paused) past its start and resume position.
+    pub(crate) fn plays_on(&self) -> bool {
+        self.tracking == Tracking::On
+    }
+
     /// Saves a normalizer change made from a key or menu and tells it.
     fn normalizer_notice(&self) -> UiRequest {
         self.save_settings();
@@ -2442,11 +2447,8 @@ impl App {
         }
         self.picture_changed(engine, changes);
         self.log_video(changes);
-        if changes.any(&[
-            PropertyId::VideoHeight,
-            PropertyId::ContainerFps,
-            PropertyId::VideoFilters,
-        ]) && self.model.int(PropertyId::VideoHeight).is_some()
+        if changes.any(&crate::smoothing::PLANNED_BY)
+            && self.model.int(PropertyId::VideoHeight).is_some()
         {
             self.apply_smoothing(engine);
         }
@@ -2841,6 +2843,7 @@ impl App {
         .map(|format| subtitles.join(storage::process_file_name("editing", format.extension())));
         for file in [
             self.smoothing_script_path(),
+            self.recording_script_path(),
             self.script_wrapper_path(),
             self.realtime_subtitle_path(),
         ]

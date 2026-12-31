@@ -348,6 +348,53 @@ fn rotation_by_aspect_ratio_and_frame_presets() {
     assert!(near(h.number("video-scale-y"), 1.1));
 }
 
+/// The rotation by aspect ratio stays once mpv has turned the picture (it
+/// counted its own turn in, and turned the picture back and forth), beside
+/// the user's own rotation and the file's.
+#[test]
+fn a_picture_turned_by_its_aspect_ratio_stays_turned() {
+    let screen = |width, height| Screen {
+        width,
+        height,
+        ..Screen::default()
+    };
+    let portrait = screen(1080, 1920);
+    let mut h = Harness::new("stays-turned", |_| {});
+    h.open(&[media("fixture-60s.mkv")]);
+    h.app.set_screen(&h.engine, portrait);
+    let stays = |h: &mut Harness, turned: u16, asked: &str, shown: i64| {
+        // All three: the file before may have been shown turned as far.
+        h.wait("mpv turns the picture", |h| {
+            h.app.auto_rotation_now() == turned
+                && h.text("video-rotate") == asked
+                && h.engine.get_int("video-params/rotate") == Some(shown)
+        });
+        let end = Instant::now() + Duration::from_millis(1200);
+        while Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+            h.app.drain(&h.engine, Instant::now());
+            assert_eq!(h.app.auto_rotation_now(), turned);
+            assert_eq!(h.text("video-rotate"), asked);
+        }
+        assert_eq!(h.engine.get_int("video-params/rotate"), Some(shown));
+    };
+    h.picture(PictureCommand::AutoRotate(AutoRotate::Quarter));
+    stays(&mut h, 90, "90", 90);
+    // Rotate goes on from there.
+    h.app
+        .dispatch(&h.engine, Action::Rotate(rvp_app::video::Rotation::To(180)));
+    stays(&mut h, 90, "270", 270);
+    h.app
+        .dispatch(&h.engine, Action::Rotate(rvp_app::video::Rotation::To(0)));
+    stays(&mut h, 90, "90", 90);
+    // A phone's video its container turns upright fits this screen, and
+    // not a wide one.
+    h.open(&[media("fixture-turned.mp4")]);
+    stays(&mut h, 0, "0", 90);
+    h.app.set_screen(&h.engine, screen(1920, 1080));
+    stays(&mut h, 90, "90", 180);
+}
+
 #[test]
 fn every_effect_runs_in_mpvs_ffmpeg() {
     let mut h = Harness::new("effects", |_| {});
