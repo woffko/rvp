@@ -374,9 +374,15 @@ impl RenderSettings {
     }
 
     /// RVP's filters for the forced matrix and its own deinterlacer
-    /// (`deinterlace`: mpv's setting decides when it runs).
+    /// (`deinterlace`: mpv's setting decides when it runs). It gives a
+    /// frame for each field, and with `whole` one for both: what counts
+    /// its frames after it (the smoothing's scripts) needs the file's rate.
     #[must_use]
-    pub fn filters(&self, deinterlace: crate::video::Deinterlace) -> Vec<(String, String)> {
+    pub fn filters(
+        &self,
+        deinterlace: crate::video::Deinterlace,
+        whole: bool,
+    ) -> Vec<(String, String)> {
         let mut filters = Vec::new();
         if self.matrix != "auto" {
             filters.push((
@@ -395,8 +401,13 @@ impl RenderSettings {
             filters.push((
                 DEINTERLACE_LABEL.to_owned(),
                 format!(
-                    "@{DEINTERLACE_LABEL}:lavfi=[{}=deint={frames}]",
-                    self.deinterlacer
+                    "@{DEINTERLACE_LABEL}:lavfi=[{}=deint={frames}{}]",
+                    self.deinterlacer,
+                    match self.deinterlacer.as_str() {
+                        _ if !whole => "",
+                        "w3fdif" => ":mode=frame",
+                        _ => ":mode=send_frame",
+                    }
                 ),
             ));
         }
@@ -556,11 +567,15 @@ mod tests {
                 ("field-dominance", "auto".to_owned()),
             ]
         );
-        assert!(settings.filters(crate::video::Deinterlace::On).is_empty());
+        assert!(
+            settings
+                .filters(crate::video::Deinterlace::On, false)
+                .is_empty()
+        );
         settings.matrix = "bt.601".to_owned();
         settings.deinterlacer = "bwdif".to_owned();
         assert_eq!(
-            settings.filters(crate::video::Deinterlace::Auto),
+            settings.filters(crate::video::Deinterlace::Auto, false),
             vec![
                 (
                     "rvpmatrix".to_owned(),
@@ -573,6 +588,21 @@ mod tests {
             ]
         );
         settings.matrix = "auto".to_owned();
+        // One frame for both fields, in each filter's own words.
+        for (deinterlacer, mode) in [
+            ("bwdif", "send_frame"),
+            ("yadif", "send_frame"),
+            ("w3fdif", "frame"),
+        ] {
+            deinterlacer.clone_into(&mut settings.deinterlacer);
+            assert_eq!(
+                settings.filters(crate::video::Deinterlace::On, true),
+                [(
+                    "rvpdeint".to_owned(),
+                    format!("@rvpdeint:lavfi=[{deinterlacer}=deint=all:mode={mode}]")
+                )]
+            );
+        }
         settings.deinterlacer.clear();
         settings.dscale = "mitchell".to_owned();
         settings.tone_mapping_on = false;

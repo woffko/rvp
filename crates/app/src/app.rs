@@ -2452,11 +2452,7 @@ impl App {
         }
         self.picture_changed(engine, changes);
         self.log_video(changes);
-        if changes.any(&crate::smoothing::PLANNED_BY)
-            && self.model.int(PropertyId::VideoHeight).is_some()
-        {
-            self.apply_smoothing(engine);
-        }
+        self.smoothing_video_changed(engine, changes);
         // The file's stereo metadata comes with its first frame.
         if changes.any(&[PropertyId::VideoWidth, PropertyId::VideoStereo])
             && self.model.media_loaded()
@@ -2849,6 +2845,7 @@ impl App {
         for file in [
             self.smoothing_script_path(),
             self.smoothing_request_path(),
+            self.smoothing_sign_path(),
             self.recording_script_path(),
             self.script_wrapper_path(),
             self.realtime_subtitle_path(),

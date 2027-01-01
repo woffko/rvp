@@ -24,6 +24,9 @@
 #                       quarter turn in the container (as phones write)
 #   fixture-cropped.mkv 2 s, 320x240 at 24 fps whose container shows 160
 #                       of its lines (matroska-crop.py)
+#   fixture-interlaced.mkv  6 s, 320x240, MPEG-2 with 25 frames of two
+#                       fields a second (as television has it): the moving
+#                       square, 4 pixels a field
 #
 # Twelve seconds: RVP's filter changes wait in the last 1.5 s of a file
 # (App::apply_video_filters), and the tests' steps must not land there.
@@ -67,6 +70,14 @@ trap 'rm -rf "$WORK"' EXIT
     -c copy -aspect 16:9 -fflags +bitexact \
     -metadata title="RVP turned fixture" "$OUT/fixture-turned.mp4"
 python3 "$(dirname "$0")/matroska-crop.py" "$WORK/still.mkv" "$OUT/fixture-cropped.mkv" 40 40 0 0
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "color=0x808080:s=320x240:r=50:d=6,drawgrid=w=40:h=40:t=1:c=0x606060[bg];\
+color=white:s=40x40:r=50:d=6[square];\
+[bg][square]overlay=x='abs(mod(4*n+240,480)-240)+20':y=100:eval=frame,\
+tinterlace=mode=interleave_top,fieldorder=tff,format=yuv420p" \
+    -c:v mpeg2video -b:v 150k -g 15 -flags +ildct+ilme -threads 1 \
+    -fflags +bitexact -metadata title="RVP interlaced fixture" "$OUT/fixture-interlaced.mkv"
 
 ls -l "$OUT/fixture-square.mkv" "$OUT/fixture-square-b.mkv" "$OUT/fixture-pan.mkv" \
-    "$OUT/fixture-turned.mp4" "$OUT/fixture-cropped.mkv"
+    "$OUT/fixture-turned.mp4" "$OUT/fixture-cropped.mkv" \
+    "$OUT/fixture-interlaced.mkv"

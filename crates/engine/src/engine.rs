@@ -271,6 +271,8 @@ pub enum TrackKind {
 }
 
 /// One of a file's tracks (mpv's `track-list`).
+// Each flag is one of mpv's own about the track, not a mode.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
     /// mpv's ID within its kind (`aid`, `vid`, `sid`).
@@ -294,6 +296,8 @@ pub struct Track {
     pub bitrate: Option<i64>,
     /// A video track that is a cover picture (`albumart`).
     pub album_art: bool,
+    /// One that is a still picture: a cover, or an image file (`image`).
+    pub still: bool,
     /// Degrees the container turns a video track clockwise.
     pub rotation: Option<i64>,
 }
@@ -1335,7 +1339,7 @@ impl Engine {
 
     /// The video track mpv will choose, by `track-list` before the tracks
     /// are selected (`on_preloaded`): the one asked for (`vid`), else the
-    /// first marked default, else the first; never cover art.
+    /// first marked default, else the first; never a still picture.
     fn demux_video(&self) -> Option<DemuxVideo> {
         let list = self.get_json("track-list")?;
         let wanted = self.get_int("vid");
@@ -1345,6 +1349,7 @@ impl Engine {
             .filter(|track| {
                 track["type"].as_str() == Some("video")
                     && !track["albumart"].as_bool().unwrap_or(false)
+                    && !track["image"].as_bool().unwrap_or(false)
             })
             .collect();
         let track = videos
@@ -1623,6 +1628,7 @@ pub(crate) fn parse_tracks(text: &str) -> Vec<Track> {
                 sample_rate: track["demux-samplerate"].as_i64(),
                 bitrate: track["demux-bitrate"].as_i64(),
                 album_art: track["albumart"].as_bool().unwrap_or(false),
+                still: track["image"].as_bool().unwrap_or(false),
                 rotation: track["demux-rotation"].as_i64(),
             })
         })

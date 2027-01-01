@@ -1035,6 +1035,42 @@ fn a_changed_filter_skips_no_film() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Files no script of RVP's may get: mpv's deinterlacer gives a frame for
+/// each field, and a script that counts frames showed interlaced video at
+/// half its speed, and a song's cover is no film. Neither costs an engine.
+#[test]
+fn frames_a_script_cannot_take_go_without_it() {
+    if vsscript().is_none() {
+        eprintln!("skipped: no VapourSynth runtime (set VSSCRIPT_PATH to run this test)");
+        return;
+    }
+    let dir = scratch("unfit");
+    let plans = [
+        ("fixture-interlaced.mkv", Plan::Blend("interlaced video")),
+        ("fixture-song.mp3", Plan::Off("no video")),
+    ];
+    let engine = Engine::new(&EngineOptions::headless()).expect("engine");
+    for (name, plan) in plans {
+        let mut app = playing_in(&engine, &dir, &fixture(name), |settings| {
+            settings.smoothing.engine = SmoothingEngine::MvTools;
+        });
+        pump(&mut app, &engine, 700);
+        assert_eq!(app.smoothing_plan(), plan, "{name}");
+        let filters = labels(&engine);
+        assert!(
+            !filters.iter().any(|label| label == "rvpsmooth"),
+            "{name}: {filters:?}"
+        );
+        // The engine is there for the next film.
+        let mut app = playing_in(&engine, &dir, &fixture("fixture-square.mkv"), |settings| {
+            settings.smoothing.engine = SmoothingEngine::MvTools;
+        });
+        pump(&mut app, &engine, 300);
+        assert!(app.smoothing_plan().counts_frames(), "after {name}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Above 1080p, on the app's own path: RVP's Resize makes the picture
 /// large, the plan names the size, the script searches on the half-size
 /// copy, and a cut still holds the scene's last frame.

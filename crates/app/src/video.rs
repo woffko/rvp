@@ -746,7 +746,7 @@ impl App {
     /// RVP's video filters, in the order they run.
     #[must_use]
     pub fn video_filters(&self) -> Vec<(String, String)> {
-        let mut filters = self.picture_and_effects();
+        let mut filters = self.picture_and_effects(self.smoothing_plan().counts_frames());
         // M18's motion smoothing comes last.
         filters.extend(self.smoothing_filter());
         filters
@@ -756,17 +756,21 @@ impl App {
     /// size: the smoothing does not make it smaller for the screen, and
     /// runs only what suits that size (`App::recording_plan`).
     pub(crate) fn recorded_filters(&self) -> Vec<(String, String)> {
-        let mut filters = self.picture_and_effects();
+        let mut filters = self.picture_and_effects(self.recording_plan().counts_frames());
         filters.extend(self.recorded_smoothing());
         filters
     }
 
-    /// The filters before the smoothing's.
-    fn picture_and_effects(&self) -> Vec<(String, String)> {
+    /// The filters before the smoothing's, which `counted` counts their
+    /// frames.
+    fn picture_and_effects(&self, counted: bool) -> Vec<(String, String)> {
         // The forced matrix and RVP's deinterlacer on the source, 3D and
         // 360° next, then the picture's geometry, the effects and the
         // script.
-        let mut filters = self.settings.render.filters(self.settings.deinterlace);
+        let mut filters = self
+            .settings
+            .render
+            .filters(self.settings.deinterlace, counted);
         filters.extend(self.stereo_filters());
         filters.extend(self.picture_filters());
         filters.extend(

@@ -60,10 +60,12 @@
 //!   a second dropped, the card at 99 %), and a minute's drop window held
 //!   such a step for a minute before the step at once came in.
 //! * A filter that keeps up while the output drops a frame in each second
-//!   for 10 s (the state other programs' load left behind until the next
-//!   seek, the owner's log of 2026-11-11) gets a seek to where playback is,
-//!   at most once a minute, and none again in a file where the drops came
-//!   back within that minute (`LagWatch`).
+//!   (the screen takes 59 frames a second for minutes at a time, in
+//!   fullscreen only: the owner's logs of 2026-12-31 and 2027-01-01) is left
+//!   alone, with a line in the log (`LagWatch`). One frame in sixty hardly
+//!   shows. From 2026-11-11 RVP sought to where playback was: the picture
+//!   stood for 0.8 s and the filter's start dropped 14 to 40 frames more,
+//!   and in none of five such seeks did the drops stop.
 //! * MVTools and RIFE run in the VapourSynth runtime RVP ships (never
 //!   SVP's). The scripts end with `core.clear_cache()`: mpv answers the
 //!   frames a script asks for while it loads with black ones (MVTools asks
@@ -77,7 +79,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rvp_engine::{DemuxVideo, Engine as Mpv, PropertyId};
+use rvp_engine::{Changes, DemuxVideo, Engine as Mpv, PropertyId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -439,6 +441,9 @@ pub(crate) fn raise_old_limit(smoothing: &mut Value) {
 /// The settings file's key for RIFE's half-size search ([`to_file`]).
 const HALF_SEARCH: &str = "half-size-search";
 
+/// The one for a limit above [`OLD_MAX_HEIGHT`], beside that one.
+const SIZE_LIMIT: &str = "size-limit";
+
 /// And the one for [`Engine::Automatic`], beside [`STAND_IN`].
 const AUTOMATIC: &str = "automatic-engine";
 
@@ -449,11 +454,21 @@ const STAND_IN: Engine = Engine::MvTools;
 /// search is a key beside the name of the engine with the whole one, the
 /// automatic choice one beside MVTools. RVP up to 0.1.0-beta.1 knows no
 /// engine of another name, and put a whole file aside for one it does not
-/// know; these keys it ignores.
+/// know; these keys it ignores. A limit above 1080 lines is a key beside
+/// 1080 too: that RVP ran every engine up to its limit, measured or not,
+/// and RIFE at 2160p has taken a graphics card down.
 pub(crate) fn to_file(smoothing: &mut Value) {
     let Some(values) = smoothing.as_object_mut() else {
         return;
     };
+    let limit = values.get("max-height").and_then(Value::as_u64);
+    if let Some(limit) = limit.filter(|limit| *limit != OLD_MAX_HEIGHT) {
+        values.remove(SIZE_LIMIT);
+        if limit > OLD_MAX_HEIGHT {
+            values.insert(SIZE_LIMIT.to_owned(), limit.into());
+            values.insert("max-height".to_owned(), OLD_MAX_HEIGHT.into());
+        }
+    }
     let Some(engine) = values.get("engine").and_then(known::<Engine>) else {
         return;
     };
@@ -480,6 +495,12 @@ pub(crate) fn as_read(smoothing: &mut Value) {
     let Some(values) = smoothing.as_object_mut() else {
         return;
     };
+    // Another limit was chosen in an RVP that does not know the key.
+    if let Some(limit) = values.remove(SIZE_LIMIT)
+        && values.get("max-height").and_then(Value::as_u64) == Some(OLD_MAX_HEIGHT)
+    {
+        values.insert("max-height".to_owned(), limit);
+    }
     // Beside a name this RVP does not know the keys stay, for the file's
     // sake.
     let engine = values.get("engine").map(known::<Engine>);
@@ -604,7 +625,7 @@ impl SmoothingSettings {
 }
 
 /// mpv's values the plan is made from: a change makes it again.
-pub(crate) const PLANNED_BY: [PropertyId; 8] = [
+const PLANNED_BY: [PropertyId; 10] = [
     PropertyId::VideoWidth,
     PropertyId::VideoHeight,
     PropertyId::VideoPixel,
@@ -613,6 +634,8 @@ pub(crate) const PLANNED_BY: [PropertyId; 8] = [
     PropertyId::VideoCropHeight,
     PropertyId::ContainerFps,
     PropertyId::VideoFilters,
+    PropertyId::TrackList,
+    PropertyId::Deinterlaced,
 ];
 
 /// What the plan needs to know about the file and the machine.
@@ -626,6 +649,9 @@ pub struct Facts {
     pub height: u32,
     /// Those filters changed the video's own size.
     pub resized: bool,
+    /// mpv's deinterlacer gives a frame for each field in this file: twice
+    /// the rate the container tells.
+    pub interlaced: bool,
     /// What the profile makes it for MVTools and RIFE (`crate::shape`).
     pub fit: Option<Fit>,
     /// The source's frame rate (0: unknown).
@@ -703,6 +729,13 @@ impl Facts {
         let Some(picture) = self.picture(engine, size) else {
             return Some(TOO_SLOW);
         };
+        // `fruc_vulkan` is a filter of FFmpeg's and keeps each frame's own
+        // time; the others are VapourSynth scripts.
+        if engine != Engine::FrucVulkan
+            && let Some(unfit) = self.unfit(picture)
+        {
+            return Some(unfit);
+        }
         if picture.height > settings.max_height {
             return Some("higher than the Motion Smoothing page allows");
         }
@@ -718,6 +751,19 @@ impl Facts {
                 })
             }
             None => None,
+        }
+    }
+
+    /// Why mpv's `vapoursynth` filter cannot take this file's frames as
+    /// `picture` (`None`: it can). It refuses a size its colour planes do
+    /// not divide, and the scripts count the frames at the container's rate.
+    fn unfit(&self, picture: Picture) -> Option<&'static str> {
+        if self.interlaced {
+            Some("interlaced video")
+        } else if picture.width % 2 == 1 || picture.height % 2 == 1 {
+            Some("a picture of an odd size")
+        } else {
+            None
         }
     }
 
@@ -1196,6 +1242,13 @@ pub enum Plan {
 }
 
 impl Plan {
+    /// A VapourSynth script runs, which tells the time by counting the
+    /// frames it gets.
+    #[must_use]
+    pub fn counts_frames(&self) -> bool {
+        matches!(self, Plan::Filter { engine, .. } if *engine != Engine::FrucVulkan)
+    }
+
     /// The status's text: `MVTools Medium, 59.94 fps`, with the picture's
     /// size where it is not the video's (`MVTools Fast, 59.94 fps at
     /// 2560x1440`), `Blend (not calibrated yet)`, `Off (SVP is attached)`.
@@ -1280,6 +1333,13 @@ pub fn target_rate(target: &str, source_fps: f64, display_fps: f64) -> Option<(u
     }
 }
 
+/// The most frames an engine makes of one of the source's. mpv tells
+/// `VapourSynth` of a clip without an end (a sixteenth of the largest `int`
+/// in frames), and from 16 times as many on `MVTools`' count of its own
+/// overflows, which ends the process: a clip of 1 fps, 8 fps on a 144 Hz
+/// screen, a film on a 480 Hz one.
+const MOST_FRAMES: f64 = 15.0;
+
 /// What runs, from the settings, the file and the machine, and the GPU
 /// power budget's steps (the module's documentation).
 #[must_use]
@@ -1310,6 +1370,17 @@ pub fn plan(settings: &SmoothingSettings, facts: &Facts, lightened: Lightened) -
     }
     if settings.engine == Engine::Blend {
         return Plan::Blend("");
+    }
+    let most = facts.source_fps * MOST_FRAMES;
+    let too_many = |rate| facts.source_fps > 0.0 && per_second(rate) > most;
+    // A 480 Hz screen: each frame twice.
+    let rate = if settings.target == "display" && too_many(rate) {
+        (rate.0, rate.1 * 2)
+    } else {
+        rate
+    };
+    if too_many(rate) {
+        return Plan::Blend("the video has too few frames a second");
     }
     if lightened.blend {
         return Plan::Blend("the GPU power budget");
@@ -2233,6 +2304,8 @@ pub(crate) struct HalfModels {
 
 /// The smoothing's state in the [`App`].
 #[derive(Debug, Default)]
+// Independent facts, each asked on its own.
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct Smoothing {
     pub(crate) runtime: Runtime,
     /// libmpv's FFmpeg has `fruc_vulkan`.
@@ -2279,6 +2352,10 @@ pub(crate) struct Smoothing {
     /// second (0 to 1; `App::set_processors`), and at the last step down.
     busy: Option<f64>,
     busy_at_step: Option<f64>,
+    /// mpv's deinterlacer ran in this file ([`Facts::interlaced`]). It
+    /// stays so until the next: the deinterlacer stops with the filters at
+    /// a seek and starts again with the next interlaced frame.
+    interlaced: bool,
     /// Once mpv holds each file before its first frame for the plan
     /// (`Engine::hold_preloaded`): the video track as the demuxer
     /// describes it while no frame came.
@@ -2295,6 +2372,7 @@ struct Preloaded {
 impl Smoothing {
     /// mpv starts a file: what the demuxer said of the last one goes.
     pub(crate) fn start_file(&mut self) {
+        self.interlaced = false;
         if let Some(held) = &mut self.held {
             held.video = None;
         }
@@ -2328,8 +2406,18 @@ struct Tick {
     /// The file's rate and the rate mpv's filters put out.
     source_fps: f64,
     filter_fps: f64,
+    /// The rate the filter was asked for.
+    planned_fps: f64,
     /// Frames the output dropped so far.
     dropped: i64,
+}
+
+impl Tick {
+    /// The filter raises the rate: mpv measures more than halfway from the
+    /// file's to the planned one (50 to 59.94 is a fifth only).
+    fn raised(&self) -> bool {
+        self.filter_fps > f64::midpoint(self.source_fps, self.planned_fps)
+    }
 }
 
 /// What the watch makes of a tick.
@@ -2407,7 +2495,7 @@ impl FilterWatch {
         if tick.now.duration_since(since) < WATCH || tick.source_fps <= 0.0 {
             return Verdict::Wait;
         }
-        if tick.filter_fps <= tick.source_fps * 1.2 {
+        if !tick.raised() {
             return if self.proven {
                 Verdict::Wait
             } else {
@@ -2466,49 +2554,29 @@ fn log_judged(judged: Judged, before: &str) {
     );
 }
 
-/// The watch over a filter that keeps up while the output stays a frame
-/// behind the sound: after other programs had taken the processors, mpv
-/// went on dropping a frame in each second until the next seek (the
-/// owner's log of 2026-11-11: 57 s with RIFE (TensorRT), five and a half
-/// minutes with MVTools). A seek to where playback is lets the filter's
-/// frames come in time again.
+/// The watch over a filter that keeps up while the output drops a frame
+/// in each second: told in the log, once in a file (the module's comment
+/// says why nothing is done about it).
 #[derive(Debug, Default)]
 struct LagWatch {
     /// The last tick: the drops so far, the playback time, when.
     last: Option<(i64, f64, Instant)>,
     /// Seconds in a row that dropped one to [`LAG_MOST`] frames.
     steady: u32,
-    /// When playback last picked up again.
-    resynced: Option<Instant>,
-    /// The pattern came back soon after a seek: none again for the file.
-    given_up: bool,
+    told: bool,
 }
 
-/// Seconds in a row of a few dropped frames before playback picks up
-/// again, and the most a second may drop to count.
+/// Seconds in a row of a few dropped frames before the log says so, and
+/// the most a second may drop to count.
 const LAG_SECONDS: u32 = 10;
 const LAG_MOST: i64 = 3;
-/// The pattern back this soon after a seek means seeks do not help here.
-const LAG_AGAIN: Duration = Duration::from_secs(60);
-
-/// What the lag watch makes of a tick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lag {
-    Wait,
-    /// Seek to where playback is.
-    PickUp,
-    /// The pattern came back after the last seek: left for this file.
-    GiveUp,
-}
 
 impl LagWatch {
-    fn tick(&mut self, tick: &Tick) -> Lag {
-        if self.given_up {
-            return Lag::Wait;
-        }
+    /// True once, when the pattern has lasted [`LAG_SECONDS`].
+    fn tick(&mut self, tick: &Tick) -> bool {
         let Some((dropped, time, at)) = self.last.replace((tick.dropped, tick.time, tick.now))
         else {
-            return Lag::Wait;
+            return false;
         };
         let seconds = tick.now.duration_since(at).as_secs_f64();
         let new = tick.dropped - dropped;
@@ -2516,25 +2584,13 @@ impl LagWatch {
             && (tick.speed - 1.0).abs() < 1e-6
             && played_on(time, tick.time, seconds, tick.speed)
             && (1..=LAG_MOST).contains(&new)
-            && tick.filter_fps > tick.source_fps * 1.2;
-        if !steady {
-            self.steady = 0;
-            return Lag::Wait;
+            && tick.raised();
+        self.steady = if steady { self.steady + 1 } else { 0 };
+        if self.told || self.steady < LAG_SECONDS {
+            return false;
         }
-        self.steady += 1;
-        if self.steady < LAG_SECONDS {
-            return Lag::Wait;
-        }
-        self.steady = 0;
-        if self
-            .resynced
-            .is_some_and(|at| tick.now.duration_since(at) < LAG_AGAIN)
-        {
-            self.given_up = true;
-            return Lag::GiveUp;
-        }
-        self.resynced = Some(tick.now);
-        Lag::PickUp
+        self.told = true;
+        true
     }
 }
 
@@ -2689,7 +2745,14 @@ impl App {
         // The decoded size and rate once a frame came, the demuxer's before
         // (`App::smoothing_preloaded`).
         let preloaded = self.smoothing.held.and_then(|held| held.video);
-        let shape = self.smoothing_shape(preloaded);
+        // A song's cover or an image is no film.
+        let still = preloaded.is_none()
+            && self.model.tracks().iter().any(|track| {
+                track.kind == rvp_engine::TrackKind::Video
+                    && track.selected
+                    && (track.still || track.album_art)
+            });
+        let shape = self.smoothing_shape(preloaded).filter(|_| !still);
         let sizes = shape
             .filter(|_| !recorded)
             .map(|(_, shape)| self.smoothing_sizes(shape, preloaded))
@@ -2712,6 +2775,7 @@ impl App {
             width,
             height,
             resized: (width, height) != decoded,
+            interlaced: self.smoothing.interlaced,
             fit: sizes.first,
             source_fps,
             display_fps,
@@ -2800,7 +2864,7 @@ impl App {
     /// took a graphics card down (`docs/spikes/m18-smoothing.md`). The
     /// frames the display dropped say nothing of an encoder, which waits
     /// for each.
-    fn recording_plan(&self) -> Plan {
+    pub(crate) fn recording_plan(&self) -> Plan {
         plan(
             &self.settings.smoothing,
             &self.facts_for(true),
@@ -2970,6 +3034,7 @@ impl App {
         let work = self.smoothing_work(&plan);
         *self.smoothing.given.borrow_mut() = Some(plan);
         let Some(work) = work.filter(|work| work.engine != Engine::FrucVulkan) else {
+            self.smoothing.script_source.set(None);
             return Ok(());
         };
         let path = self.smoothing_script_path();
@@ -3098,6 +3163,18 @@ impl App {
         }
     }
 
+    /// What the plan goes by changed in the file that plays: the plan anew.
+    pub(crate) fn smoothing_video_changed(&mut self, engine: &Mpv, changes: Changes) {
+        if changes.contains(PropertyId::Deinterlaced)
+            && self.model.flag(PropertyId::Deinterlaced) == Some(true)
+        {
+            self.smoothing.interlaced = true;
+        }
+        if changes.any(&PLANNED_BY) && self.model.int(PropertyId::VideoHeight).is_some() {
+            self.apply_smoothing(engine);
+        }
+    }
+
     /// Gives mpv the plan in force when it changed: Blend's options and
     /// RVP's filter (with the decoder it needs). Returns the new plan.
     pub(crate) fn apply_smoothing(&mut self, engine: &Mpv) -> Option<Plan> {
@@ -3160,31 +3237,6 @@ impl App {
         matches!(self.smoothing.applied, Some(Plan::Filter { .. }))
     }
 
-    /// The lag watch's tick ([`LagWatch`]): a seek to where playback is,
-    /// once the output dropped a frame in each second for a while.
-    fn smoothing_lag(&mut self, engine: &Mpv, tick: &Tick, before: &str) {
-        match self.smoothing.lag.tick(tick) {
-            Lag::Wait => {}
-            Lag::PickUp => {
-                crate::log::write_plain(
-                    crate::log::Level::Info,
-                    &format!(
-                        "smoothing: {before} kept up, but the output dropped a frame in each \
-                         second for {LAG_SECONDS} s: playback picks up from here"
-                    ),
-                );
-                self.resync_audio(engine);
-            }
-            Lag::GiveUp => crate::log::write_plain(
-                crate::log::Level::Info,
-                &format!(
-                    "smoothing: {before}: the dropped frames came back after the seek; \
-                     left as they are for this file"
-                ),
-            ),
-        }
-    }
-
     /// Exact seeks let mpv's decoder leave out frames before the target
     /// (`hr-seek-framedrop`) while the Playback page allows it
     /// (`Playback::seek_skip_before_target`) and no VapourSynth filter can
@@ -3202,7 +3254,7 @@ impl App {
     /// mpv with "no".
     pub(crate) fn apply_seek_framedrop(&mut self, engine: &Mpv, plan: &Plan) {
         let scripts = &self.settings.vapoursynth;
-        let counted = matches!(plan, Plan::Filter { engine, .. } if *engine != Engine::FrucVulkan)
+        let counted = plan.counts_frames()
             || (scripts.enabled && scripts.script.is_some())
             || crate::svp::svp_mode(&self.settings);
         let skip = self.settings.playback.seek_skip_before_target && !counted;
@@ -3277,12 +3329,12 @@ impl App {
     /// for the session; one that leaves the output dropping more than
     /// [`DROP_SHARE`] of its frames over the drop window, or more than
     /// [`AT_ONCE_SHARE`] over [`AT_ONCE`], takes one step lighter for the
-    /// rest of the file. Either way the next plan runs, with a notice. A
-    /// filter that keeps up while the output drops a frame in each second
-    /// gets a seek to where playback is ([`LagWatch`]).
+    /// rest of the file. Either way the next plan runs, with a notice.
     pub fn smoothing_watch(&mut self, engine: &Mpv, now: Instant) -> Option<UiRequest> {
         let Some(Plan::Filter {
-            engine: running, ..
+            engine: running,
+            rate,
+            ..
         }) = self.smoothing.applied.clone()
         else {
             self.smoothing.watch = FilterWatch::default();
@@ -3297,10 +3349,18 @@ impl App {
             speed: self.model.double(PropertyId::Speed).unwrap_or(1.0),
             source_fps: self.model.double(PropertyId::ContainerFps).unwrap_or(0.0),
             filter_fps: self.model.double(PropertyId::EstimatedVfFps).unwrap_or(0.0),
+            planned_fps: per_second(rate),
             dropped: self.model.int(PropertyId::FrameDropCount).unwrap_or(0),
         };
         let before = self.smoothing_plan().text();
-        self.smoothing_lag(engine, &tick, &before);
+        if self.smoothing.lag.tick(&tick) {
+            crate::log::write_plain(
+                crate::log::Level::Info,
+                &format!(
+                    "smoothing: {before} keeps up, but the output drops a frame in each second"
+                ),
+            );
+        }
         let window = match self.settings.smoothing.drop_window {
             0 => None,
             seconds => Some(Duration::from_secs(u64::from(seconds))),
@@ -3525,6 +3585,98 @@ mod tests {
         // Dropped frames had taken RIFE to MVTools already.
         assert!(changes(Engine::Rife, Preset::Medium, 1));
         assert!(!changes(Engine::Rife, Preset::Medium, 2));
+    }
+
+    /// Frames mpv's `vapoursynth` filter does not take, or the scripts
+    /// would count wrongly, get Blend, and no engine is blamed for them;
+    /// `fruc_vulkan` is no script and takes them.
+    #[test]
+    fn frames_no_script_takes_are_blended() {
+        let cases = [
+            (
+                Facts {
+                    interlaced: true,
+                    ..facts()
+                },
+                "interlaced video",
+            ),
+            (
+                Facts {
+                    width: 853,
+                    height: 480,
+                    ..facts()
+                },
+                "a picture of an odd size",
+            ),
+        ];
+        for (facts, why) in cases {
+            for engine in [Engine::Automatic, Engine::MvTools, Engine::Rife] {
+                assert_eq!(
+                    plan(&on(engine), &facts, Lightened::default()),
+                    Plan::Blend(why),
+                    "{engine:?}"
+                );
+            }
+            let fruc = plan(&on(Engine::FrucVulkan), &facts, Lightened::default());
+            assert!(matches!(
+                fruc,
+                Plan::Filter {
+                    engine: Engine::FrucVulkan,
+                    ..
+                }
+            ));
+        }
+    }
+
+    /// Never 16 times the source's frames: `MVTools` ends the process.
+    #[test]
+    fn few_frames_a_second_are_not_multiplied_too_far() {
+        let rate = |source_fps, display_fps| {
+            let facts = Facts {
+                source_fps,
+                display_fps,
+                ..facts()
+            };
+            match plan(&on(Engine::MvTools), &facts, Lightened::default()) {
+                Plan::Filter { rate, .. } => Ok(per_second(rate)),
+                other => Err(other.text()),
+            }
+        };
+        assert_eq!(rate(24.0, 144.0), Ok(144.0));
+        assert_eq!(rate(24.0, 360.0), Ok(360.0));
+        assert_eq!(rate(24.0, 480.0), Ok(240.0));
+        assert_eq!(rate(8.0, 144.0), Ok(72.0));
+        let few = "Blend (the video has too few frames a second)".to_owned();
+        assert_eq!(rate(1.0, 60.0), Err(few));
+    }
+
+    /// 50 fps to a 59.94 Hz screen is a fifth more and no failure; the
+    /// file's own rate after the filter is one.
+    #[test]
+    fn a_small_rise_of_the_rate_counts() {
+        let run = |filter_fps: f64| {
+            let start = Instant::now();
+            let mut watch = FilterWatch::default();
+            (0..20_u32)
+                .map(|n| {
+                    watch.tick(
+                        &Tick {
+                            now: start + Duration::from_secs(u64::from(n)),
+                            playing: true,
+                            time: f64::from(n),
+                            speed: 1.0,
+                            source_fps: 50.0,
+                            filter_fps,
+                            planned_fps: 60000.0 / 1001.0,
+                            dropped: 0,
+                        },
+                        None,
+                    )
+                })
+                .find(|verdict| *verdict != Verdict::Wait)
+        };
+        assert_eq!(run(59.94), None);
+        assert_eq!(run(50.0), Some(Verdict::LeaveOut));
     }
 
     /// 1080p as the video has it.
@@ -4253,6 +4405,7 @@ mod tests {
                     speed: 1.0,
                     source_fps: 24.0,
                     filter_fps: fps(n),
+                    planned_fps: 60.0,
                     dropped: dropped(n),
                 };
                 let verdict = watch.tick(&tick, window.map(Duration::from_secs));
@@ -4498,44 +4651,27 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_dropped_each_second_picks_playback_up_once_a_minute_at_most() {
+    fn a_frame_dropped_each_second_is_told_once() {
         let start = Instant::now();
-        let tick = |n: u64, time: f64, dropped: i64| Tick {
-            now: start + Duration::from_secs(n),
+        let tick = |n: u32, time: f64, dropped: i64| Tick {
+            now: start + Duration::from_secs(u64::from(n)),
             playing: true,
             time,
             speed: 1.0,
             source_fps: 23.976,
             filter_fps: 59.94,
+            planned_fps: 59.94,
             dropped,
         };
-        #[allow(clippy::cast_precision_loss)] // seconds of a test
-        let run = |watch: &mut LagWatch, seconds: std::ops::Range<u64>, per_second: i64| {
+        let run = |watch: &mut LagWatch, seconds: std::ops::Range<u32>, per_second: i64| {
             seconds
-                .filter_map(|n| {
-                    let lag = watch.tick(&tick(
-                        n,
-                        n as f64,
-                        i64::try_from(n).unwrap_or(0) * per_second,
-                    ));
-                    (lag != Lag::Wait).then_some((n, lag))
-                })
+                .filter(|&n| watch.tick(&tick(n, f64::from(n), i64::from(n) * per_second)))
                 .collect::<Vec<_>>()
         };
-        // A frame each second: after 10 s in a row, a seek; the pattern back
-        // within a minute: left for the file.
+        // A frame each second: told after 10 s in a row, once for the file.
         let mut watch = LagWatch::default();
-        assert_eq!(
-            run(&mut watch, 0..40, 1),
-            [(10, Lag::PickUp), (20, Lag::GiveUp)]
-        );
-        assert!(run(&mut watch, 40..100, 1).is_empty());
-        // Back after more than a minute: another seek.
-        let mut watch = LagWatch::default();
-        assert_eq!(run(&mut watch, 0..11, 1), [(10, Lag::PickUp)]);
-        assert!(run(&mut watch, 11..12, 0).is_empty());
-        assert_eq!(run(&mut watch, 80..91, 1), [(90, Lag::PickUp)]);
-        // Smooth playback, or a burst the steps judge, is left alone.
+        assert_eq!(run(&mut watch, 0..300, 1), [10]);
+        // Smooth playback, or a burst the steps judge, is not it.
         let mut watch = LagWatch::default();
         assert!(run(&mut watch, 0..60, 0).is_empty());
         assert!(run(&mut watch, 60..120, 20).is_empty());
@@ -4543,41 +4679,26 @@ mod tests {
         // jump, then 9 more are not 10 in a row; the 10th is.
         let mut watch = LagWatch::default();
         assert!(run(&mut watch, 0..8, 1).is_empty());
-        let after_seek = |n: u64| {
-            tick(
-                n,
-                300.0 + f64::from(u32::try_from(n).unwrap_or(0)),
-                i64::try_from(n).unwrap_or(0),
-            )
-        };
-        assert_eq!(watch.tick(&after_seek(8)), Lag::Wait);
-        for n in 9..18 {
-            assert_eq!(watch.tick(&after_seek(n)), Lag::Wait, "second {n}");
+        let after_seek = |n: u32| tick(n, 300.0 + f64::from(n), i64::from(n));
+        for n in 8..18 {
+            assert!(!watch.tick(&after_seek(n)), "second {n}");
         }
-        assert_eq!(watch.tick(&after_seek(18)), Lag::PickUp);
+        assert!(watch.tick(&after_seek(18)));
         // A pause between: not playing breaks the count too.
         let mut watch = LagWatch::default();
         assert!(run(&mut watch, 0..8, 1).is_empty());
-        assert_eq!(
-            watch.tick(&Tick {
-                playing: false,
-                ..tick(8, 8.0, 8)
-            }),
-            Lag::Wait
-        );
+        assert!(!watch.tick(&Tick {
+            playing: false,
+            ..tick(8, 8.0, 8)
+        }));
         assert_eq!(watch.steady, 0);
-        // A filter that does not keep up is the steps' (not a seek's).
+        // A filter that does not keep up is the steps'.
         let mut watch = LagWatch::default();
         for n in 0..30 {
-            let slow = Tick {
+            assert!(!watch.tick(&Tick {
                 filter_fps: 24.0,
-                ..tick(
-                    n,
-                    f64::from(u32::try_from(n).unwrap_or(0)),
-                    i64::try_from(n).unwrap_or(0),
-                )
-            };
-            assert_eq!(watch.tick(&slow), Lag::Wait);
+                ..tick(n, f64::from(n), i64::from(n))
+            }));
         }
     }
 
@@ -4958,6 +5079,27 @@ mod tests {
             );
             // Written again without having run, as an inactive preset is.
             to_file(&mut file);
+            let back: SmoothingSettings = from_file(file).expect("read");
+            assert_eq!(back, settings);
+        }
+        // That RVP ran every engine up to its limit: it reads 1080 for a
+        // higher one, and a limit chosen there is what counts here.
+        for limit in [720, 1080, 1440, 2160] {
+            let settings = SmoothingSettings {
+                max_height: limit,
+                ..SmoothingSettings::default()
+            };
+            let mut file = serde_json::to_value(&settings).expect("json");
+            for _ in 0..2 {
+                to_file(&mut file);
+                assert_eq!(file["max-height"], limit.min(1080));
+            }
+            let chosen = {
+                let mut file = file.clone();
+                file["max-height"] = 480.into();
+                from_file(file).expect("read")
+            };
+            assert_eq!(chosen.max_height, 480);
             let back: SmoothingSettings = from_file(file).expect("read");
             assert_eq!(back, settings);
         }

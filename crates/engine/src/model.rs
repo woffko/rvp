@@ -137,6 +137,9 @@ properties! {
     // The turn the decoded frame itself asks for: `video-params` counts the
     // container's and RVP's own in.
     FrameRotation = "video-dec-params/rotate", Int;
+    // mpv's own deinterlacer runs: it gives a frame for each field
+    // (libmpv from 0.38 on).
+    Deinterlaced = "deinterlace-active", Flag;
 }
 
 impl PropertyId {

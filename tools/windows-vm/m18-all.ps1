@@ -1,7 +1,8 @@
 # M18 checks on the Windows test VM (session 0 over SSH, software OpenGL,
 # no sound device, no GPU). Copy this file and run.ps1 to C:\rvp-test with
 # the bundle in C:\rvp-test\rvp-bundle, fixture-60s.mkv, fixture-pan.mkv,
-# fixture-square.mkv and fixture-square-b.mkv (testdata\media) next to
+# fixture-square.mkv, fixture-square-b.mkv, fixture-interlaced.mkv and
+# fixture-song.mp3 (testdata\media) next to
 # rvp.exe, and the headless tests built for
 # Windows next to the bundle's libmpv-2.dll:
 #   cargo xwin test --no-run --release --target x86_64-pc-windows-msvc \
