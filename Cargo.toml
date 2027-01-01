@@ -59,7 +59,7 @@ rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_r
 # crates were flagged unmaintained, and runs its connections on its own
 # small runtime (zruntime), driven by a helper thread when no thread waits
 # in `zbus::block_on`. Only the runtime, proxies and served interfaces.
-zbus = { version = "=6.10.0", default-features = false, features = ["default-rt", "proxy", "service"] }
+zbus = { version = "=6.12.0", default-features = false, features = ["default-rt", "proxy", "service"] }
 # Polls zbus's message streams (the screen lock's signals) without
 # futures-util; already in the tree through zbus; MIT or Apache-2.0.
 futures-core = { version = "=0.3.34", default-features = false }
