@@ -93,6 +93,7 @@ fn main() {
     // Windows' counterpart of `FC_LANG` (`player::font_language`): from
     // the next start too.
     ffi::bridge::rvp_language_fonts(&settings.general.language);
+    ffi::bridge::rvp_twin_clicks();
     ffi::bridge::rvp_register_native_types();
     let mut engine = QQmlApplicationEngine::new();
     metrics::mark("qml_engine_ms");

@@ -220,6 +220,7 @@ void rvp_set_c_numeric_locale();
 void rvp_set_window_icon();
 void rvp_controls_style();
 void rvp_language_fonts(rust::Str code);
+void rvp_twin_clicks();
 std::size_t rvp_main_window_id();
 std::size_t rvp_video_window_create();
 void rvp_video_window_close();

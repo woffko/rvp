@@ -59,6 +59,10 @@ pub mod bridge {
         /// application object exists. Nothing elsewhere (Linux:
         /// `FC_LANG`).
         fn rvp_language_fonts(code: &str);
+
+        /// Two clicks with the same timestamp become a double click (a
+        /// remote control's double tap), which Qt takes for two clicks.
+        fn rvp_twin_clicks();
         /// The main window's native handle (`QWindow::winId`), 0 before it
         /// exists; Windows' media controls belong to it.
         fn rvp_main_window_id() -> usize;

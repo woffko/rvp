@@ -5,6 +5,7 @@
 #include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -1080,6 +1081,87 @@ void rvp_controls_style()
     else if (hints->colorScheme() == Qt::ColorScheme::Light)
         hints->setColorScheme(Qt::ColorScheme::Light);
 #endif
+}
+
+namespace {
+
+// Two clicks with the same timestamp are a double click. Qt asks for a
+// later second one (`timestampDelta > 0` in QGuiApplicationPrivate::
+// processMouseEvent, 6.10), and Windows stamps its messages with a clock
+// that moves every 10 to 16 ms: a program that sends both clicks at once,
+// as remote controls do for a double tap, made two single clicks of them,
+// which played and paused the video instead of changing to fullscreen (the
+// owner's log of 2027-01-01). Such a second press gets its double click
+// here, right after it and before its release, as Qt would send it.
+class TwinClicks : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (!object->isWindowType() || m_sending)
+            return false;
+        if (event->type() == QEvent::MouseButtonDblClick) {
+            // Qt counts from the twin's press; to it that double click
+            // never was, and a third click would be another one.
+            const bool third = m_third;
+            m_third = false;
+            m_done = !third;
+            return third;
+        }
+        if (event->type() != QEvent::MouseButtonPress)
+            return false;
+        auto *press = static_cast<QMouseEvent *>(event);
+        const QPoint at = press->globalPosition().toPoint();
+        const int reach = QGuiApplication::styleHints()->mouseDoubleClickDistance();
+        const bool twin = !m_twin && !m_done && press->timestamp() != 0 && press->timestamp() == m_time && object == m_window
+            && press->button() == m_button && (at - m_at).manhattanLength() <= reach;
+        m_third = m_twin;
+        m_twin = twin;
+        m_done = false;
+        m_time = press->timestamp();
+        m_window = object;
+        m_button = press->button();
+        m_at = at;
+        if (!twin)
+            return false;
+        const QPointer<QObject> window(object);
+        const std::unique_ptr<QMouseEvent> first(press->clone());
+        QMouseEvent second(QEvent::MouseButtonDblClick, press->position(), press->scenePosition(),
+                           press->globalPosition(), press->button(), press->buttons(), press->modifiers(),
+                           press->pointingDevice());
+        second.setTimestamp(press->timestamp());
+        m_sending = true;
+        QCoreApplication::sendEvent(object, first.get());
+        event->setAccepted(first->isAccepted());
+        // The press may have closed its window.
+        if (window != nullptr)
+            QCoreApplication::sendEvent(window, &second);
+        m_sending = false;
+        return true;
+    }
+
+private:
+    QPointer<QObject> m_window;
+    QPoint m_at;
+    quint64 m_time = 0;
+    Qt::MouseButton m_button = Qt::NoButton;
+    // The last press was a twin; it followed a twin; it was a double click
+    // of Qt's own.
+    bool m_twin = false;
+    bool m_third = false;
+    bool m_done = false;
+    // The twin's own two events pass.
+    bool m_sending = false;
+};
+
+} // namespace
+
+void rvp_twin_clicks()
+{
+    QCoreApplication::instance()->installEventFilter(new TwinClicks(QCoreApplication::instance()));
 }
 
 void rvp_language_fonts(rust::Str code)
