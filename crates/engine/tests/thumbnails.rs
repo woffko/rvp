@@ -19,6 +19,8 @@ const LONG: &str = "fixture-60s.mkv";
 const MARKER: &str = "fixture-marker.mkv";
 /// No such file.
 const MISSING: &str = "none.mkv";
+/// 30 s of 3840x2160 after one keyframe.
+const LARGE: &str = "fixture-large.mkv";
 
 fn media(name: &str) -> String {
     let dir = std::env::var_os("RVP_TESTDATA").map_or_else(
@@ -424,6 +426,69 @@ fn a_picture_comes_after_a_cancelled_one() {
             "after {delay} ms, {name}: {picture:?}"
         );
     }
+}
+
+/// An exact seek in a large picture decodes for seconds. Once cancelled, it
+/// holds up no preview of the same file (the packaged libmpv: 3 s on a 4K
+/// film, or none at all after 5 s).
+#[test]
+fn a_cancelled_long_seek_holds_up_no_preview() {
+    let (thumbnailer, wakeups) = start();
+    let _ = thumbnailer.request(request(LARGE, 1.0, Group::Preview));
+    let _ = collect(&thumbnailer, &wakeups, 1);
+    let started = Instant::now();
+    let _ = thumbnailer.request(exact(request(LARGE, 28.0, Group::Seek)));
+    let _ = collect(&thumbnailer, &wakeups, 1);
+    let whole = started.elapsed();
+    let _ = thumbnailer.request(exact(request(LARGE, 28.5, Group::Seek)));
+    std::thread::sleep(whole / 10);
+    thumbnailer.cancel(Group::Seek);
+    let started = Instant::now();
+    let preview = thumbnailer.request(request(LARGE, 2.0, Group::Preview));
+    let outcomes = collect(&thumbnailer, &wakeups, 1);
+    let waited = started.elapsed();
+    assert!(
+        outcomes.iter().any(|outcome| matches!(
+            outcome,
+            Outcome::Picture { ticket, .. } if *ticket == preview
+        )),
+        "{outcomes:?}"
+    );
+    assert!(
+        waited < whole * 6 / 10,
+        "the preview came after {waited:?}, the whole seek takes {whole:?}"
+    );
+}
+
+/// mpv puts a playlist's or an archive's entries in its place: the picture
+/// and the duration are the film's in it.
+#[test]
+fn a_file_that_gives_way_to_its_contents_opens() {
+    let folder = std::env::temp_dir().join(format!("rvp-thumbnail-list-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let list = folder.join("list.m3u");
+    std::fs::write(&list, format!("#EXTM3U\n{}\n", media(LONG))).expect("a list");
+    let path = list.to_string_lossy().into_owned();
+    let (thumbnailer, wakeups) = start();
+    let _ = thumbnailer.duration(&path);
+    let outcomes = collect(&thumbnailer, &wakeups, 1);
+    assert!(
+        matches!(
+            &outcomes[..],
+            [Outcome::Duration { seconds: Some(seconds), .. }] if (seconds - 60.0).abs() < 0.5
+        ),
+        "{outcomes:?}"
+    );
+    let _ = thumbnailer.request(FrameRequest {
+        path,
+        ..request(LONG, 5.0, Group::List)
+    });
+    let outcomes = collect(&thumbnailer, &wakeups, 1);
+    assert!(
+        matches!(&outcomes[..], [Outcome::Picture { .. }]),
+        "{outcomes:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Opening another file does not wait for the last one's frame: mpv holds

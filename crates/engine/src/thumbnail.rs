@@ -52,6 +52,10 @@ pub const CACHE_BYTES: usize = 48 << 20;
 const LOAD_TIMEOUT: Duration = Duration::from_secs(15);
 /// A seek and its frame may take this long.
 const SEEK_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a request waits for a seek that was cancelled before it opens
+/// the file anew: an exact one decodes up to its target, seconds of a 4K
+/// film, and only another file (or the same again) ends it.
+const ABANDONED: Duration = Duration::from_millis(100);
 /// Waits for mpv's events in slices this long, to notice cancellations
 /// and frames.
 const SLICE: f64 = 0.002;
@@ -601,11 +605,12 @@ struct Loaded {
     /// Opened with video (frames), not only for its duration.
     video: bool,
     duration: Option<f64>,
-    /// The video's display size (after its aspect ratio), once `settled`.
+    /// The video's display size (after its aspect ratio), once playback
+    /// restarted after the opening.
     display: Option<(u32, u32)>,
-    /// Playback restarted after the opening or the last seek; not yet when
-    /// its request was cancelled.
-    settled: bool,
+    /// Playback has not restarted yet after the opening or the last seek
+    /// (its request was cancelled): how long the next one waits for it.
+    unsettled: Option<Duration>,
 }
 
 struct Worker<'a> {
@@ -740,7 +745,9 @@ impl Worker<'_> {
         loop {
             self.release_frame()?;
             match self.next_event(deadline, "opening")? {
-                Some(Ok(Event::StartFile { entry: id })) => started = id == entry,
+                // A playlist or an archive gives way to the entries in it,
+                // whose numbers are higher.
+                Some(Ok(Event::StartFile { entry: id })) => started = id >= entry,
                 // The events of the file opened before, its end and its
                 // failure too.
                 _ if !started => {}
@@ -759,7 +766,7 @@ impl Worker<'_> {
             video,
             duration,
             display: None,
-            settled: !video,
+            unsettled: video.then_some(SEEK_TIMEOUT),
         });
         self.finish()
     }
@@ -768,10 +775,10 @@ impl Worker<'_> {
     /// request was cancelled: a seek must not take that restart, nor its
     /// frame, for its own.
     fn finish(&mut self) -> Result<(), Stop> {
-        if self.loaded.as_ref().is_none_or(|loaded| loaded.settled) {
+        let Some(within) = self.loaded.as_ref().and_then(|loaded| loaded.unsettled) else {
             return Ok(());
-        }
-        self.settle(None)?;
+        };
+        self.settle(None, within)?;
         let sized = self
             .loaded
             .as_ref()
@@ -789,7 +796,7 @@ impl Worker<'_> {
             display("dwidth").zip(display("dheight"))
         };
         if let Some(loaded) = self.loaded.as_mut() {
-            loaded.settled = true;
+            loaded.unsettled = None;
             loaded.display = loaded.display.or(size);
         }
         Ok(())
@@ -818,8 +825,12 @@ impl Worker<'_> {
     /// property is read here: reading one waits for the playback core,
     /// which waits for the frame. Returns the last frame rendered for
     /// `request` (the one playback restarted on).
-    fn settle(&self, request: Option<&FrameRequest>) -> Result<Option<Picture>, Stop> {
-        let deadline = Instant::now() + SEEK_TIMEOUT;
+    fn settle(
+        &self,
+        request: Option<&FrameRequest>,
+        within: Duration,
+    ) -> Result<Option<Picture>, Stop> {
+        let deadline = Instant::now() + within;
         let mut restarted = false;
         let mut picture = None;
         // After the restart, a frame that does not come is the one shown
@@ -894,13 +905,19 @@ impl Worker<'_> {
     }
 
     fn render_frame(&mut self, request: &FrameRequest) -> Result<Picture, Stop> {
-        let ready = self
+        let open = self
             .loaded
             .as_ref()
             .is_some_and(|loaded| loaded.path == request.path && loaded.video);
-        if ready {
-            self.finish()?;
-        } else {
+        let ready = open
+            && match self.finish() {
+                Ok(()) => true,
+                Err(Stop::Cancelled) => return Err(Stop::Cancelled),
+                // The cancelled seek goes on or failed. Opening the file
+                // anew ends it, and tells its events from the new ones.
+                Err(Stop::Failed(_)) => false,
+            };
+        if !ready {
             self.open(&request.path, true)?;
         }
         let has_video = self
@@ -934,14 +951,14 @@ impl Worker<'_> {
             .command("seek", &[&format!("{time:.3}"), flags])
             .map_err(|error| Stop::Failed(error.to_string()))?;
         if let Some(loaded) = self.loaded.as_mut() {
-            loaded.settled = false;
+            loaded.unsettled = Some(ABANDONED);
         }
-        let mut picture = match self.settle(Some(request))? {
+        let mut picture = match self.settle(Some(request), SEEK_TIMEOUT)? {
             Some(picture) => picture,
             None => self.picture(Some(request))?,
         };
         if let Some(loaded) = self.loaded.as_mut() {
-            loaded.settled = true;
+            loaded.unsettled = None;
         }
         picture.shown = self.mpv.get_property::<f64>("time-pos").unwrap_or(time);
         Ok(picture)

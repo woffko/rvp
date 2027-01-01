@@ -31,6 +31,13 @@ sine=frequency=440:sample_rate=48000:duration=10[s]" \
     -c:a libopus -b:a 6k -ac 1 -metadata title="RVP orientation fixture" "$OUT/fixture-marker.mkv"
 "$FFMPEG" -hide_banner -nostdin -loglevel error -y -i "$OUT/fixture-marker.mkv" \
     -frames:v 1 "$OUT/fixture-marker.png"
+# A seek that takes long: 30 s of one colour at 3840x2160 after a single
+# keyframe, so that an exact seek decodes hundreds of large frames.
+"$FFMPEG" -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "color=0x406080:s=3840x2160:r=24:d=30" \
+    -c:v libx264 -preset medium -crf 30 -bf 0 -refs 1 \
+    -x264-params "keyint=720:min-keyint=720:scenecut=0:threads=8:mbtree=0" -pix_fmt yuv420p \
+    -fflags +bitexact -metadata title="RVP large fixture" "$OUT/fixture-large.mkv"
 # A song: 60 s of sound and a cover picture, which mpv takes for a video
 # track of one frame. fixture-unknown.mka is a short one whose sound names a
 # codec nothing decodes, fixture-damaged.mka one whose decoder does not open

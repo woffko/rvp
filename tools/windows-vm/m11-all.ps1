@@ -2,8 +2,8 @@
 # no sound device). Copy this file and run.ps1 to C:\rvp-test with the
 # bundle in C:\rvp-test\rvp-bundle and M11's fixtures next to rvp.exe
 # (testdata/media: fixture-60s.mkv, fixture-3s.mkv, fixture-marker.mkv,
-# fixture-chapters.mkv and .srt, and the dvd folder), and the headless
-# tests built for Windows next to the bundle's libmpv-2.dll:
+# fixture-large.mkv, fixture-chapters.mkv and .srt, and the dvd folder),
+# and the headless tests built for Windows next to the bundle's libmpv-2.dll:
 #   cargo xwin test --no-run --release --target x86_64-pc-windows-msvc \
 #       -p rvp-engine --test thumbnails
 #   cargo xwin test --no-run --release --target x86_64-pc-windows-msvc \
