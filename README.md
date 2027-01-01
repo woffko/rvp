@@ -233,7 +233,7 @@ The full plan and the report of each step are in [docs](docs).
 
 ## Getting RVP
 
-RVP is in beta. The newest pre-release, 0.1.0-beta.1, is on the
+RVP is in beta. The newest pre-release, 0.1.0-beta.2, is on the
 [Releases](https://github.com/woffko/rvp/releases) page, with what
 changed in it:
 
