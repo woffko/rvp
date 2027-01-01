@@ -3,8 +3,8 @@
 # bundle in C:\rvp-test\rvp-bundle and M12's fixtures next to rvp.exe
 # (testdata/media: fixture-60s.mkv, fixture-3s.mkv, fixture-marker.mkv,
 # fixture-marker.png, fixture-sbs.mkv, fixture-360.mkv, fixture-tone.ogg,
-# fixture-turned.mp4, fixture-cropped.mkv, fixture-chapters.mkv and
-# fixture-chapters.srt),
+# fixture-square.mkv, fixture-turned.mp4, fixture-cropped.mkv,
+# fixture-chapters.mkv and fixture-chapters.srt),
 # and the headless tests built for Windows next to the bundle's
 # libmpv-2.dll:
 #   cargo xwin test --no-run --release --target x86_64-pc-windows-msvc \

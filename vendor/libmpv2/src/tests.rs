@@ -101,7 +101,7 @@ fn events() {
     assert!(mpv.wait_event(3.).is_none());
     mpv.command("loadfile", &["test-data/jellyfish.mp4", "append-play"])
         .unwrap();
-    assert_event_occurs!(mpv, 10., Ok(Event::StartFile));
+    assert_event_occurs!(mpv, 10., Ok(Event::StartFile { .. }));
     assert_event_occurs!(
         mpv,
         10.,
@@ -123,7 +123,7 @@ fn events() {
     assert_event_occurs!(mpv, 3., Ok(Event::AudioReconfig));
     assert_event_occurs!(mpv, 3., Ok(Event::VideoReconfig));
     assert_event_occurs!(mpv, 3., Ok(Event::EndFile(mpv_end_file_reason::Stop)));
-    assert_event_occurs!(mpv, 3., Ok(Event::StartFile));
+    assert_event_occurs!(mpv, 3., Ok(Event::StartFile { .. }));
     assert_event_occurs!(
         mpv,
         3.,

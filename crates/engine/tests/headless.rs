@@ -218,7 +218,10 @@ fn a_held_file_waits_before_its_first_frame() {
 fn held_video(name: &str) -> rvp_engine::DemuxVideo {
     let mut player = Player::new();
     player.engine.hold_preloaded().expect("hook");
-    let path = format!("{}/../../testdata/media/{name}", env!("CARGO_MANIFEST_DIR"));
+    let folder = std::env::var("RVP_TESTDATA").unwrap_or_else(|_| {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/media").to_owned()
+    });
+    let path = format!("{folder}/{name}");
     player.engine.load(&path, false).expect("loadfile");
     player.wait("the hold", |_, events| {
         events

@@ -262,6 +262,11 @@ fn the_album_moves_on_by_one_entry_when_rvp_looks_before_the_load() {
         app.drain(&engine, Instant::now());
     }
     pump(&mut app, &engine, 300);
+    // On a busy machine the next file may still be opening.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.model.loaded_path().is_none() && Instant::now() < deadline {
+        pump(&mut app, &engine, 50);
+    }
     assert!(
         playing_long(&app),
         "skipped to {:?}",

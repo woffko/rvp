@@ -270,7 +270,9 @@ smoothing for users without SVP, after a study of the engines.
   (Play by Pause) still clicks, and a press drags only from 10 px on. Qt
   reports the second of two quick clicks as `pressed` and then
   `doubleClicked`: what a press does must not be done again for the
-  latter.
+  latter. Two clicks with the same timestamp, as a remote control's
+  double tap sends them, are two single clicks to Qt: `TwinClicks`
+  (`shell/cpp/shell.cpp`) gives the second one its double click.
 - `shell/qml/Main.qml` imports only Qt Quick: Qt Quick Controls and Dialogs
   live in files loaded on first use, which keeps the window's start fast.
 - `shell/build.rs` deletes cxx-qt-build's stale `plugin.qmltypes` before each
@@ -528,12 +530,21 @@ smoothing for users without SVP, after a study of the engines.
   does not raise the rate within 6 s is left out for the session, and one
   that leaves the output dropping more than 5 % of its frames over the
   page's `drop-window` (20 s by default; 0 never), or more than half of
-  them over 5 s (at once; RIFE then gives way to MVTools, as its presets
-  change only its GPU threads), takes a lighter step for the rest of the
+  them over 5 s (at once; RIFE then gives way to its half-size search or a
+  smaller picture, then to MVTools, as its presets change only its GPU
+  threads), takes a lighter step for the rest of the
   file (`App::smoothing_watch`); one that keeps up while the output drops
-  a frame in each second for 10 s (left behind by other programs' load
-  until the next seek) gets a seek to where playback is, at most once a
-  minute (`LagWatch`). Checks: `crates/app/tests/smoothing.rs` (with
+  a frame in each second is only told in the log (`LagWatch`: a seek to
+  where playback is stopped the picture for 0.8 s and ended the drops in
+  none of five cases, the owner's logs to 2027-01-01). Frames a script
+  cannot take or would count wrongly get Blend (`Facts::unfit`: video
+  mpv's deinterlacer runs on, which then has a frame for each field, and
+  odd sizes), a song's cover or an image gets nothing, and no engine is
+  blamed for them. No engine makes 16 times the source's frames or more
+  (`MOST_FRAMES`): MVTools ends the process. Known and open: a variable
+  frame rate loses the sound's time, RIFE writes full-range video as
+  limited, and libmpv's assertion on grey video without colour planes ends
+  RVP on Linux (mpv names the format only with the first frame). Checks: `crates/app/tests/smoothing.rs` (with
   `VSSCRIPT_PATH`), `rvp --selftest=smoothing`,
   `tools/windows-vm/m18-all.ps1`, and on the host, with permission,
   `tools/windows-vm/m18-host.ps1` (each GPU mode in RVP's window at the

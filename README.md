@@ -127,9 +127,9 @@ mpv cannot draw; searching for subtitles online is put off for later.
 - **Linux.** RVP runs on Linux as well as Windows, with the same
   settings and the same look.
 - **Smooth motion without SVP.** Like PotPlayer, RVP works with SVP 4.
-  It can also make films smoother by itself: five engines, from a light
+  It can also make films smoother by itself: seven engines, from a light
   blend to motion compensation and AI-based frame interpolation (RIFE),
-  two of them NVIDIA's for its cards. RVP measures what your
+  three of them NVIDIA's for its cards. RVP measures what your
   computer can manage and picks the best engine that keeps up.
 - **A power budget for the graphics card.** RVP keeps the card under a
   share of its power by turning down its own work step by step, so heavy

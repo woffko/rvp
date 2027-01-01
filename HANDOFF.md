@@ -75,6 +75,20 @@ time.
   searches on a graphics card, TensorRT's result against ncnn's. The release
   notes have to name the raised limit (1080 becomes 2160 lines), the
   calibration that runs anew, the two new engines and the profiles.
+- **Found in the review before the second beta, open** (2027-01-01):
+  smoothing with VapourSynth on a file whose frame rate changes falls
+  behind the sound (an `fps` filter before the script, once it is shown to
+  drop nothing on ordinary MKV files); RIFE's scripts write full-range
+  video as limited; grey video without colour planes (FFV1) ends RVP on
+  Linux in libmpv's assertion, and mpv names the format only with the first
+  frame; a script's engine is left out for the session for one file's
+  fault. Smaller: a Direct3D 11 chosen before the second beta falls back to
+  OpenGL with no word in the window (`direct3d.rs`); the smoothing page's
+  reasons ("Why: ...") are English in every language; the settings' search
+  finds "Preset" while the automatic engine hides it; with "rotate by the
+  file" off, Rotate adds the file's own turn; `trtexec` outlives an RVP
+  that crashed and leaves its `.part` file; RIFE's folder on a drive
+  without short names.
 - **A test that hangs with libmpv 0.37** (Ubuntu's, in WSL): in about one
   run of four
   `a_video_filter_changed_on_a_clip_shorter_than_the_wait_comes_at_its_next_start`
