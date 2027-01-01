@@ -1494,9 +1494,13 @@ smoothing for users without SVP, after a study of the engines.
   after the player's core (ffmpeg's log goes to the first core).
   vo_libmpv holds a seek until its frame is rendered, and a property read
   then waits for its 200 ms timeout: the worker renders while it waits
-  for the restart and reads no properties meanwhile. Previews, scenes and
-  list thumbnails are for local files only (a network source could hold
-  the core up).
+  for the restart and reads no properties meanwhile, and while a file
+  opens it renders what the last one still offers. A cancelled request
+  leaves mpv in the middle of its work: a file's events count only from
+  its own `StartFile` (the playlist entry's ID), and the next seek waits
+  for the one before (until 2027-01-01 a seek's cancelled picture could
+  cost the seek bar its preview). Previews, scenes and list thumbnails are
+  for local files only (a network source could hold the core up).
 - Power actions never run in tests: `--power-dry-run=FILE` (FILE with
   `RVP_TEST_HOOKS=1`; always on with `--selftest`:
   `<state>/power-dry-run.txt`) writes the action instead. Never shut

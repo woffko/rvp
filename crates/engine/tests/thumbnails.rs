@@ -7,7 +7,7 @@
 //! (the Windows VM).
 
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use rvp_engine::thumbnail::{FrameRequest, Group, Outcome, ThumbnailOptions, Thumbnailer};
@@ -378,4 +378,68 @@ fn a_file_without_video_fails_and_the_core_goes_on() {
         matches!(outcomes[1], Outcome::Picture { .. }),
         "{outcomes:?}"
     );
+}
+
+/// A seek's picture is cancelled as soon as the player's own frame is
+/// there, which may be while the core still opens the file: the seek bar's
+/// preview asked for later must come, and be its own. The cancelled
+/// opening's events had counted for the next one's, which then sought in a
+/// file that was not open yet.
+#[test]
+fn a_picture_comes_after_a_cancelled_one() {
+    let (thumbnailer, wakeups) = start();
+    // Cancelled while the file opens, while the core seeks, and after.
+    for (step, delay) in (0_u32..).zip([2_u64, 5, 8, 12, 30, 50, 70, 90, 120, 150]) {
+        // Another file each time, so that the cancelled request opens one.
+        let (name, size) = if step % 2 == 0 {
+            (LONG, (160, 120))
+        } else {
+            (MARKER, (160, 90))
+        };
+        let _ = thumbnailer.request(exact(request(name, 0.3, Group::Seek)));
+        std::thread::sleep(Duration::from_millis(delay));
+        thumbnailer.cancel(Group::Seek);
+        // mpv goes on meanwhile: its events wait for the next request.
+        std::thread::sleep(Duration::from_millis(500));
+        let _ = thumbnailer.take();
+        // A time of its own: nothing comes from the cache.
+        let time = 0.5 + f64::from(step) * 0.05;
+        let preview = thumbnailer.request(exact(request(name, time, Group::Preview)));
+        let outcomes = collect(&thumbnailer, &wakeups, 1);
+        let picture = outcomes.iter().find_map(|outcome| match outcome {
+            Outcome::Picture {
+                ticket, picture, ..
+            } if *ticket == preview => Some(Arc::clone(picture)),
+            _ => None,
+        });
+        let picture = picture.unwrap_or_else(|| panic!("after {delay} ms, {name}: {outcomes:?}"));
+        assert_eq!(
+            (picture.width, picture.height),
+            size,
+            "after {delay} ms, {name}: {picture:?}"
+        );
+        // The frame at the time (10 and 24 frames a second).
+        assert!(
+            (picture.shown - time).abs() < 0.11,
+            "after {delay} ms, {name}: {picture:?}"
+        );
+    }
+}
+
+/// Opening another file does not wait for the last one's frame: mpv holds
+/// its output for 200 ms when nobody renders a frame it offers.
+#[test]
+fn another_file_opens_without_waiting_for_the_last_ones_frame() {
+    let (thumbnailer, wakeups) = start();
+    let mut times = Vec::new();
+    for step in 0..8 {
+        let name = if step % 2 == 0 { LONG } else { MARKER };
+        let time = 0.6 + f64::from(step) / 100.0;
+        let _ = thumbnailer.request(request(name, time, Group::Preview));
+        let _ = collect(&thumbnailer, &wakeups, 1);
+        times.push(thumbnailer.stats().last_render.unwrap_or_default());
+    }
+    // The machine may be busy: the fastest of them counts.
+    let fastest = times[1..].iter().min().copied().unwrap_or_default();
+    assert!(fastest < Duration::from_millis(150), "{times:?}");
 }

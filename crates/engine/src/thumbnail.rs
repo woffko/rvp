@@ -23,6 +23,11 @@
 //!   requests and abandons its request under way;
 //! - durations wait behind every frame.
 //!
+//! A request that is cancelled leaves the core in the middle of its work.
+//! Nothing of it counts for the next one: a file's events count from its
+//! own start on (by its playlist entry's ID), and a seek or an opening
+//! whose picture was not awaited is waited for before the next seek.
+//!
 //! Pictures are kept in a cache of [`CACHE_BYTES`], least recently used
 //! first out; a cached request is answered without the core.
 //!
@@ -596,8 +601,11 @@ struct Loaded {
     /// Opened with video (frames), not only for its duration.
     video: bool,
     duration: Option<f64>,
-    /// The video's display size (after its aspect ratio).
+    /// The video's display size (after its aspect ratio), once `settled`.
     display: Option<(u32, u32)>,
+    /// Playback restarted after the opening or the last seek; not yet when
+    /// its request was cancelled.
+    settled: bool,
 }
 
 struct Worker<'a> {
@@ -650,7 +658,12 @@ impl Worker<'_> {
     fn frame(&mut self, ticket: Ticket, request: FrameRequest) {
         let started = Instant::now();
         let group = request.group;
-        match self.render_frame(&request) {
+        let result = self.render_frame(&request);
+        if matches!(result, Err(Stop::Failed(_))) {
+            // Whatever state the core is in: the next request opens anew.
+            self.loaded = None;
+        }
+        match result {
             Ok(picture) => {
                 let picture = Arc::new(picture);
                 let mut state = self.shared.lock();
@@ -711,18 +724,28 @@ impl Worker<'_> {
     fn open(&mut self, path: &str, video: bool) -> Result<(), Stop> {
         self.loaded = None;
         let failed = |error: libmpv2::Error| Stop::Failed(error.to_string());
+        self.release_frame()?;
         self.mpv
             .set_property("track-auto-selection", if video { "yes" } else { "no" })
             .map_err(failed)?;
         self.mpv
             .command("loadfile", &[path, "replace"])
             .map_err(failed)?;
+        let entry = self
+            .mpv
+            .get_property::<i64>("playlist/0/id")
+            .map_err(failed)?;
         let deadline = Instant::now() + LOAD_TIMEOUT;
+        let mut started = false;
         loop {
+            self.release_frame()?;
             match self.next_event(deadline, "opening")? {
+                Some(Ok(Event::StartFile { entry: id })) => started = id == entry,
+                // The events of the file opened before, its end and its
+                // failure too.
+                _ if !started => {}
                 Some(Ok(Event::FileLoaded)) => break,
                 Some(Err(error)) => return Err(Stop::Failed(error.to_string())),
-                // The end of the file opened before, and the rest.
                 _ => {}
             }
         }
@@ -736,11 +759,26 @@ impl Worker<'_> {
             video,
             duration,
             display: None,
+            settled: !video,
         });
-        if video {
-            // The first frame after opening: playback restarts once, and a
-            // seek must not take that restart for its own.
-            self.settle(None)?;
+        self.finish()
+    }
+
+    /// Waits for playback to restart after the opening or a seek whose
+    /// request was cancelled: a seek must not take that restart, nor its
+    /// frame, for its own.
+    fn finish(&mut self) -> Result<(), Stop> {
+        if self.loaded.as_ref().is_none_or(|loaded| loaded.settled) {
+            return Ok(());
+        }
+        self.settle(None)?;
+        let sized = self
+            .loaded
+            .as_ref()
+            .is_some_and(|loaded| loaded.display.is_some());
+        let size = if sized {
+            None
+        } else {
             let display = |name: &str| {
                 self.mpv
                     .get_property::<i64>(name)
@@ -748,10 +786,11 @@ impl Worker<'_> {
                     .and_then(|value| u32::try_from(value).ok())
                     .filter(|value| *value > 0)
             };
-            let size = display("dwidth").zip(display("dheight"));
-            if let Some(loaded) = self.loaded.as_mut() {
-                loaded.display = size;
-            }
+            display("dwidth").zip(display("dheight"))
+        };
+        if let Some(loaded) = self.loaded.as_mut() {
+            loaded.settled = true;
+            loaded.display = loaded.display.or(size);
         }
         Ok(())
     }
@@ -822,6 +861,20 @@ impl Worker<'_> {
         }
     }
 
+    /// Renders a frame that mpv offers and nobody awaits (the last file's,
+    /// drawn again): mpv would wait 200 ms for it before it went on.
+    fn release_frame(&self) -> Result<(), Stop> {
+        if self.frames.take()
+            && self
+                .render
+                .update()
+                .is_ok_and(|flags| flags & mpv_render_update::Frame != 0)
+        {
+            self.draw(16, 16)?;
+        }
+        Ok(())
+    }
+
     /// Renders the current frame for `request`, or (with none) into a tiny
     /// picture that only lets playback go on. `shown` is filled in later
     /// (see [`Worker::settle`]).
@@ -845,7 +898,9 @@ impl Worker<'_> {
             .loaded
             .as_ref()
             .is_some_and(|loaded| loaded.path == request.path && loaded.video);
-        if !ready {
+        if ready {
+            self.finish()?;
+        } else {
             self.open(&request.path, true)?;
         }
         let has_video = self
@@ -878,10 +933,16 @@ impl Worker<'_> {
         self.mpv
             .command("seek", &[&format!("{time:.3}"), flags])
             .map_err(|error| Stop::Failed(error.to_string()))?;
+        if let Some(loaded) = self.loaded.as_mut() {
+            loaded.settled = false;
+        }
         let mut picture = match self.settle(Some(request))? {
             Some(picture) => picture,
             None => self.picture(Some(request))?,
         };
+        if let Some(loaded) = self.loaded.as_mut() {
+            loaded.settled = true;
+        }
         picture.shown = self.mpv.get_property::<f64>("time-pos").unwrap_or(time);
         Ok(picture)
     }

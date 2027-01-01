@@ -50,6 +50,10 @@ RVP through `[patch.crates-io]` in the workspace manifest. Changes:
 - An observed text that is not UTF-8 (a track's title in `track-list`,
   2026-12-29) is `Event::PropertyUnavailable` instead of an error without
   a name, as `get_property` has no value for it either.
+- `Event::StartFile` carries the playlist entry's ID (2027-01-01), which
+  mpv gives with the event: the thumbnail core, which leaves a file it was
+  opening when its request is cancelled, tells that file's events from
+  the next one's (`crates/engine/src/thumbnail.rs`).
 - Teardown order (2026-11-21): `Mpv::drop` destroys the handle before it
   frees the wakeup callback's box, and `RenderContext::drop` frees the
   context before the update callback's box, as `SoftwareRenderContext`

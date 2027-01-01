@@ -562,7 +562,7 @@ impl Engine {
     /// What happens in mpv.
     fn take_news(&self, queue: &mut Queue, event: Event<'_>) {
         match event {
-            Event::StartFile => {
+            Event::StartFile { .. } => {
                 queue.file(true);
                 queue.push(Received::Other(EngineEvent::StartFile));
             }
