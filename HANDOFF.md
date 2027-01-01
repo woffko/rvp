@@ -65,16 +65,10 @@ time.
   Ubuntu boot, the kit's copies) must be cloned again; the private
   original is `woffko/rvp-private`. Kit runs set `RVP_KIT_LABEL`
   (`ubuntu-boot`, `ubuntu-vm`) for their reports' names.
-- **After the first beta** (2026-12-31, in no release yet): Direct3D 11
-  with OpenGL as its fallback is the renderer of new settings on Windows
-  (D27), and smoothing holds 60 on 2160p films (D28, measured on the host:
-  `docs/spikes/m18-smoothing.md`). Open: a real film for some minutes with
-  the defaults, Direct3D 11's check at the start on a graphics card, the
-  half-size search by eye, RIFE with the longer queue. RIFE's half-size
-  search and the performance profiles (D29) came the same day; open: both
-  searches on a graphics card, TensorRT's result against ncnn's. The release
-  notes have to name the raised limit (1080 becomes 2160 lines), the
-  calibration that runs anew, the two new engines and the profiles.
+- **Smoothing, open after the second beta**: a real film for some minutes
+  with a new installation's settings, Direct3D 11's check at the start on
+  more graphics cards, RIFE's half-size search by eye, TensorRT's result
+  against ncnn's.
 - **Found in the review before the second beta, open** (2027-01-01):
   smoothing with VapourSynth on a file whose frame rate changes falls
   behind the sound (an `fps` filter before the script, once it is shown to
@@ -95,8 +89,22 @@ time.
   (`crates/app/tests/album_end.rs`) waits for good at the clip's second
   start (`seeking` stays "yes"), with 0.1.0-beta.1's code as well (7 of 24
   runs). None of 32 runs did with the libmpv of RVP's packages.
-- The first beta, v0.1.0-beta.1 (23917bf, 2026-12-30), is the newest
+- The second beta, v0.1.0-beta.2 (a1e5829, 2027-01-02), is the newest
   pre-release on the repository's Releases page, made as the ones before:
+  smoothing on films up to 2160p (D28), RIFE's half-size search and the
+  profiles (D29), the engine RVP chooses itself (D30), Direct3D 11 for new
+  installations on Windows (D27), a remote control's double tap, and zbus
+  6.12.0 (RUSTSEC-2026-0752). Before it went out: a review of everything
+  since the first beta, the whole set of checks here and GitHub's CI, on
+  the Windows VM `m3`, `m18`, `m21`, `m20` and `m8` on the release's own
+  files and the update from the first beta (installed and portable), the
+  whole self-test, `m21`, the smoothing, MPRIS and the awake request on a
+  Fedora 44 desktop, and the .deb's update on the Ubuntu VM. An RVP
+  started without a self-test over SSH on the Windows VM shows no window
+  and opens no log, and a plain one holds the channel the update check's
+  new RVP hands itself over to: start nothing beside that check.
+- The first beta, v0.1.0-beta.1 (23917bf, 2026-12-30), was made as the
+  ones before:
   the page for a phone's browser (M21), PotPlayer's settings (M20), the
   settings window's pages on demand, seeks that do not hold the window,
   smoothing while the camera moves, and zbus 6.10.0 (RUSTSEC-2026-0740).
