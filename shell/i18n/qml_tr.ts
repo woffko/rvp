@@ -97,8 +97,8 @@
             <translation>Henüz ölçülmedi.</translation>
         </message>
         <message>
-            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes one to three minutes, and playback pauses for it. Each file then starts at the best preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
-            <translation>RVP, MVTools ve RIFE motorlarının bu makinede 480p'den 2160p'ye kadar her ön ayarda saniyede kaç kare ürettiğini SVP gibi, pencere ve ses olmadan, üretilmiş bir görüntü üzerinde ölçer. Bu bir ile üç dakika sürer ve bu sırada oynatma duraklar. Ardından her dosya, kare hızını koruyan en iyi ön ayarla başlar. İşlemciler, ekran kartları, sürücüleri ya da motorlar değiştiğinde RVP kendiliğinden yeniden ölçer.</translation>
+            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes a few minutes, and playback pauses for it. Each file then starts with the best engine or preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
+            <translation>RVP bu makinede MVTools ve RIFE motorlarının 480p'den 2160p'ye kadar her ön ayarda saniyede kaç kare ürettiğini SVP gibi, pencere ve ses olmadan, üretilmiş bir görüntü üzerinde ölçer. Bu birkaç dakika sürer ve bu sırada oynatma duraklar. Ardından her dosya, kare hızını koruyan en iyi motorla ya da ön ayarla başlar. İşlemciler, ekran kartları, sürücüleri ya da motorlar değiştiğinde RVP kendiliğinden yeniden ölçer.</translation>
         </message>
         <message>
             <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
@@ -3476,8 +3476,16 @@ in %2 seconds</source>
             <translation>RIFE: GPU'da optik akış (Vulkan)</translation>
         </message>
         <message>
+            <source>RIFE, half-size search: for fast scenes (Vulkan)</source>
+            <translation>RIFE, yarı boyutta arama: hızlı sahneler için (Vulkan)</translation>
+        </message>
+        <message>
             <source>RIFE (TensorRT): optical flow on NVIDIA's cards, with NVIDIA's TensorRT</source>
             <translation>RIFE (TensorRT): NVIDIA kartlarında NVIDIA TensorRT ile optik akış</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT), half-size search: for fast scenes</source>
+            <translation>RIFE (TensorRT), yarı boyutta arama: hızlı sahneler için</translation>
         </message>
         <message>
             <source>NVIDIA Optical Flow: RTX 30 and later</source>
@@ -3498,6 +3506,10 @@ in %2 seconds</source>
         <message>
             <source>RIFE (TensorRT): %1, %2 of %3 GB</source>
             <translation>RIFE (TensorRT): %1, %2/%3 GB</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2, but its engine did not run here; the log says why.</source>
+            <translation>RIFE (TensorRT): NVIDIA TensorRT %1, %2 için kurulu, ama motoru burada çalışmadı; nedeni günlükte yazıyor.</translation>
         </message>
         <message>
             <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2 and its engine is built.</source>
@@ -3564,6 +3576,10 @@ in %2 seconds</source>
             <translation>Kaliteli</translation>
         </message>
         <message>
+            <source>The picture is smoothed at its own size, but no larger than the screen; where the calibration found the engine too slow for that, at 1440p, then at 1080p.</source>
+            <translation>Hareket yumuşatma videonun kendi boyutunda, ama en çok ekran boyutunda yapılır; kalibrasyon, motorun bunun için çok yavaş olduğunu gösterdiyse 1440p'de, ardından 1080p'de.</translation>
+        </message>
+        <message>
             <source>Target rate</source>
             <translation>Hedef kare hızı</translation>
         </message>
@@ -3582,14 +3598,6 @@ in %2 seconds</source>
         <message>
             <source>%1p (Blend above)</source>
             <translation>%1p (üstünde Blend)</translation>
-        </message>
-        <message>
-            <source>Shrink pictures larger than the screen to its size before smoothing</source>
-            <translation>Ekrandan büyük görüntüleri yumuşatmadan önce ekran boyutuna küçült</translation>
-        </message>
-        <message>
-            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
-            <translation>Küçültme MVTools ve RIFE içindir ve buradaki sınırlar küçük boyuta göre uygulanır; bu sırada kaydedilen kareler de bu boyutta olur. “Video kaydet” videonun boyutunu korur ve bu boyuta uygun motoru kullanır, yoksa hiçbirini kullanmaz. 1080p üstünde bir motor ancak kalibrasyon burada kare hızını koruduğunu gösterdikten sonra çalışır; ölçülmeyen NVIDIA Optical Flow o zaman yerini MVTools'a, MVTools da Blend'e bırakır.</translation>
         </message>
         <message>
             <source>Show the original first for</source>
@@ -3622,6 +3630,10 @@ in %2 seconds</source>
         <message>
             <source>never</source>
             <translation>asla</translation>
+        </message>
+        <message>
+            <source>Not as chosen above: %1</source>
+            <translation>Yukarıda seçilenden farklı: %1</translation>
         </message>
         <message>
             <source>Here: MVTools %1, RIFE %2, NVIDIA Optical Flow %3 (in RVP's VapourSynth runtime and libmpv).</source>
@@ -3678,14 +3690,6 @@ in %2 seconds</source>
         <message>
             <source>Calibrate…</source>
             <translation>Kalibre et…</translation>
-        </message>
-        <message>
-            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, then MVTools, then Blend; RIFE gives way to MVTools at once) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
-            <translation>SVP bağlıyken, RVP'nin kendi VapourSynth betiği çalışırken ve video zaten hedef kare hızında oynarken yumuşatma kapalı kalır; SVP 4 Manager çalışıyorsa bir dosya başladıktan sonra SVP için 8 sn bekler. Burada çalışamayan bir motor yerini başkasına bırakır: RIFE ve NVIDIA Optical Flow MVTools'a, MVTools Blend'e; çıkışı yukarıdaki süre boyunca karelerinin yüzde 5'inden fazlasını ya da 5 sn içinde yarısından fazlasını düşüren motor, dosya bitene dek bir kademe iner (daha hafif bir ön ayar, sonra MVTools, sonra Blend; RIFE hemen MVTools'a geçer). GPU güç bütçesi aşılınca önce yumuşatma hafifletilir. Başlangıçta ya da sarmadan sonra, MVTools veya RIFE hazırlanırken SVP'nin yaptığı gibi yukarıdaki süre boyunca özgün görüntü gösterilir; RIFE (TensorRT) kendi kareleriyle başlar. Günlük sayfasının Bilgi düzeyi her adımı ve kare düşen saniyeleri günlüğe yazar.</translation>
-        </message>
-        <message>
-            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts at the best preset that keeps its rate with a fifth to spare, at most the preset above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
-            <translation>Kalibrasyon, SVP gibi, MVTools ve RIFE motorlarının burada 480p'den 2160p'ye kadar her ön ayarda saniyede kaç kare ürettiğini bir kez ölçer; işlemciler, ekran kartları, sürücüleri ya da motorlar değişince yeniden ölçer. Ardından her dosya, kare hızını beşte bir payla koruyan en iyi ön ayarla, en fazla yukarıdaki ön ayarla başlar. NVIDIA Optical Flow ölçülmez. Diğer programlar işlemcileri yüklerken inilen kademeler, bu yük kalkınca bir sonraki sarmada geri gelir.</translation>
         </message>
         <message>
             <source>Show subtitles when a file starts</source>
@@ -5514,6 +5518,78 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>Kapalı.</translation>
+        </message>
+        <message>
+            <source>Performance profile</source>
+            <translation>Performans profili</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>Otomatik (önerilen)</translation>
+        </message>
+        <message>
+            <source>For each video RVP takes the engine whose new frames come closest to real ones, of those the calibration found fast enough here: RIFE, if need be on a smaller picture as far as the performance profile allows, else MVTools, else Blend. It chooses the preset too. On NVIDIA's cards RIFE is much faster with TensorRT (below).</source>
+            <translation>RVP her video için, kalibrasyonun burada yeterince hızlı bulduğu motorlar arasından yeni kareleri gerçek karelere en yakın olanı seçer: RIFE (gerekirse performans profilinin izin verdiği ölçüde küçültülmüş bir görüntüyle), olmazsa MVTools, o da olmazsa Blend. Ön ayarı da RVP seçer. NVIDIA kartlarında RIFE, TensorRT ile (aşağıya bakın) çok daha hızlı çalışır.</translation>
+        </message>
+        <message>
+            <source>The half-size search looks for the motion on a picture half as large, so it follows the fastest motion further and has less to compute; the new frames are still built at full size. Measured against real frames it was better only where things move very far from one frame to the next. Elsewhere the whole search was more exact, also for letters in the picture. Pictures up to 720p always get the whole search.</source>
+            <translation>Yarı boyutta arama, hareketi yarı boyuta küçültülmüş görüntüde arar; böylece en hızlı hareketi daha uzağa kadar izler ve daha az hesaplama gerektirir. Yeni kareler yine tam boyutta oluşturulur. Gerçek karelerle yapılan karşılaştırma, bu aramanın yalnızca nesnelerin kareden kareye çok uzağa gittiği yerlerde daha iyi olduğunu gösterdi. Diğer durumlarda, görüntüdeki yazılarda da, tam arama daha doğruydu. 720p'ye kadar olan görüntülerde her zaman tam arama kullanılır.</translation>
+        </message>
+        <message>
+            <source>Full size (the video's own)</source>
+            <translation>Tam boyut (videonun kendi boyutu)</translation>
+        </message>
+        <message>
+            <source>Screen size</source>
+            <translation>Ekran boyutu</translation>
+        </message>
+        <message>
+            <source>Balanced (at most 1440p)</source>
+            <translation>Dengeli (en çok 1440p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most 1080p)</source>
+            <translation>Performans (en çok 1080p)</translation>
+        </message>
+        <message>
+            <source>Low power (at most 720p)</source>
+            <translation>Güç tasarrufu (en çok 720p)</translation>
+        </message>
+        <message>
+            <source>The picture is smoothed at the video's own size: the sharpest, and the most work. On a screen smaller than the video it gains little.</source>
+            <translation>Hareket yumuşatma videonun kendi boyutunda yapılır: en keskin görüntüyü verir, ama en çok işlemi gerektirir. Ekran videodan küçükse pek bir şey kazandırmaz.</translation>
+        </message>
+        <message>
+            <source>A picture larger than the screen is made as large as the screen first: for 4K and 8K films on a smaller screen, which cannot show more of them.</source>
+            <translation>Ekrandan büyük görüntü önce ekran boyutuna küçültülür: daha küçük bir ekranda oynatılan 4K ve 8K filmler içindir; böyle bir ekran zaten daha fazla ayrıntı gösteremez.</translation>
+        </message>
+        <message>
+            <source>The picture is made 1440p at most, and never larger than the screen: a little softer on a 4K screen, for less than half of the work.</source>
+            <translation>Görüntü en çok 1440p olur ve hiçbir zaman ekrandan büyük olmaz: 4K ekranda biraz daha az keskindir, ama işlem yükü yarının altına iner.</translation>
+        </message>
+        <message>
+            <source>The picture is made 1080p at most: softer on a larger screen, for slower processors and graphics cards.</source>
+            <translation>Görüntü en çok 1080p olur: daha büyük ekranda daha az keskindir; daha yavaş işlemciler ve ekran kartları içindir.</translation>
+        </message>
+        <message>
+            <source>The picture is made 720p at most: clearly softer, for old or small computers, laptops on battery, and RIFE on modest graphics cards.</source>
+            <translation>Görüntü en çok 720p olur: belirgin biçimde daha az keskindir; eski ya da küçük bilgisayarlar, pille çalışan dizüstüler ve mütevazı ekran kartlarında RIFE için uygundur.</translation>
+        </message>
+        <message>
+            <source>The profile is for MVTools and RIFE, and the limits here go by its smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Profil MVTools ve RIFE içindir ve buradaki sınırlar profilin küçülttüğü boyuta göre uygulanır; bu sırada kaydedilen kareler de bu boyutta olur. “Video kaydet” videonun boyutunu korur ve bu boyuta uygun motoru kullanır, yoksa hiçbirini kullanmaz. 1080p üstünde bir motor ancak kalibrasyon burada kare hızını koruduğunu gösterdikten sonra çalışır; ölçülmeyen NVIDIA Optical Flow o zaman yerini MVTools'a, MVTools da Blend'e bırakır.</translation>
+        </message>
+        <message>
+            <source>Why: %1</source>
+            <translation>Neden: %1</translation>
+        </message>
+        <message>
+            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, RIFE's half-size search, with the Automatic profile a smaller picture, then MVTools, then Blend) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
+            <translation>SVP bağlıyken, RVP'nin kendi VapourSynth betiği çalışırken ve video zaten hedef kare hızında oynarken yumuşatma kapalı kalır; SVP 4 Manager çalışıyorsa bir dosya başladıktan sonra SVP için 8 sn bekler. Burada çalışamayan bir motor yerini başkasına bırakır: RIFE ve NVIDIA Optical Flow MVTools'a, MVTools Blend'e; çıkışı yukarıdaki süre boyunca karelerinin yüzde 5'inden fazlasını ya da 5 sn içinde yarısından fazlasını düşüren motor, dosya bitene dek bir kademe iner (daha hafif bir ön ayar, RIFE için yarı boyutta arama, “Otomatik” profilinde daha küçük bir görüntü, sonra MVTools, sonra Blend). GPU güç bütçesi aşılınca önce yumuşatma hafifletilir. Başlangıçta ya da sarmadan sonra, MVTools veya RIFE hazırlanırken SVP'nin yaptığı gibi yukarıdaki süre boyunca özgün görüntü gösterilir; RIFE (TensorRT) kendi kareleriyle başlar. Günlük sayfasının Bilgi düzeyi her adımı ve kare düşen saniyeleri günlüğe yazar.</translation>
+        </message>
+        <message>
+            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts with what keeps its rate with a fifth to spare: with the automatic engine the best engine and picture size, with another engine its best preset, at most the one above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
+            <translation>Kalibrasyon, SVP gibi, MVTools ve RIFE motorlarının burada 480p'den 2160p'ye kadar her ön ayarda saniyede kaç kare ürettiğini bir kez ölçer; işlemciler, ekran kartları, sürücüleri ya da motorlar değişince yeniden ölçer. Ardından her dosya, kare hızını beşte bir payla koruyan ayarlarla başlar: otomatik motor seçiminde en iyi motor ve görüntü boyutuyla, başka bir motorda o motorun en iyi ön ayarıyla, en fazla yukarıdaki ön ayarla. NVIDIA Optical Flow ölçülmez. Diğer programlar işlemcileri yüklerken inilen kademeler, bu yük kalkınca bir sonraki sarmada geri gelir.</translation>
         </message>
         <message>
             <source>Remote control in the phone's browser</source>

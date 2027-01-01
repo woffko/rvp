@@ -60,6 +60,7 @@ pub mod record;
 pub mod registration;
 pub mod render;
 mod resume;
+pub mod rife_half;
 pub mod scenes;
 mod settings;
 pub mod shaders;
@@ -98,6 +99,7 @@ pub use app::{App, Drained, UiRequest};
 pub use cli::Cli;
 pub use commands::Session;
 pub use input::{Bindings, Key, KeyChord, MouseGesture};
+pub use presets::read_settings;
 pub use resume::{EDGE_SECONDS, Position, ResumeState, ResumeStore, SAVE_INTERVAL, WindowGeometry};
 pub use settings::Settings;
 pub use storage::{

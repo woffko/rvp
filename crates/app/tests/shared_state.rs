@@ -298,12 +298,12 @@ fn an_old_smoothing_limit_is_raised_once() {
     let dirs = Dirs::inside(&dir);
     drop(App::load(&dirs).expect("the first start"));
     let file = dirs.config.join("settings.json");
-    // As an old RVP wrote it: 1080, no `fit-screen`, in a preset as well.
+    // As an old RVP wrote it: 1080, no `profile`, in a preset as well.
     let old = || {
         let text = std::fs::read_to_string(&file).expect("read");
         let mut settings: Value = serde_json::from_str(&text).expect("json");
         let smoothing = settings["smoothing"].as_object_mut().expect("smoothing");
-        smoothing.remove("fit-screen");
+        smoothing.remove("profile");
         smoothing.insert("max-height".to_owned(), json!(1080));
         let mut values = settings.clone();
         values.as_object_mut().expect("values").remove("presets");
@@ -323,7 +323,7 @@ fn an_old_smoothing_limit_is_raised_once() {
         }
         let shown = (
             app.settings.smoothing.max_height,
-            app.settings.smoothing.fit_screen,
+            app.settings.smoothing.profile.name(),
         );
         app.shutdown(&engine, Instant::now()).expect("quit");
         shown
@@ -331,18 +331,18 @@ fn an_old_smoothing_limit_is_raised_once() {
     for preset in ["", "Night"] {
         // Another setting changed: the raised limit stays.
         old();
-        assert_eq!(start(&[], preset), (2160, true), "{preset:?}");
+        assert_eq!(start(&[], preset), (2160, "automatic"), "{preset:?}");
         start(&[("volume-step", json!(7))], preset);
-        assert_eq!(start(&[], preset), (2160, true), "{preset:?}");
-        // The page's own switch changed: the limit is no user's 1080.
+        assert_eq!(start(&[], preset), (2160, "automatic"), "{preset:?}");
+        // The page's profile chosen: the limit is no user's 1080.
         old();
-        start(&[("smoothing.fit-screen", json!(false))], preset);
-        assert_eq!(start(&[], preset), (2160, false), "{preset:?}");
+        start(&[("smoothing.profile", json!("full-size"))], preset);
+        assert_eq!(start(&[], preset), (2160, "full-size"), "{preset:?}");
         // 1080 chosen now is kept, in this start's file and the next.
         old();
         start(&[("smoothing.max-height", json!(1080))], preset);
         start(&[("volume-step", json!(9))], preset);
-        assert_eq!(start(&[], preset), (1080, true), "{preset:?}");
+        assert_eq!(start(&[], preset), (1080, "automatic"), "{preset:?}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

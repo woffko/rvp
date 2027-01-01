@@ -3382,5 +3382,45 @@
             <extracomment>Misc's item.</extracomment>
             <translation>更新を確認</translation>
         </message>
+        <message>
+            <source>RIFE, Half-Size Search (for fast scenes)</source>
+            <translation>RIFE、ハーフサイズ探索 (速い動き向け)</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+            <translation>RIFE (TensorRT、NVIDIA)、ハーフサイズ探索</translation>
+        </message>
+        <message>
+            <source>Performance Profile</source>
+            <translation>パフォーマンスプロファイル</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>自動 (推奨)</translation>
+        </message>
+        <message>
+            <source>Full Size (the video's own)</source>
+            <translation>フルサイズ (ビデオのサイズ)</translation>
+        </message>
+        <message>
+            <source>Screen Size</source>
+            <translation>画面サイズ</translation>
+        </message>
+        <message>
+            <source>Balanced (at most %1p)</source>
+            <translation>バランス (最大 %1p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most %1p)</source>
+            <translation>パフォーマンス (最大 %1p)</translation>
+        </message>
+        <message>
+            <source>Low Power (at most %1p)</source>
+            <translation>省電力 (最大 %1p)</translation>
+        </message>
+        <message>
+            <source>Automatic Engine (recommended)</source>
+            <translation>エンジンの自動選択 (推奨)</translation>
+        </message>
     </context>
 </TS>

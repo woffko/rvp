@@ -1337,9 +1337,9 @@ impl App {
     }
 
     /// RVP's own Video > Motion Smoothing (M18): on or off, the engines,
-    /// the presets, the rate and its settings page.
+    /// the presets, the profiles, the rate and its settings page.
     fn smoothing_menu(&self) -> Vec<MenuItem> {
-        use crate::smoothing::{Engine, Preset, SmoothingCommand};
+        use crate::smoothing::{Engine, Preset, Profile, SmoothingCommand};
         let item = |command| self.window_item(Action::Smoothing(command), None);
         let mut items = vec![item(SmoothingCommand::Toggle), MenuItem::separator()];
         items.extend(
@@ -1347,13 +1347,23 @@ impl App {
                 .iter()
                 .map(|engine| item(SmoothingCommand::Engine(*engine))),
         );
+        // The automatic choice takes the preset too.
+        if self.settings.smoothing.engine != Engine::Automatic {
+            items.push(MenuItem::separator());
+            items.extend(
+                Preset::ALL
+                    .iter()
+                    .map(|preset| item(SmoothingCommand::Preset(*preset))),
+            );
+        }
         items.push(MenuItem::separator());
-        items.extend(
-            Preset::ALL
+        items.extend(MenuItem::submenu(
+            "Performance Profile",
+            Profile::ALL
                 .iter()
-                .map(|preset| item(SmoothingCommand::Preset(*preset))),
-        );
-        items.push(MenuItem::separator());
+                .map(|profile| item(SmoothingCommand::Profile(*profile)))
+                .collect(),
+        ));
         items.push(item(SmoothingCommand::DisplayRate(true)));
         items.push(item(SmoothingCommand::DisplayRate(false)));
         items.push(MenuItem::separator());

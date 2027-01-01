@@ -70,9 +70,11 @@ time.
   (D27), and smoothing holds 60 on 2160p films (D28, measured on the host:
   `docs/spikes/m18-smoothing.md`). Open: a real film for some minutes with
   the defaults, Direct3D 11's check at the start on a graphics card, the
-  half-size search by eye, RIFE with the longer queue. The release notes
-  have to name the raised limit (1080 becomes 2160 lines) and the
-  calibration that runs anew.
+  half-size search by eye, RIFE with the longer queue. RIFE's half-size
+  search and the performance profiles (D29) came the same day; open: both
+  searches on a graphics card, TensorRT's result against ncnn's. The release
+  notes have to name the raised limit (1080 becomes 2160 lines), the
+  calibration that runs anew, the two new engines and the profiles.
 - **A test that hangs with libmpv 0.37** (Ubuntu's, in WSL): in about one
   run of four
   `a_video_filter_changed_on_a_clip_shorter_than_the_wait_comes_at_its_next_start`

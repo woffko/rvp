@@ -3382,5 +3382,45 @@
             <extracomment>Misc's item.</extracomment>
             <translation>업데이트 확인</translation>
         </message>
+        <message>
+            <source>RIFE, Half-Size Search (for fast scenes)</source>
+            <translation>RIFE, 절반 크기 움직임 탐색(빠른 장면용)</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+            <translation>RIFE (TensorRT, NVIDIA), 절반 크기 움직임 탐색</translation>
+        </message>
+        <message>
+            <source>Performance Profile</source>
+            <translation>성능 프로필</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>자동(권장)</translation>
+        </message>
+        <message>
+            <source>Full Size (the video's own)</source>
+            <translation>원본 크기(비디오 크기 그대로)</translation>
+        </message>
+        <message>
+            <source>Screen Size</source>
+            <translation>화면 크기</translation>
+        </message>
+        <message>
+            <source>Balanced (at most %1p)</source>
+            <translation>균형(최대 %1p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most %1p)</source>
+            <translation>성능(최대 %1p)</translation>
+        </message>
+        <message>
+            <source>Low Power (at most %1p)</source>
+            <translation>저전력(최대 %1p)</translation>
+        </message>
+        <message>
+            <source>Automatic Engine (recommended)</source>
+            <translation>엔진 자동 선택(권장)</translation>
+        </message>
     </context>
 </TS>

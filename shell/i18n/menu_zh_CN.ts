@@ -3382,5 +3382,45 @@
             <extracomment>Misc's item.</extracomment>
             <translation>检查更新</translation>
         </message>
+        <message>
+            <source>RIFE, Half-Size Search (for fast scenes)</source>
+            <translation>RIFE，半分辨率搜索（适合快速运动场景）</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+            <translation>RIFE（TensorRT，NVIDIA），半分辨率搜索</translation>
+        </message>
+        <message>
+            <source>Performance Profile</source>
+            <translation>性能方案</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>自动（推荐）</translation>
+        </message>
+        <message>
+            <source>Full Size (the video's own)</source>
+            <translation>原始尺寸（视频自身的尺寸）</translation>
+        </message>
+        <message>
+            <source>Screen Size</source>
+            <translation>屏幕尺寸</translation>
+        </message>
+        <message>
+            <source>Balanced (at most %1p)</source>
+            <translation>平衡（最高 %1p）</translation>
+        </message>
+        <message>
+            <source>Performance (at most %1p)</source>
+            <translation>性能（最高 %1p）</translation>
+        </message>
+        <message>
+            <source>Low Power (at most %1p)</source>
+            <translation>省电（最高 %1p）</translation>
+        </message>
+        <message>
+            <source>Automatic Engine (recommended)</source>
+            <translation>自动选择引擎（推荐）</translation>
+        </message>
     </context>
 </TS>

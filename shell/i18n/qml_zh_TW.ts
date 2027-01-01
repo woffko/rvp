@@ -97,8 +97,8 @@
             <translation>尚未測量。</translation>
         </message>
         <message>
-            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes one to three minutes, and playback pauses for it. Each file then starts at the best preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
-            <translation>RVP 會在一張產生的畫面上（不開視窗、不出聲音）測量 MVTools 與 RIFE 在這台電腦上以 480p 到 2160p 的每個預設集每秒能產生多少影格，做法與 SVP 相同。測量需要一到三分鐘，期間播放會暫停。之後每個檔案都從能維持其速率的最佳預設集開始。處理器、顯示卡、其驅動程式或引擎變更時，RVP 會自動重新測量。</translation>
+            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes a few minutes, and playback pauses for it. Each file then starts with the best engine or preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
+            <translation>RVP 會在一張產生的畫面上（不開視窗、不出聲音）測量 MVTools 與 RIFE 在這台電腦上以 480p 到 2160p 的每個預設集每秒能產生多少影格，做法與 SVP 相同。測量需要幾分鐘，期間播放會暫停。之後每個檔案都從能維持其速率的最佳引擎或預設集開始。處理器、顯示卡、其驅動程式或引擎變更時，RVP 會自動重新測量。</translation>
         </message>
         <message>
             <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
@@ -3476,8 +3476,16 @@ in %2 seconds</source>
             <translation>RIFE：GPU 光流（Vulkan）</translation>
         </message>
         <message>
+            <source>RIFE, half-size search: for fast scenes (Vulkan)</source>
+            <translation>RIFE，半解析度搜尋：適合快速動態場景（Vulkan）</translation>
+        </message>
+        <message>
             <source>RIFE (TensorRT): optical flow on NVIDIA's cards, with NVIDIA's TensorRT</source>
             <translation>RIFE（TensorRT）：在 NVIDIA 顯示卡上以 NVIDIA 的 TensorRT 計算光流</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT), half-size search: for fast scenes</source>
+            <translation>RIFE（TensorRT），半解析度搜尋：適合快速動態場景</translation>
         </message>
         <message>
             <source>NVIDIA Optical Flow: RTX 30 and later</source>
@@ -3498,6 +3506,10 @@ in %2 seconds</source>
         <message>
             <source>RIFE (TensorRT): %1, %2 of %3 GB</source>
             <translation>RIFE（TensorRT）：%1，%2/%3 GB</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2, but its engine did not run here; the log says why.</source>
+            <translation>RIFE（TensorRT）：已為 %2 安裝 NVIDIA 的 TensorRT %1，但其引擎未能在此執行；原因見記錄檔。</translation>
         </message>
         <message>
             <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2 and its engine is built.</source>
@@ -3564,6 +3576,10 @@ in %2 seconds</source>
             <translation>高品質</translation>
         </message>
         <message>
+            <source>The picture is smoothed at its own size, but no larger than the screen; where the calibration found the engine too slow for that, at 1440p, then at 1080p.</source>
+            <translation>以原始大小平滑畫面，大於螢幕的畫面會先縮小為螢幕大小；若校準發現引擎在此大小下太慢，則降為 1440p，仍然太慢再降為 1080p。</translation>
+        </message>
+        <message>
             <source>Target rate</source>
             <translation>目標速率</translation>
         </message>
@@ -3582,14 +3598,6 @@ in %2 seconds</source>
         <message>
             <source>%1p (Blend above)</source>
             <translation>%1p（更高時使用 Blend）</translation>
-        </message>
-        <message>
-            <source>Shrink pictures larger than the screen to its size before smoothing</source>
-            <translation>平滑前將大於螢幕的畫面縮小為螢幕大小</translation>
-        </message>
-        <message>
-            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
-            <translation>縮小適用於 MVTools 與 RIFE，此處的上限依縮小後的尺寸計算；期間儲存的影格也是該尺寸。「錄製影片」維持影片的尺寸，並使用適合該尺寸的引擎，沒有則不平滑。高於 1080p 時，引擎要在校準顯示它能在此維持速率後才會執行；不測量的 NVIDIA Optical Flow 此時讓給 MVTools，MVTools 讓給 Blend。</translation>
         </message>
         <message>
             <source>Show the original first for</source>
@@ -3622,6 +3630,10 @@ in %2 seconds</source>
         <message>
             <source>never</source>
             <translation>永不</translation>
+        </message>
+        <message>
+            <source>Not as chosen above: %1</source>
+            <translation>與上方所選不同：%1</translation>
         </message>
         <message>
             <source>Here: MVTools %1, RIFE %2, NVIDIA Optical Flow %3 (in RVP's VapourSynth runtime and libmpv).</source>
@@ -3678,14 +3690,6 @@ in %2 seconds</source>
         <message>
             <source>Calibrate…</source>
             <translation>校準…</translation>
-        </message>
-        <message>
-            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, then MVTools, then Blend; RIFE gives way to MVTools at once) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
-            <translation>SVP 連接時、RVP 自己的 VapourSynth 腳本執行時，以及影片已以目標速率播放時，平滑會保持關閉；SVP 4 Manager 執行時，檔案開始播放後會等候 SVP 8 秒。無法在此執行的引擎會讓位：RIFE 與 NVIDIA Optical Flow 讓給 MVTools，MVTools 讓給 Blend；輸出在上述期間內掉格超過 5%，或在 5 秒內掉格超過一半的引擎，會降一級（改用較輕的預設集，接著 MVTools，再來 Blend；RIFE 會直接讓給 MVTools），直到檔案結束。超出 GPU 功耗預算時，會最先減輕平滑。開始播放或跳轉後，在 MVTools 或 RIFE 準備就緒前，會先顯示原始影格達上述時間，做法與 SVP 相同；RIFE（TensorRT）則直接以自己的影格開始。「記錄檔」頁面的「資訊」層級會記錄每次降級以及發生掉格的秒數。</translation>
-        </message>
-        <message>
-            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts at the best preset that keeps its rate with a fifth to spare, at most the preset above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
-            <translation>校準會像 SVP 一樣，測量一次 MVTools 與 RIFE 在此以 480p 到 2160p 的每個預設集每秒能產生多少影格，並在處理器、顯示卡、其驅動程式或引擎變更時重新測量；之後每個檔案都從能以五分之一餘裕維持其速率的最佳預設集開始，最高不超過上方所選的預設集。NVIDIA Optical Flow 不測量。其他程式佔用處理器時所降的級，會在該負載消失後的下一次跳轉時恢復。</translation>
         </message>
         <message>
             <source>Show subtitles when a file starts</source>
@@ -5514,6 +5518,78 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>已關閉。</translation>
+        </message>
+        <message>
+            <source>Performance profile</source>
+            <translation>效能方案</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>自動（建議）</translation>
+        </message>
+        <message>
+            <source>For each video RVP takes the engine whose new frames come closest to real ones, of those the calibration found fast enough here: RIFE, if need be on a smaller picture as far as the performance profile allows, else MVTools, else Blend. It chooses the preset too. On NVIDIA's cards RIFE is much faster with TensorRT (below).</source>
+            <translation>RVP 會為每部影片選用新影格最接近真實影格的引擎，前提是校準顯示它在這台電腦上夠快：首選 RIFE，必要時以縮小的畫面運算（在效能方案允許的範圍內）；其次是 MVTools，最後是 Blend。預設集也由 RVP 選擇。在 NVIDIA 顯示卡上，RIFE 搭配 TensorRT（見下方）會快上許多。</translation>
+        </message>
+        <message>
+            <source>The half-size search looks for the motion on a picture half as large, so it follows the fastest motion further and has less to compute; the new frames are still built at full size. Measured against real frames it was better only where things move very far from one frame to the next. Elsewhere the whole search was more exact, also for letters in the picture. Pictures up to 720p always get the whole search.</source>
+            <translation>半解析度搜尋會在寬高各為一半的畫面上找出動態，因此能在更大的範圍內追蹤最快的動態，計算量也較少；新影格仍以完整大小產生。在與真實影格的比對測量中，只有前後兩個影格之間位移很大的部分，它的效果才較好；其他部分則是全解析度搜尋較準確，畫面中的文字也不例外。720p 及以下的畫面一律使用全解析度搜尋。</translation>
+        </message>
+        <message>
+            <source>Full size (the video's own)</source>
+            <translation>原始大小（影片本身的大小）</translation>
+        </message>
+        <message>
+            <source>Screen size</source>
+            <translation>螢幕大小</translation>
+        </message>
+        <message>
+            <source>Balanced (at most 1440p)</source>
+            <translation>平衡（最高 1440p）</translation>
+        </message>
+        <message>
+            <source>Performance (at most 1080p)</source>
+            <translation>效能（最高 1080p）</translation>
+        </message>
+        <message>
+            <source>Low power (at most 720p)</source>
+            <translation>省電（最高 720p）</translation>
+        </message>
+        <message>
+            <source>The picture is smoothed at the video's own size: the sharpest, and the most work. On a screen smaller than the video it gains little.</source>
+            <translation>以影片本身的大小平滑畫面：最清晰，工作量也最大。在比影片小的螢幕上，提升的效果有限。</translation>
+        </message>
+        <message>
+            <source>A picture larger than the screen is made as large as the screen first: for 4K and 8K films on a smaller screen, which cannot show more of them.</source>
+            <translation>大於螢幕的畫面會先縮小為螢幕大小：適合在較小的螢幕上觀看 4K 與 8K 影片，這類螢幕本來就無法顯示更多細節。</translation>
+        </message>
+        <message>
+            <source>The picture is made 1440p at most, and never larger than the screen: a little softer on a 4K screen, for less than half of the work.</source>
+            <translation>畫面最高為 1440p，且不會大於螢幕：在 4K 螢幕上清晰度略為降低，但工作量不到一半。</translation>
+        </message>
+        <message>
+            <source>The picture is made 1080p at most: softer on a larger screen, for slower processors and graphics cards.</source>
+            <translation>畫面最高為 1080p：在更大的螢幕上清晰度會降低，適合較慢的處理器與顯示卡。</translation>
+        </message>
+        <message>
+            <source>The picture is made 720p at most: clearly softer, for old or small computers, laptops on battery, and RIFE on modest graphics cards.</source>
+            <translation>畫面最高為 720p：清晰度明顯降低，適合老舊或小型電腦、使用電池的筆電，以及在效能普通的顯示卡上使用 RIFE。</translation>
+        </message>
+        <message>
+            <source>The profile is for MVTools and RIFE, and the limits here go by its smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>效能方案適用於 MVTools 與 RIFE，此處的上限依方案縮小後的大小計算；平滑期間儲存的影格也是該大小。「錄製影片」維持影片的大小，並使用適合該大小的引擎，沒有則不平滑。高於 1080p 時，引擎要在校準顯示它能在此維持速率後才會執行；不測量的 NVIDIA Optical Flow 此時讓給 MVTools，MVTools 讓給 Blend。</translation>
+        </message>
+        <message>
+            <source>Why: %1</source>
+            <translation>原因：%1</translation>
+        </message>
+        <message>
+            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, RIFE's half-size search, with the Automatic profile a smaller picture, then MVTools, then Blend) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
+            <translation>SVP 連接時、RVP 自己的 VapourSynth 腳本執行時，以及影片已以目標速率播放時，平滑會保持關閉；SVP 4 Manager 執行時，檔案開始播放後會等候 SVP 8 秒。無法在此執行的引擎會讓位：RIFE 與 NVIDIA Optical Flow 讓給 MVTools，MVTools 讓給 Blend；輸出在上述期間內掉格超過 5%，或在 5 秒內掉格超過一半的引擎，會降一級（改用較輕的預設集、RIFE 的半解析度搜尋、「自動」方案下較小的畫面，接著 MVTools，再來 Blend），直到檔案結束。超出 GPU 功耗預算時，會最先減輕平滑。開始播放或跳轉後，在 MVTools 或 RIFE 準備就緒前，會先顯示原始影格達上述時間，做法與 SVP 相同；RIFE（TensorRT）則直接以自己的影格開始。「記錄檔」頁面的「資訊」層級會記錄每次降級，以及出現掉格的每一秒。</translation>
+        </message>
+        <message>
+            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts with what keeps its rate with a fifth to spare: with the automatic engine the best engine and picture size, with another engine its best preset, at most the one above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
+            <translation>校準會像 SVP 一樣，測量一次 MVTools 與 RIFE 在此以 480p 到 2160p 的每個預設集每秒能產生多少影格，並在處理器、顯示卡、其驅動程式或引擎變更時重新測量；之後每個檔案都從能以五分之一餘裕維持其速率的設定開始：自動選擇引擎時為最佳引擎與畫面大小，選擇其他引擎時為該引擎的最佳預設集，最高不超過上方所選的預設集。NVIDIA Optical Flow 不列入測量。其他程式佔用處理器時所降的級，會在該負載消失後的下一次跳轉時恢復。</translation>
         </message>
         <message>
             <source>Remote control in the phone's browser</source>

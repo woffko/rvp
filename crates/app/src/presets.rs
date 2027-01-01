@@ -452,6 +452,13 @@ impl App {
     /// presets, the active one's values taken from the settings running.
     #[must_use]
     pub(crate) fn stored_settings(&self) -> Value {
+        let mut stored = self.settings_with_presets();
+        each_smoothing(&mut stored, crate::smoothing::to_file);
+        stored
+    }
+
+    /// [`App::stored_settings`] in the form of [`Settings`].
+    fn settings_with_presets(&self) -> Value {
         // A skin is saved once the window shows it (`crate::skins`).
         let settings = self.settings_to_save();
         let active = &settings.presets.active;
@@ -618,20 +625,57 @@ impl App {
     }
 }
 
-/// [`crate::smoothing::raise_old_limit`] for a whole settings.json: the
+/// Does `change` to the smoothing settings of a whole settings.json: the
 /// default's values and each preset's.
-fn raise_old_limits(file: &mut Value) {
+fn each_smoothing(file: &mut Value, mut change: impl FnMut(&mut Value)) {
     if let Some(smoothing) = file.get_mut("smoothing") {
-        crate::smoothing::raise_old_limit(smoothing);
+        change(smoothing);
     }
     let presets = file
         .pointer_mut("/presets/list")
         .and_then(Value::as_array_mut);
     for preset in presets.into_iter().flatten() {
         if let Some(smoothing) = preset.pointer_mut("/values/smoothing") {
-            crate::smoothing::raise_old_limit(smoothing);
+            change(smoothing);
         }
     }
+}
+
+/// The settings in the settings.json at `path` as [`App::load`] reads them
+/// (`None`: there is none), for what a start needs of them before.
+///
+/// # Errors
+/// Fails on I/O errors other than a missing file.
+pub fn read_settings(path: &std::path::Path) -> std::io::Result<Option<Settings>> {
+    Ok(crate::storage::load_json::<Stored>(path)?.map(|(stored, _)| stored.settings))
+}
+
+/// settings.json as a start reads it, with the notes of [`as_read`].
+#[derive(Debug)]
+pub(crate) struct Stored {
+    pub settings: Settings,
+    pub notes: Vec<String>,
+}
+
+impl<'de> serde::Deserialize<'de> for Stored {
+    fn deserialize<D: serde::Deserializer<'de>>(file: D) -> Result<Self, D::Error> {
+        let mut file = Value::deserialize(file)?;
+        let notes = as_read(&mut file);
+        let settings = serde_json::from_value(file).map_err(serde::de::Error::custom)?;
+        Ok(Self { settings, notes })
+    }
+}
+
+/// Gives a settings.json the form the settings are read from
+/// (`crate::smoothing::as_read`), without the names this RVP does not know,
+/// which it returns notes on.
+pub(crate) fn as_read(file: &mut Value) -> Vec<String> {
+    let mut notes = Vec::new();
+    each_smoothing(file, |smoothing| {
+        crate::smoothing::drop_unknown_names(smoothing, &mut notes);
+        crate::smoothing::as_read(smoothing);
+    });
+    notes
 }
 
 /// settings.json as several RVPs write it ([`crate::storage`]): this
@@ -647,9 +691,10 @@ pub(crate) fn merge_settings(disk: Value, base: &Value, ours: &Value) -> Value {
     }
     let (mut disk, mut base, mut ours) = (disk, base.clone(), ours.clone());
     // As the settings were read: the file gets the raised limit with the
-    // first change, so that a limit chosen now is told from the old one.
+    // first change, so that a limit chosen now is told from the old one,
+    // and an engine is one setting, not two (`crate::smoothing::to_file`).
     for file in [&mut disk, &mut base, &mut ours] {
-        raise_old_limits(file);
+        each_smoothing(file, crate::smoothing::as_read);
     }
     let lists = (
         take_list(&mut disk),
@@ -674,6 +719,7 @@ pub(crate) fn merge_settings(disk: Value, base: &Value, ours: &Value) -> Value {
     {
         presets.insert("list".to_owned(), Value::Array(list));
     }
+    each_smoothing(&mut merged, crate::smoothing::to_file);
     merged
 }
 
@@ -690,6 +736,81 @@ fn shown(name: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The limit of a released RVP's file and one chosen here: the merged
+    /// file says that it is chosen.
+    #[test]
+    fn a_limit_chosen_beside_an_older_rvp_stays() {
+        let file = |values: Value| serde_json::json!({ "smoothing": values });
+        let disk = file(serde_json::json!({ "max-height": 720 }));
+        let base = file(serde_json::json!({ "max-height": 720, "profile": "automatic" }));
+        let ours = file(serde_json::json!({ "max-height": 1080, "profile": "automatic" }));
+        let merged = merge_settings(disk, &base, &ours);
+        let read: Settings = serde_json::from_value(merged).expect("read");
+        assert_eq!(read.smoothing.max_height, 1080);
+    }
+
+    /// An engine is two keys of the file and one setting: the last choice of
+    /// two RVPs' wins whole.
+    #[test]
+    fn engines_chosen_in_two_windows_do_not_mix() {
+        let file = |engine: &str| {
+            let mut smoothing = serde_json::json!({ "engine": engine, "profile": "automatic" });
+            crate::smoothing::to_file(&mut smoothing);
+            let preset =
+                serde_json::json!({ "name": "film", "values": { "smoothing": smoothing } });
+            serde_json::json!({ "smoothing": smoothing, "presets": { "list": [preset] } })
+        };
+        for (base, disk, ours) in [
+            ("rife", "mvtools", "rife-half"),
+            ("rife-trt-half", "mvtools", "rife-half"),
+            ("rife-half", "rife-trt-half", "rife"),
+            ("mvtools", "rife-half", "automatic"),
+            ("rife-half", "mvtools", "automatic"),
+            ("automatic", "rife-half", "mvtools"),
+            ("automatic", "automatic", "rife-half"),
+        ] {
+            let merged = merge_settings(file(disk), &file(base), &file(ours));
+            assert_eq!(merged, file(ours), "{base}, {disk}, {ours}");
+        }
+        // A later RVP's engine on the disk stays as it is.
+        let mut later = file("rife-half");
+        later["smoothing"]["engine"] = "rife-9".into();
+        let kept = merge_settings(later.clone(), &file("rife"), &file("rife"));
+        assert_eq!(kept["smoothing"], later["smoothing"]);
+    }
+
+    /// A start reads the file twice, first for what comes before the window.
+    #[test]
+    fn a_name_of_a_later_rvp_costs_its_setting_alone() {
+        let folder = std::env::temp_dir().join(format!("rvp-later-name-{}", std::process::id()));
+        let dirs = crate::Dirs {
+            config: folder.join("config"),
+            state: folder.join("state"),
+            portable: false,
+        };
+        std::fs::create_dir_all(&dirs.config).expect("folder");
+        let path = dirs.config.join("settings.json");
+        let text = r#"{ "volume-step": 7, "smoothing": { "enabled": true, "engine": "rife-9" } }"#;
+        std::fs::write(&path, text).expect("settings");
+        let early = read_settings(&path).expect("read").expect("settings");
+        let app = App::load(&dirs).expect("app");
+        for settings in [&early, &app.settings] {
+            assert!(settings.smoothing.enabled);
+            assert_eq!(
+                settings.smoothing.engine,
+                crate::smoothing::SmoothingSettings::default().engine
+            );
+            assert!((settings.volume_step - 7.0).abs() < f64::EPSILON);
+        }
+        assert!(
+            app.warnings.iter().any(|note| note.contains("rife-9")),
+            "{:?}",
+            app.warnings
+        );
+        assert!(!path.with_extension("json.bad").exists());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     /// Two RVPs' settings: the presets by name (a rename removes the old
     /// one), each preset's values and the rest by setting.

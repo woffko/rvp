@@ -74,6 +74,27 @@ fn portable_mode_keeps_the_settings_next_to_the_executable() {
     let _ = std::fs::remove_dir_all(&exe);
 }
 
+/// A new installation lets RVP choose the smoothing engine, and its first
+/// settings file is one RVP 0.1.0-beta.1 reads: that one put a whole file
+/// aside for an engine it does not know.
+#[test]
+fn a_new_installation_chooses_the_smoothing_engine_itself() {
+    let dirs = Dirs::inside(&scratch("first-start"));
+    for start in ["first", "second"] {
+        let app = App::load(&dirs).expect("load");
+        assert_eq!(
+            app.settings.smoothing.engine,
+            rvp_app::smoothing::Engine::Automatic,
+            "{start} start"
+        );
+        let file: serde_json::Value = read_json(&dirs.config.join("settings.json"))
+            .expect("read")
+            .expect("file");
+        assert_eq!(file["smoothing"]["engine"], "mvtools", "{start} start");
+        assert_eq!(file["smoothing"]["automatic-engine"], true, "{start} start");
+    }
+}
+
 #[test]
 fn changes_apply_to_the_player_and_survive_a_restart() {
     let dir = scratch("round-trip");

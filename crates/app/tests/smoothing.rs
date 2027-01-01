@@ -19,8 +19,8 @@ use rvp_app::calibration::{Calibration, Point, SIZES, VERSION};
 use rvp_app::picture::{ExtendMethod, Resize, ResizeTarget, ResizeWhen, Screen};
 use rvp_app::record::RecordCommand;
 use rvp_app::smoothing::{
-    Engine as SmoothingEngine, Files, Parts, Plan, Preset, SmoothingCommand, Work, filter_entry,
-    mvtools_file, rife_files, script,
+    Engine as SmoothingEngine, Files, Parts, Plan, Preset, Profile, SmoothingCommand, Work,
+    filter_entry, mvtools_file, rife_files, script,
 };
 use rvp_app::video::Rotation;
 use rvp_app::{Action, App, Aspect, Settings, UiRequest};
@@ -162,7 +162,7 @@ fn playing_calibrated(
         key: app.calibration_key().expect("a key"),
         date: "2026-12-31".to_owned(),
         points,
-        failed: vec![SmoothingEngine::Rife, SmoothingEngine::RifeTrt],
+        failed: rvp_app::calibration::ENGINES[1..].to_vec(),
     };
     rvp_app::calibration::save(dir, &calibration).expect("calibration.json");
     // Told again, the app reads it.
@@ -766,7 +766,7 @@ fn a_picture_larger_than_the_screen_is_smoothed_at_its_size() {
     let edges = six_edges(&engine, &mut app, 320);
     assert!((edges[5] - edges[0] - 20).abs() <= 1, "{edges:?}");
     // And back, with the check box off.
-    app.settings.smoothing.fit_screen = false;
+    app.settings.smoothing.profile = Profile::FullSize;
     app.set_screen(&engine, on_screen((160, 120)));
     pump(&mut app, &engine, 300);
     assert_eq!(labels(&engine), ["rvpsmooth"]);
@@ -1099,9 +1099,10 @@ fn through(dir: &Path, file: &str, before: &str, work: &Work, text: &str) -> Eng
     engine
 }
 
-/// Waits until mpv shows `time` or a later one.
+/// Waits until mpv shows `time` or a later one: with Vulkan on the
+/// processor RIFE takes up to a minute for its shaders and first frames.
 fn reaches(engine: &Engine, time: f64) {
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_mins(3);
     while engine.get_double("time-pos").unwrap_or(-1.0) < time {
         assert!(Instant::now() < deadline, "playback reaches {time}");
         std::thread::sleep(Duration::from_millis(10));
@@ -1231,31 +1232,141 @@ fn rife_takes_interlaced_frames_of_any_height() {
         return;
     };
     let dir = scratch("interlaced");
+    // The half-size search fills the sides up to its own multiples.
+    let half = rvp_app::rife_half::make_ncnn(&model, &dir).expect("the half-size search's model");
     let files = Files {
         rife: Some((&plugin, &model)),
+        rife_half: Some(&half),
         ..Files::default()
     };
-    let work = Work {
-        engine: SmoothingEngine::Rife,
-        preset: Preset::Fast,
-        source: (24, 1),
-        rate: (48, 1),
-        width: 160,
-        height: 122,
-    };
-    let text = script(&work, &files, &Parts::default());
-    for (index, fields) in ["prog", "tff"].into_iter().enumerate() {
-        let before = format!("lavfi=[scale=160:122,format=yuv420p,setfield={fields}],");
-        let engine = through(&dir, &fixture("fixture-square.mkv"), &before, &work, &text);
-        // The first frames wait for the GPU's shaders to be built.
-        reaches(&engine, 1.0);
-        let fps = engine.get_double("estimated-vf-fps").unwrap_or(0.0);
-        let chain = engine.get_text("vf").unwrap_or_default();
-        if index == 0 && (fps - 48.0).abs() > 2.0 {
-            eprintln!("skipped: RIFE does not run on this machine ({fps} fps by {chain})");
-            return;
+    for engine in [SmoothingEngine::Rife, SmoothingEngine::RifeHalf] {
+        let work = Work {
+            engine,
+            preset: Preset::Fast,
+            source: (24, 1),
+            rate: (48, 1),
+            width: 160,
+            height: 122,
+        };
+        let text = script(&work, &files, &Parts::default());
+        for fields in ["prog", "tff"] {
+            let before = format!("lavfi=[scale=160:122,format=yuv420p,setfield={fields}],");
+            let mpv = through(&dir, &fixture("fixture-square.mkv"), &before, &work, &text);
+            // The first frames wait for the GPU's shaders to be built.
+            reaches(&mpv, 1.0);
+            let fps = mpv.get_double("estimated-vf-fps").unwrap_or(0.0);
+            let chain = mpv.get_text("vf").unwrap_or_default();
+            let made = (fps - 48.0).abs() <= 2.0;
+            if !made && (engine, fields) == (SmoothingEngine::Rife, "prog") {
+                eprintln!("skipped: RIFE does not run on this machine ({fps} fps by {chain})");
+                return;
+            }
+            assert!(made, "{engine:?}, {fields}: {fps} by {chain}");
         }
-        assert!((fps - 48.0).abs() <= 2.0, "{fields}: {fps} by {chain}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A vs-mlrt whose engine is a file a shell writes, and which shows each
+/// frame as often as the rate needs.
+#[cfg(unix)]
+const VSMLRT: &str = r#"
+import enum, os, subprocess, sys
+import vapoursynth as vs
+
+models_path = ''
+
+class RIFEModel(enum.Enum):
+    v4_6 = 46
+
+class Backend:
+    class TRT:
+        def __init__(self, engine_folder, **rest):
+            self.folder = engine_folder
+
+def RIFE(clip, multi, model, backend, video_player):
+    engine = os.path.join(backend.folder, 'engine' + os.path.basename(models_path))
+    if not os.path.isfile(engine):
+        os.makedirs(backend.folder, exist_ok=True)
+        subprocess.run(['/bin/sh', '-c', 'echo built > "${1#*=}"', 'sh', f'--saveEngine={engine}'],
+                       env={'CUDA_MODULE_LOADING': 'LAZY'}, check=True, stdout=sys.stderr)
+    rate = clip.fps * multi
+    more = vs.core.std.BlankClip(clip, length=1000000)
+    more = vs.core.std.FrameEval(more, lambda n: clip[int(n / multi)] * (n + 1))
+    return vs.core.std.AssumeFPS(more, fpsnum=rate.numerator, fpsden=rate.denominator)
+"#;
+
+/// RIFE (TensorRT)'s engine is built out of the script, which only asks for
+/// it: `VapourSynth` evaluates one script at a time in a process, and a film
+/// opened during a build stood still.
+#[cfg(unix)]
+#[test]
+fn a_script_asks_for_tensorrts_engine_and_does_not_build_it() {
+    let Some(plugins) = vsscript()
+        .and_then(|runtime| Some(runtime.parent()?.join("vs-plugins")))
+        .filter(|plugins| plugins.is_dir())
+    else {
+        eprintln!("skipped: no VapourSynth runtime of RVP's (set VSSCRIPT_PATH to run this test)");
+        return;
+    };
+    let dir = scratch("trt-build");
+    // Any plugin stands in for vstrt: the script loads one.
+    let vstrt = dir.join(rvp_app::tensorrt::VSTRT);
+    let stand_in = plugins.join("libmvtools.so");
+    let text = |work: &Work, files: &Files<'_>, parts: &Parts<'_>| {
+        script(work, files, parts).replace(
+            &vstrt.display().to_string(),
+            &stand_in.display().to_string(),
+        )
+    };
+    std::fs::write(dir.join("vsmlrt.py"), VSMLRT).expect("vsmlrt.py");
+    let path = dir.join("measure.vpy");
+    let request = path.with_extension("json");
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    for engine in [SmoothingEngine::RifeTrt, SmoothingEngine::RifeTrtHalf] {
+        let half = engine == SmoothingEngine::RifeTrtHalf;
+        let models = dir.join("models-half");
+        let files = Files {
+            tensorrt: Some((&dir, &dir)),
+            tensorrt_half: half.then_some(models.as_path()),
+            ..Files::default()
+        };
+        let work = Work {
+            engine,
+            preset: Preset::Fast,
+            source: (24, 1),
+            rate: (60, 1),
+            width: 320,
+            height: 180,
+        };
+        let built = dir
+            .join("engines")
+            .join(if half { "enginemodels-half" } else { "engine" });
+        let probe = rvp_engine::calibrate::Probe {
+            width: work.width,
+            height: work.height,
+            rate: work.source,
+            vf: filter_entry(&work, None, &path),
+            warm_up: Duration::from_millis(300),
+            measure: Duration::from_millis(500),
+            extra: Vec::new(),
+        };
+        // As a film plays: no engine, no filter, and no wait for a build.
+        std::fs::write(&path, text(&work, &files, &Parts::default())).expect("script");
+        let without = rvp_app::calibration::measure(&probe, &request, &cancel).expect("plays");
+        assert!(without.filter_fps < 30.0, "{engine:?}: {without:?}");
+        assert!(!built.exists(), "{engine:?}");
+        // The calibration's script asks, and RVP builds.
+        let parts = Parts {
+            calibration: true,
+            request: Some(&request),
+            ..Parts::default()
+        };
+        std::fs::write(&path, text(&work, &files, &parts)).expect("script");
+        let with = rvp_app::calibration::measure(&probe, &request, &cancel).expect("measures");
+        assert!(with.filter_fps > 55.0, "{engine:?}: {with:?}");
+        assert_eq!(std::fs::read(&built).expect("engine"), b"built\n");
+        assert!(!request.exists());
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

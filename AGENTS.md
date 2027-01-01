@@ -501,8 +501,9 @@ smoothing for users without SVP, after a study of the engines.
   `Step::ALL`. `rvp --selftest=gpu` gives its own readings
   (`Player.feed_gpu_power`); AMD's readers are untested on a card.
 - M18's motion smoothing (D18, `crates/app/src/smoothing.rs`): a plan per
-  file (off by default; MVTools medium at the display's rate, above 1080p
-  only what the calibration has shown to keep the rate, Blend until then;
+  file (off by default; turned on, the engine RVP chooses (D30, below) at
+  the display's rate, above 1080p only what the calibration has shown to
+  keep the rate, Blend until then;
   off while `@svp` is in the chain or RVP's own script slot
   runs, and, in SVP mode while SVP 4 Manager runs, for SVP's 8 s after a
   file starts: SVP does not attach to a video RVP's filter already plays;
@@ -596,10 +597,14 @@ smoothing for users without SVP, after a study of the engines.
   44 and 38 dropped frames a second at normal, above normal and high):
   read the log's `processors` share before blaming a change.
 - Smoothing of pictures larger than 1080p (D28, 2026-12-31): a picture
-  larger than the screen is made as large as the screen by RVP's filter
-  `@rvpsmoothfit` right before `@rvpsmooth` (`crates/app/src/shape.rs`,
-  `smoothing.fit-screen`, on by default; one entry with the script, so
-  both come and go together), for MVTools and RIFE only. `App::smoothing_shape`
+  larger than the performance profile allows (`smoothing.profile`, D29:
+  the screen's size at most but for `full-size`; `automatic` also goes to
+  1440p, then 1080p where the calibration found the engine too slow) is
+  made smaller by RVP's filter `@rvpsmoothfit` right before `@rvpsmooth`
+  (`crates/app/src/shape.rs`; one entry with the script, so
+  both come and go together), for MVTools and RIFE only. The steps a plan
+  may take are one list, best first (`Facts::ladder`); dropped frames go
+  down it. `App::smoothing_shape`
   works out what RVP's own filters leave of the picture, so a new filter of
   RVP's that changes the size or the pixels' shape needs its step there and
   a case in `shape.rs`'s test against mpv. A file whose container crops the
@@ -619,6 +624,46 @@ smoothing for users without SVP, after a study of the engines.
   rewritten; an MVTools that refuses it gets the full search). Putting the
   filter in anew while a file plays loses the frames the old one held, so
   `App::apply_video_filters` seeks to where playback is afterwards.
+- RIFE's half-size search (D29, `crates/app/src/rife_half.rs`): the engines
+  `rife-half` and `rife-trt-half` are RIFE v4.6 with other resize factors
+  in its rounds. RVP makes both models out of the package's when RIFE is
+  chosen or a calibration starts (`App::make_half_models`:
+  `<state>/vapoursynth/rife-half`,
+  `<state>/tensorrt/models-half`) and refuses a model whose numbers it does
+  not know: another RIFE needs new numbers there, measured against real
+  frames first (`docs/spikes/m18-smoothing.md`). Sides are filled up to
+  multiples of 64. `vsmlrt.py` keeps its models folder in the module, and
+  all scripts of a process share Python's modules: the half-size search
+  loads a copy of its own (`rvp_vsmlrt_half`). `settings.json` holds it
+  as `half-size-search` beside `rife` or `rife-trt` (`smoothing::to_file`):
+  RVP up to 0.1.0-beta.1 puts the whole file aside for an engine it does
+  not know. A new name of an engine, preset or profile needs the same.
+  Every read of `settings.json` goes through `presets::Stored`
+  (`rvp_app::read_settings` before the window), and two RVPs' files are
+  merged in the memory's form, where an engine is one value.
+  Steps down that MVTools takes while the GPU budget's lighter step holds
+  RIFE's place count apart (`Lightened::below`): they are not RIFE's.
+  RIFE runs above 1440p only where the calibration measured it as large
+  (`Calibration::capacity`).
+  On Windows RIFE's plugin opens its model through the system's code page:
+  the script gives it the short name of a folder with other letters
+  (`short_folder`), but never of the model itself, whose name tells the
+  plugin RIFE's version.
+- The automatic choice (`Engine::Automatic`, D30, the default of new
+  installations; `automatic-engine` beside `mvtools` in `settings.json`)
+  is a setting only: no plan, calibration or script has it, and
+  `Facts::automatic` makes its ladder: RIFE's whole search at the largest
+  of the profile's sizes the calibration measured it as fast enough for
+  (TensorRT's, or ncnn's where that one is not ready or takes no such
+  picture); where it is at none, the half-size search, above 1080p before
+  MVTools and up to 1080p only where MVTools' first step would be Fast at
+  such a size, or there is none; then MVTools with the presets of
+  `Picture::best_mvtools`. The page's preset does not count, and page and
+  menu hide it. The order comes from measurements against real frames
+  (31 scenes, checked by a second study with its own code:
+  `docs/spikes/m18-smoothing.md`): change it only with new ones, and never
+  on a few scenes of one film, which had put the half-size search first
+  (D29).
 - Smoothing's calibration (`crates/app/src/calibration.rs`, the owner,
   2026-11-07, SVP's way): while nothing plays, a core without a window
   (`rvp_engine::calibrate`: `vo=null` at speed 8, not `untimed`, which
@@ -659,7 +704,13 @@ smoothing for users without SVP, after a study of the engines.
   `tools/packaging/vapoursynth.py`) in `<state>/tensorrt`, laid out as
   vs-mlrt expects. `vstrt` loads `vsmlrt-cuda/nvinfer_10.dll` by its path
   (RVP's library search allows it); `trtexec` builds the engine as a
-  process of its own. The engine runs only once the calibration has built
+  process of its own, which RVP starts (`tensorrt::build_engine`), never
+  vs-mlrt out of a script: VapourSynth evaluates one script at a time in a
+  process, so a film opened during a build stood still, and the window with
+  it. The script writes the command it would have run into a file for the
+  calibration and fails; from the player's script that file says that a
+  measured engine's file is gone, and the calibration builds it again
+  (`App::lost_engine`). The engine runs only once the calibration has built
   (two minutes on the host) and measured it; until then RIFE on ncnn
   stands in. At start a thread asks `nvidia-smi` which builder the card
   needs (the calibration waits for it, but not for a card that sleeps:

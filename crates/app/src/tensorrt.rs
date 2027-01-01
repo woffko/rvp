@@ -13,7 +13,7 @@
 //!   `vsmlrt-cuda/` (Windows: by its path; Linux: by its run path);
 //! * `vsmlrt-cuda/`: NVIDIA's libraries and `trtexec`, which builds the
 //!   engine for the card (a process of its own, so RVP's narrow library
-//!   search does not apply to it);
+//!   search does not apply to it; [`build_engine`]);
 //! * `models/rife/`, `engines/` (built engines), `licences/` (NVIDIA's) and
 //!   [`INSTALLED`].
 //!
@@ -844,14 +844,16 @@ impl App {
         self.tensorrt_possible() && self.tensorrt_for_this_card().is_some()
     }
 
-    /// Whether RIFE (TensorRT) can run: installed, and its engine built
-    /// and measured by the calibration (building it during playback would
-    /// stop the picture for minutes).
+    /// Whether `engine`, RIFE (TensorRT) with the whole or the half-size
+    /// search, can run: installed, and its engine built and measured by the
+    /// calibration (building it during playback would stop the picture for
+    /// minutes).
     #[must_use]
-    pub(crate) fn rife_trt_ready(&self) -> bool {
+    pub(crate) fn trt_ready(&self, engine: Engine) -> bool {
         self.tensorrt_installed()
-            && !self.smoothing.left_out.contains(&Engine::RifeTrt)
-            && self.calibration_measured(Engine::RifeTrt)
+            && (engine == Engine::RifeTrt || self.smoothing.half.trt.is_some())
+            && !self.smoothing.left_out.contains(&engine)
+            && self.calibration_measured(engine)
     }
 
     /// The settings window's Download: starts the installer.
@@ -915,6 +917,8 @@ impl App {
         }
         self.tensorrt.installed = None;
         self.tensorrt.card = Card::Unasked;
+        self.smoothing.half.trt = None;
+        self.forget_measurements(&[Engine::RifeTrt, Engine::RifeTrtHalf]);
         crate::log::write_plain(crate::log::Level::Info, "tensorrt: removed");
         self.apply_smoothing(engine);
         Ok(())
@@ -973,7 +977,7 @@ impl App {
                     self.tensorrt.progress = None;
                     // Its engine is built and measured before it runs; the
                     // other engines' measurements stay.
-                    self.calibrate_engine(Engine::RifeTrt);
+                    self.calibrate_engines(&[Engine::RifeTrt, Engine::RifeTrtHalf]);
                     self.apply_smoothing(engine);
                     request = Some(UiRequest::Osd(
                         "TensorRT installed: the calibration builds RIFE's engine when nothing plays"
@@ -1004,7 +1008,8 @@ impl App {
 
     /// The installation for the settings window: its state, the stage and
     /// bytes of a running one, the sizes, the last failure, and whether
-    /// RIFE (TensorRT)'s engine is ready.
+    /// RIFE (TensorRT)'s engine is ready or did not run here: the page's, or
+    /// the one of the whole search where the page has neither.
     #[must_use]
     pub fn tensorrt_status(&self) -> serde_json::Value {
         let trt = &self.tensorrt;
@@ -1019,6 +1024,9 @@ impl App {
         } else {
             "missing"
         };
+        let engine = Some(self.settings.smoothing.engine)
+            .filter(|engine| engine.is_trt())
+            .unwrap_or(Engine::RifeTrt);
         let (stage, done, total) = trt.progress.map_or((None, 0, 0), |(stage, done, total)| {
             (Some(stage), done, total)
         });
@@ -1033,7 +1041,8 @@ impl App {
             "builder": trt.installed.as_ref().map(|installed| installed.builder.clone()),
             "card": self.tensorrt_card(),
             "error": trt.error,
-            "ready": self.rife_trt_ready(),
+            "ready": self.trt_ready(engine),
+            "failed": self.calibration_failed(engine),
         })
     }
 }
@@ -1055,6 +1064,115 @@ impl App {
 }
 
 use rvp_engine::Engine as Mpv;
+
+/// The command a script asked for (`crate::smoothing`'s TensorRT script).
+#[derive(Debug, serde::Deserialize)]
+struct Asked {
+    args: Vec<String>,
+    /// The whole environment (none: RVP's).
+    env: Option<std::collections::BTreeMap<String, String>>,
+}
+
+/// `trtexec`'s option for the file it writes the engine to.
+const SAVE_ENGINE: &str = "--saveEngine=";
+
+/// Runs the build of an engine that a script asked for in `request`, as
+/// vs-mlrt would have, until it ends or `cancel` is set, `longest` at most.
+/// The engine gets its name once it is whole: vs-mlrt takes any file of a
+/// kilobyte for one.
+///
+/// # Errors
+/// Fails when the program does not start, fails, is cancelled or takes too
+/// long.
+pub fn build_engine(
+    request: &Path,
+    cancel: &AtomicBool,
+    longest: std::time::Duration,
+) -> Result<(), String> {
+    let asked = std::fs::read(request).map_err(|error| error.to_string());
+    let _ = std::fs::remove_file(request);
+    let asked: Asked = serde_json::from_slice(&asked?).map_err(|error| error.to_string())?;
+    let mut env = asked.env;
+    if let Some(env) = &mut env {
+        // vs-mlrt's own log in the temporary folder, which it would delete.
+        env.remove("TRTEXEC_LOG_FILE");
+    }
+    let (program, args) = asked.args.split_first().ok_or("no program was asked for")?;
+    let engine = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix(SAVE_ENGINE))
+        .ok_or("the build names no engine")?;
+    // Another RVP on this folder may build it too.
+    let part = format!("{engine}.{}.part", std::process::id());
+    let output = request.with_extension("log");
+    let result = run_build(
+        std::process::Command::new(program).args(args.iter().map(|arg| {
+            if arg.starts_with(SAVE_ENGINE) {
+                format!("{SAVE_ENGINE}{part}")
+            } else {
+                arg.clone()
+            }
+        })),
+        env,
+        &output,
+        cancel,
+        longest,
+    )
+    .and_then(|()| match std::fs::rename(&part, engine) {
+        Err(error) if !Path::new(engine).exists() => Err(format!("{engine}: {error}")),
+        _ => Ok(()),
+    });
+    let _ = std::fs::remove_file(&output);
+    let _ = std::fs::remove_file(&part);
+    result
+}
+
+/// [`build_engine`]'s program, with what it writes in the file `output`.
+fn run_build(
+    command: &mut std::process::Command,
+    env: Option<std::collections::BTreeMap<String, String>>,
+    output: &Path,
+    cancel: &AtomicBool,
+    longest: std::time::Duration,
+) -> Result<(), String> {
+    let text = |error: std::io::Error| format!("trtexec: {error}");
+    let log = std::fs::File::create(output).map_err(text)?;
+    if let Some(env) = env {
+        command.env_clear().envs(env);
+    }
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(log.try_clone().map_err(text)?)
+        .stderr(log);
+    crate::fetch::hide_console(command);
+    let mut program = command.spawn().map_err(text)?;
+    let started = std::time::Instant::now();
+    let ended = loop {
+        match program.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) if cancel.load(Ordering::Relaxed) => {
+                break Err("the build was stopped".to_owned());
+            }
+            Ok(None) if started.elapsed() > longest => {
+                break Err("the build took too long".to_owned());
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(error) => break Err(text(error)),
+        }
+    };
+    let status = ended.inspect_err(|_| {
+        let _ = program.kill();
+        let _ = program.wait();
+    })?;
+    if status.success() {
+        return Ok(());
+    }
+    // trtexec marks its errors.
+    let written = std::fs::read(output).unwrap_or_default();
+    let written = String::from_utf8_lossy(&written);
+    let error = written.lines().rfind(|line| line.contains("[E]"));
+    Err(format!("trtexec: {status}: {}", error.unwrap_or("").trim()))
+}
 
 #[cfg(test)]
 mod tests {
@@ -1084,6 +1202,60 @@ mod tests {
 
     fn sha256_hex(bytes: &[u8]) -> String {
         hex(&Sha256::digest(bytes))
+    }
+
+    /// A request as the script writes it, for a build by the shell.
+    #[cfg(unix)]
+    fn asked(folder: &Path, program: &str) -> (PathBuf, PathBuf) {
+        let engine = folder.join("engine");
+        let request = folder.join("request.json");
+        let text = serde_json::json!({
+            "args": ["/bin/sh", "-c", program, "sh", format!("{SAVE_ENGINE}{}", engine.display())],
+            "env": { "RVP_BUILD": "engine", "TRTEXEC_LOG_FILE": "/log" },
+        });
+        std::fs::write(&request, text.to_string()).expect("request");
+        (request, engine)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_engine_is_built_whole_or_not_at_all() {
+        use std::time::{Duration, Instant};
+        let folder = scratch("build");
+        let left = |engine: &Path| {
+            let mut names: Vec<String> = std::fs::read_dir(&folder)
+                .expect("folder")
+                .map(|entry| entry.expect("entry").file_name().display().to_string())
+                .collect();
+            names.sort();
+            (engine.exists(), names)
+        };
+        let minute = Duration::from_mins(1);
+        // Its environment is the one asked for, and nothing of RVP's.
+        let (request, engine) = asked(
+            &folder,
+            "printf %s \"$RVP_BUILD$HOME$TRTEXEC_LOG_FILE\" > \"${1#*=}\"",
+        );
+        build_engine(&request, &AtomicBool::new(false), minute).expect("built");
+        assert_eq!(left(&engine), (true, vec!["engine".to_owned()]));
+        assert_eq!(std::fs::read(&engine).expect("engine"), b"engine");
+        std::fs::remove_file(&engine).expect("removed");
+        // A failure says why; what it wrote goes.
+        let program = "echo part > \"${1#*=}\"; echo '[E] no memory'; echo more; exit 3";
+        let (request, engine) = asked(&folder, program);
+        let error = build_engine(&request, &AtomicBool::new(false), minute).expect_err("failed");
+        assert!(error.contains("[E] no memory"), "{error}");
+        assert_eq!(left(&engine), (false, Vec::new()));
+        // One that is stopped, or takes too long, ends at once.
+        for (stop, longest) in [(true, minute), (false, Duration::from_millis(200))] {
+            let program = "echo part > \"${1#*=}\"; exec sleep 60";
+            let (request, engine) = asked(&folder, program);
+            let started = Instant::now();
+            assert!(build_engine(&request, &AtomicBool::new(stop), longest).is_err());
+            assert!(started.elapsed() < Duration::from_secs(20));
+            assert_eq!(left(&engine), (false, Vec::new()));
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

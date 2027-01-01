@@ -3382,5 +3382,45 @@
             <extracomment>Misc's item.</extracomment>
             <translation>Güncellemeleri denetle</translation>
         </message>
+        <message>
+            <source>RIFE, Half-Size Search (for fast scenes)</source>
+            <translation>RIFE, yarı boyutta arama (hızlı sahneler için)</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+            <translation>RIFE (TensorRT, NVIDIA), yarı boyutta arama</translation>
+        </message>
+        <message>
+            <source>Performance Profile</source>
+            <translation>Performans profili</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>Otomatik (önerilen)</translation>
+        </message>
+        <message>
+            <source>Full Size (the video's own)</source>
+            <translation>Tam boyut (videonun kendi boyutu)</translation>
+        </message>
+        <message>
+            <source>Screen Size</source>
+            <translation>Ekran boyutu</translation>
+        </message>
+        <message>
+            <source>Balanced (at most %1p)</source>
+            <translation>Dengeli (en çok %1p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most %1p)</source>
+            <translation>Performans (en çok %1p)</translation>
+        </message>
+        <message>
+            <source>Low Power (at most %1p)</source>
+            <translation>Güç tasarrufu (en çok %1p)</translation>
+        </message>
+        <message>
+            <source>Automatic Engine (recommended)</source>
+            <translation>Otomatik motor seçimi (önerilen)</translation>
+        </message>
     </context>
 </TS>

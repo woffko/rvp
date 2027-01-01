@@ -2251,13 +2251,25 @@ ApplicationWindow {
                         Check { path: "smoothing.enabled"; text: qsTr("Smooth motion (Ctrl+Shift+I)") }
                         Choice {
                             label: qsTr("Engine")
+                            labelWidth: 120
                             path: "smoothing.engine"
-                            values: ["blend", "mvtools", "rife", "rife-trt", "fruc-vulkan"]
-                            texts: ({ "blend": qsTr("Blend: neighbouring frames blended at the display's rate"),
+                            values: win.view.choices["smoothing-engine"] || []
+                            texts: ({ "automatic": qsTr("Automatic (recommended)"),
+                                      "blend": qsTr("Blend: neighbouring frames blended at the display's rate"),
                                       "mvtools": qsTr("MVTools: motion compensation on the CPU"),
                                       "rife": qsTr("RIFE: optical flow on the GPU (Vulkan)"),
+                                      "rife-half": qsTr("RIFE, half-size search: for fast scenes (Vulkan)"),
                                       "rife-trt": qsTr("RIFE (TensorRT): optical flow on NVIDIA's cards, with NVIDIA's TensorRT"),
+                                      "rife-trt-half": qsTr("RIFE (TensorRT), half-size search: for fast scenes"),
                                       "fruc-vulkan": qsTr("NVIDIA Optical Flow: RTX 30 and later") })
+                        }
+                        Note {
+                            visible: win.value("smoothing.engine") === "automatic"
+                            text: qsTr("For each video RVP takes the engine whose new frames come closest to real ones, of those the calibration found fast enough here: RIFE, if need be on a smaller picture as far as the performance profile allows, else MVTools, else Blend. It chooses the preset too. On NVIDIA's cards RIFE is much faster with TensorRT (below).")
+                        }
+                        Note {
+                            visible: String(win.value("smoothing.engine")).endsWith("-half")
+                            text: qsTr("The half-size search looks for the motion on a picture half as large, so it follows the fastest motion further and has less to compute; the new frames are still built at full size. Measured against real frames it was better only where things move very far from one frame to the next. Elsewhere the whole search was more exact, also for letters in the picture. Pictures up to 720p always get the whole search.")
                         }
                         Item {
                             id: tensorrt
@@ -2282,7 +2294,9 @@ ApplicationWindow {
                                     return qsTr("RIFE (TensorRT): %1, %2 of %3 GB").arg(stage).arg(gb(status.done || 0)).arg(gb(status.total || status.download || 0))
                                 }
                                 if (status.state === "installed")
-                                    return status.ready
+                                    return status.failed
+                                        ? qsTr("RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2, but its engine did not run here; the log says why.").arg(status.version).arg(status.builder)
+                                        : status.ready
                                         ? qsTr("RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2 and its engine is built.").arg(status.version).arg(status.builder)
                                         : qsTr("RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2; the calibration builds its engine (a few minutes) when nothing plays.").arg(status.version).arg(status.builder)
                                 if (status.state === "other-card")
@@ -2358,10 +2372,32 @@ ApplicationWindow {
                             onAccepted: win.player.tensorrt_install()
                         }
                         Choice {
+                            visible: win.value("smoothing.engine") !== "automatic"
                             label: qsTr("Preset")
                             path: "smoothing.preset"
                             values: ["fast", "medium", "quality"]
                             texts: ({ "fast": qsTr("Fast"), "medium": qsTr("Medium"), "quality": qsTr("Quality") })
+                        }
+                        Choice {
+                            label: qsTr("Performance profile")
+                            path: "smoothing.profile"
+                            values: win.view.choices["smoothing-profile"] || []
+                            texts: ({ "automatic": qsTr("Automatic (recommended)"),
+                                      "full-size": qsTr("Full size (the video's own)"),
+                                      "screen": qsTr("Screen size"),
+                                      "balanced": qsTr("Balanced (at most 1440p)"),
+                                      "performance": qsTr("Performance (at most 1080p)"),
+                                      "low-power": qsTr("Low power (at most 720p)") })
+                        }
+                        Note {
+                            readonly property var texts: ({
+                                "automatic": qsTr("The picture is smoothed at its own size, but no larger than the screen; where the calibration found the engine too slow for that, at 1440p, then at 1080p."),
+                                "full-size": qsTr("The picture is smoothed at the video's own size: the sharpest, and the most work. On a screen smaller than the video it gains little."),
+                                "screen": qsTr("A picture larger than the screen is made as large as the screen first: for 4K and 8K films on a smaller screen, which cannot show more of them."),
+                                "balanced": qsTr("The picture is made 1440p at most, and never larger than the screen: a little softer on a 4K screen, for less than half of the work."),
+                                "performance": qsTr("The picture is made 1080p at most: softer on a larger screen, for slower processors and graphics cards."),
+                                "low-power": qsTr("The picture is made 720p at most: clearly softer, for old or small computers, laptops on battery, and RIFE on modest graphics cards.") })
+                            text: texts[win.value("smoothing.profile")] || ""
                         }
                         Choice {
                             label: qsTr("Target rate")
@@ -2375,12 +2411,8 @@ ApplicationWindow {
                             values: win.view.choices["smoothing-max-height"] || [2160]
                             format: v => qsTr("%1p (Blend above)").arg(v)
                         }
-                        Check {
-                            path: "smoothing.fit-screen"
-                            text: qsTr("Shrink pictures larger than the screen to its size before smoothing")
-                        }
                         Note {
-                            text: qsTr("Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.")
+                            text: qsTr("The profile is for MVTools and RIFE, and the limits here go by its smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.")
                         }
                         Amount {
                             label: qsTr("Show the original first for")
@@ -2406,7 +2438,13 @@ ApplicationWindow {
                             values: win.view.choices["smoothing-drop-window"] || [20]
                             format: v => v === 0 ? qsTr("never") : qsTr("%1 s").arg(v)
                         }
-                        Note { text: qsTr("Now: %1").arg((win.view.smoothing || "")) }
+                        // Read with the calibration's state, which changes them.
+                        Note { text: qsTr("Now: %1").arg(calibration.status.now || win.view.smoothing || "") }
+                        Note {
+                            visible: !!calibration.status.instead
+                            text: (win.value("smoothing.engine") === "automatic" ? qsTr("Why: %1") : qsTr("Not as chosen above: %1"))
+                                  .arg(calibration.status.instead || "")
+                        }
                         Note {
                             readonly property var engines: win.view.smoothing_engines || ({})
                             text: qsTr("Here: MVTools %1, RIFE %2, NVIDIA Optical Flow %3 (in RVP's VapourSynth runtime and libmpv).")
@@ -2424,16 +2462,34 @@ ApplicationWindow {
                                 repeat: true
                                 triggeredOnStart: true
                                 running: win.visible && win.currentKey === "smoothing"
-                                onTriggered: calibration.status = JSON.parse(win.player.calibration_status() || "{}")
+                                onTriggered: calibration.read()
+                            }
+                            // A setting changed here shows at once.
+                            Connections {
+                                target: win
+                                enabled: win.visible && win.currentKey === "smoothing"
+                                function onViewChanged() { calibration.read() }
+                            }
+                            function read() {
+                                status = JSON.parse(win.player.calibration_status() || "{}")
                             }
                             function presetText(preset) {
                                 return preset === "Fast" ? qsTr("Fast") : preset === "Medium" ? qsTr("Medium") : qsTr("Quality")
                             }
                             function summary() {
                                 const status = calibration.status
-                                let parts = (status.rows || []).map(row => row.height > 0
-                                    ? qsTr("%1 %2 up to %3p").arg(row.engine).arg(presetText(row.preset)).arg(row.height)
-                                    : qsTr("%1 %2 below 480p").arg(row.engine).arg(presetText(row.preset)))
+                                // The presets that keep the same size, together.
+                                const kept = []
+                                for (const row of status.rows || []) {
+                                    const last = kept[kept.length - 1]
+                                    if (last && last.engine === row.engine && last.height === row.height)
+                                        last.presets += "/" + presetText(row.preset)
+                                    else
+                                        kept.push({ engine: row.engine, height: row.height, presets: presetText(row.preset) })
+                                }
+                                let parts = kept.map(row => row.height > 0
+                                    ? qsTr("%1 %2 up to %3p").arg(row.engine).arg(row.presets).arg(row.height)
+                                    : qsTr("%1 %2 below 480p").arg(row.engine).arg(row.presets))
                                 parts = parts.concat((status.failed || []).map(engine => qsTr("%1 does not run here").arg(engine)))
                                 return parts.join(", ")
                             }
@@ -2463,10 +2519,10 @@ ApplicationWindow {
                             }
                         }
                         Note {
-                            text: qsTr("Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, then MVTools, then Blend; RIFE gives way to MVTools at once) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.")
+                            text: qsTr("Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, RIFE's half-size search, with the Automatic profile a smaller picture, then MVTools, then Blend) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.")
                         }
                         Note {
-                            text: qsTr("The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts at the best preset that keeps its rate with a fifth to spare, at most the preset above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.")
+                            text: qsTr("The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts with what keeps its rate with a fifth to spare: with the automatic engine the best engine and picture size, with another engine its best preset, at most the one above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.")
                         }
                     } }
 

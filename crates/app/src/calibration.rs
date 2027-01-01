@@ -70,25 +70,55 @@ pub const SIZES: [(u32, u32); 5] = [
 ];
 
 /// The engines measured, in order.
-pub const ENGINES: [Engine; 3] = [Engine::MvTools, Engine::Rife, Engine::RifeTrt];
+pub const ENGINES: [Engine; 5] = [
+    Engine::MvTools,
+    Engine::Rife,
+    Engine::RifeHalf,
+    Engine::RifeTrt,
+    Engine::RifeTrtHalf,
+];
 
-/// The largest picture `engine` takes: RIFE (TensorRT)'s engine is built
-/// for pictures up to `smoothing::TRT_LARGEST`.
+/// Whether `engine` takes pictures of `width` x `height` at all: RIFE
+/// (TensorRT)'s engines are built for ones up to
+/// `smoothing::TRT_LARGEST` each way, and RIFE's half-size search on ncnn
+/// gets no more pixels than that, upright or not.
 #[must_use]
-pub fn largest(engine: Engine) -> Option<(u32, u32)> {
-    (engine == Engine::RifeTrt).then_some(crate::smoothing::TRT_LARGEST)
+pub fn takes(engine: Engine, width: u32, height: u32) -> bool {
+    let (most_wide, most_high) = crate::smoothing::TRT_LARGEST;
+    if engine.is_trt() {
+        width <= most_wide && height <= most_high
+    } else {
+        !engine.is_half() || pixels(width, height) <= pixels(most_wide, most_high)
+    }
 }
 
-/// How long a measurement of `engine` may take, its start included: RIFE
-/// (TensorRT)'s first one builds its engine (two minutes on the host's
-/// RTX 30-series card, more on smaller cards).
-#[must_use]
-pub fn timeout(engine: Engine) -> Duration {
-    if engine == Engine::RifeTrt {
-        Duration::from_mins(20)
-    } else {
-        Duration::from_secs(60)
+/// How long a measurement may take, its start included, and the build of a
+/// TensorRT engine before it (two minutes on the host's RTX 30-series card,
+/// more on smaller ones).
+const MEASURE_LONGEST: Duration = Duration::from_mins(2);
+const BUILD_LONGEST: Duration = Duration::from_mins(20);
+
+/// Measures `probe`; when its script asked for a TensorRT engine in
+/// `request` ([`crate::smoothing::Parts::request`]), builds that first.
+///
+/// # Errors
+/// As `rvp_engine::calibrate::measure`, and when the engine cannot be built.
+pub fn measure(
+    probe: &rvp_engine::calibrate::Probe,
+    request: &Path,
+    cancel: &AtomicBool,
+) -> Result<rvp_engine::calibrate::Measurement, String> {
+    let once = || {
+        rvp_engine::calibrate::measure(probe, cancel, MEASURE_LONGEST)
+            .map_err(|error| error.to_string())
+    };
+    let _ = std::fs::remove_file(request);
+    let measured = once();
+    if !request.exists() {
+        return measured;
     }
+    crate::tensorrt::build_engine(request, cancel, BUILD_LONGEST)?;
+    once()
 }
 
 /// The generated picture's rate and the rate the filters make of it: the
@@ -235,10 +265,12 @@ impl Calibration {
     /// `height` picture: the smallest size measured that is at least as
     /// large (no credit for a smaller picture), else the largest measured,
     /// scaled down by the pixel counts; only sizes that say something of
-    /// this one ([`comparable`]). `None` when none was measured.
+    /// this one ([`comparable`]). `None` when none was measured, and for
+    /// RIFE above 1440p without a measurement as large: at 2160p it took a
+    /// graphics card down.
     #[must_use]
     pub fn capacity(&self, engine: Engine, preset: Preset, width: u32, height: u32) -> Option<f64> {
-        if largest(engine).is_some_and(|(w, h)| width > w || height > h) {
+        if !takes(engine, width, height) {
             return None;
         }
         let wanted = pixels(width, height);
@@ -257,6 +289,10 @@ impl Calibration {
             .find(|point| pixels(point.width, point.height) >= wanted)
         {
             return Some(point.fps);
+        }
+        let (w, h) = crate::smoothing::TRT_LARGEST;
+        if engine.is_rife() && wanted > pixels(w, h) {
+            return None;
         }
         let largest = measured.last()?;
         Some(largest.fps * pixels(largest.width, largest.height) / wanted.max(1.0))
@@ -295,8 +331,8 @@ impl Calibration {
     }
 
     /// The largest measured size each engine and preset keeps at the
-    /// measurement's rate, for the settings window and the log:
-    /// "MVTools Quality up to 1440p, ...".
+    /// measurement's rate, for the log and the notice, the presets that keep
+    /// the same one together: "MVTools Fast/Medium up to 1440p, ...".
     #[must_use]
     pub fn summary(&self) -> String {
         let needed = HEADROOM * rate_fps(RATE);
@@ -306,6 +342,7 @@ impl Calibration {
                 parts.push(format!("{} does not run here", engine.text()));
                 continue;
             }
+            let mut kept: Vec<(String, Option<u32>)> = Vec::new();
             for preset in Preset::ALL {
                 let measured = || {
                     self.points
@@ -315,13 +352,19 @@ impl Calibration {
                 if measured().next().is_none() {
                     continue;
                 }
-                parts.push(match kept_lines(measured(), needed) {
-                    Some(height) => {
-                        format!("{} {} up to {height}p", engine.text(), preset.text())
+                let height = kept_lines(measured(), needed);
+                match kept.last_mut() {
+                    Some((presets, last)) if *last == height => {
+                        presets.push('/');
+                        presets.push_str(preset.text());
                     }
-                    None => format!("{} {} below 480p", engine.text(), preset.text()),
-                });
+                    _ => kept.push((preset.text().to_owned(), height)),
+                }
             }
+            parts.extend(kept.into_iter().map(|(presets, height)| match height {
+                Some(height) => format!("{} {presets} up to {height}p", engine.text()),
+                None => format!("{} {presets} below 480p", engine.text()),
+            }));
         }
         parts.join(", ")
     }
@@ -356,7 +399,7 @@ pub fn next(
         for preset in Preset::ALL {
             let mut last: Option<&Point> = None;
             for size in SIZES {
-                if largest(engine).is_some_and(|(w, h)| pixels(size.0, size.1) > pixels(w, h)) {
+                if !takes(engine, size.0, size.1) {
                     break;
                 }
                 let measured = done.iter().find(|point| {
@@ -485,6 +528,9 @@ pub struct Job {
     pub rife: Option<(PathBuf, PathBuf)>,
     pub mvtools: Option<PathBuf>,
     pub tensorrt: Option<(PathBuf, PathBuf)>,
+    /// The half-size search's models for both (`crate::rife_half`).
+    pub rife_half: Option<PathBuf>,
+    pub tensorrt_half: Option<PathBuf>,
     /// The state folder: the script goes to its `vapoursynth`, the
     /// results to [`FILE_NAME`].
     pub folder: PathBuf,
@@ -615,6 +661,8 @@ fn measure_all(job: &Job, script: &Path, cancel: &AtomicBool, sender: &Sender<Ev
             .tensorrt
             .as_ref()
             .map(|(folder, scripts)| (folder.as_path(), scripts.as_path())),
+        rife_half: job.rife_half.as_deref(),
+        tensorrt_half: job.tensorrt_half.as_deref(),
     };
     let keep = |calibration: &Calibration| {
         if job.adds && (&calibration.points, &calibration.failed) != (&job.kept, &job.kept_failed) {
@@ -708,9 +756,11 @@ fn measure_step(
     }
     // With cuts looked for, as a file plays by default (the picture has
     // none).
+    let request = script.with_extension("json");
     let parts = crate::smoothing::Parts {
         scene: crate::smoothing::scene_threshold("normal"),
         calibration: true,
+        request: Some(&request),
         ..crate::smoothing::Parts::default()
     };
     let text = crate::smoothing::script(&work, files, &parts);
@@ -736,7 +786,7 @@ fn measure_step(
         measure: job.measure,
         extra: Vec::new(),
     };
-    match rvp_engine::calibrate::measure(&probe, cancel, timeout(engine)) {
+    match measure(&probe, &request, cancel) {
         Ok(measurement) if measurement.filter_fps >= RAISED * rate_fps(SOURCE_RATE) => {
             let point = Point {
                 engine,
@@ -761,7 +811,7 @@ fn measure_step(
             ),
         ),
         Err(_) if cancel.load(Ordering::Relaxed) => return false,
-        Err(error) => fell_short(calibration, error.to_string()),
+        Err(error) => fell_short(calibration, error),
     }
     true
 }
@@ -800,9 +850,6 @@ pub(crate) struct State {
     idle_since: Option<Instant>,
     /// The calibration window asked for a run.
     asked: bool,
-    /// The next run measures this engine only and keeps the others'
-    /// measurements (RIFE (TensorRT) installed on a calibrated machine).
-    only: Option<Engine>,
     /// The calibration window cancelled one: no run on its own until
     /// asked again.
     declined: bool,
@@ -884,8 +931,12 @@ impl App {
             .filter(|engine| match engine {
                 Engine::MvTools => runtime.has_mvtools(),
                 Engine::Rife => runtime.rife_files().is_some(),
+                Engine::RifeHalf => self.has_rife_half(),
                 Engine::RifeTrt => self.tensorrt_installed(),
-                _ => false,
+                Engine::RifeTrtHalf => {
+                    self.tensorrt_installed() && self.smoothing.half.trt.is_some()
+                }
+                Engine::Automatic | Engine::Blend | Engine::FrucVulkan => false,
             })
             .collect()
     }
@@ -970,11 +1021,46 @@ impl App {
         self.calibration.asked = true;
     }
 
-    /// Measures `engine` as soon as nothing plays, keeping the other
-    /// engines' measurements (an engine just installed).
-    pub(crate) fn calibrate_engine(&mut self, engine: Engine) {
+    /// Measures `engines` as soon as nothing plays, keeping the others'
+    /// measurements (engines just installed).
+    pub(crate) fn calibrate_engines(&mut self, engines: &[Engine]) {
         self.calibration.asked = true;
-        self.calibration.only = Some(engine);
+        self.forget_measurements(engines);
+    }
+
+    /// Takes what was measured of `engines` out of the results in force and
+    /// the file: their files go, or came anew, and with them the engines
+    /// the calibration builds.
+    pub(crate) fn forget_measurements(&mut self, engines: &[Engine]) {
+        let folder = self.state_dir().to_path_buf();
+        let Some(results) = &mut self.calibration.results else {
+            return;
+        };
+        let measured = (results.points.len(), results.failed.len());
+        results
+            .points
+            .retain(|point| !engines.contains(&point.engine));
+        results.failed.retain(|engine| !engines.contains(engine));
+        if (results.points.len(), results.failed.len()) != measured {
+            log_not_written(save(&folder, results).map_err(|error| error.to_string()));
+        }
+    }
+
+    /// A run that Remove stopped still tells what it had measured.
+    fn forget_removed(&mut self) {
+        if !self.tensorrt_present() {
+            self.forget_measurements(&[Engine::RifeTrt, Engine::RifeTrtHalf]);
+        }
+    }
+
+    /// Whether the calibration in force found that `engine` does not run
+    /// here.
+    #[must_use]
+    pub(crate) fn calibration_failed(&self, engine: Engine) -> bool {
+        self.calibration
+            .results
+            .as_ref()
+            .is_some_and(|results| results.failed.contains(&engine))
     }
 
     /// Stops a calibration that runs (its files are about to go), without
@@ -1013,6 +1099,7 @@ impl App {
             changed |= self.calibration_event(event);
         }
         if changed {
+            self.smoothing.forget_steps();
             self.apply_smoothing(engine);
         }
         if finished {
@@ -1045,15 +1132,7 @@ impl App {
     /// What the next run need not measure again: the measurements it keeps,
     /// the engines that did not run, and whether it adds to the results in
     /// force ([`Job::adds`]).
-    fn calibration_kept(&mut self) -> (Vec<Point>, Vec<Engine>, bool) {
-        // An engine just installed is measured whatever was known of it, in
-        // this run or, stopped, in the next.
-        if let Some(only) = self.calibration.only.take()
-            && let Some(results) = &mut self.calibration.results
-        {
-            results.points.retain(|point| point.engine != only);
-            results.failed.retain(|engine| *engine != only);
-        }
+    fn calibration_kept(&self) -> (Vec<Point>, Vec<Engine>, bool) {
         let complete = self.calibration_complete();
         match &self.calibration.results {
             // Asked for again: everything anew.
@@ -1067,6 +1146,7 @@ impl App {
     /// Starts the runner; a notice when it cannot start.
     fn start_calibration(&mut self) -> Option<UiRequest> {
         let key = self.calibration_key()?;
+        self.make_half_models();
         let available = self.calibration_engines();
         let (kept, kept_failed, adds) = self.calibration_kept();
         let runtime = &self.smoothing.runtime;
@@ -1086,6 +1166,8 @@ impl App {
                 .tensorrt_scripts()
                 .filter(|_| self.tensorrt_installed())
                 .map(|scripts| (self.tensorrt_folder(), scripts.to_path_buf())),
+            rife_half: self.smoothing.half.ncnn.clone(),
+            tensorrt_half: self.smoothing.half.trt.clone(),
             folder: self.state_dir().to_path_buf(),
             warm_up: Duration::from_millis(1500),
             measure: Duration::from_millis(2500),
@@ -1152,6 +1234,7 @@ impl App {
             Event::Partial(calibration, written) => {
                 log_not_written(written);
                 self.calibration.results = Some(calibration);
+                self.forget_removed();
                 true
             }
             Event::Finished(calibration, written) => {
@@ -1161,6 +1244,7 @@ impl App {
                     &format!("calibration: done: {}", calibration.summary()),
                 );
                 self.calibration.results = Some(calibration);
+                self.forget_removed();
                 self.calibration.runner = None;
                 self.calibration.current = None;
                 true
@@ -1236,6 +1320,8 @@ impl App {
             "current": state.current,
             "playing": self.model.playing(),
             "smoothing": self.settings.smoothing.enabled,
+            "now": self.smoothing_plan().text(),
+            "instead": self.smoothing_instead(),
         })
     }
 }
@@ -1368,6 +1454,50 @@ mod tests {
         );
     }
 
+    /// RIFE at 2160p took a graphics card down: a slower display's rate
+    /// does not get it there by a guess from 1440p.
+    #[test]
+    fn rife_above_1440p_runs_as_measured_only() {
+        let at_1440p = |engine| Calibration {
+            version: VERSION,
+            points: vec![point(engine, Preset::Medium, (2560, 1440), 100.0)],
+            ..Calibration::default()
+        };
+        let fits = |calibration: &Calibration, engine, (width, height), fps| {
+            calibration
+                .fitting(width, height, fps)
+                .fits(engine, Preset::Medium)
+        };
+        for engine in [Engine::Rife, Engine::RifeHalf, Engine::RifeTrt] {
+            let calibration = at_1440p(engine);
+            assert!(fits(&calibration, engine, (2560, 1440), 30.0));
+            for size in [(3840, 2160), (3840, 1600), (3200, 1800)] {
+                assert!(!fits(&calibration, engine, size, 30.0), "{engine:?}");
+            }
+        }
+        let mut calibration = at_1440p(Engine::Rife);
+        calibration
+            .points
+            .push(point(Engine::Rife, Preset::Medium, (3840, 2160), 60.0));
+        assert!(fits(&calibration, Engine::Rife, (3840, 2160), 30.0));
+        assert!(fits(&calibration, Engine::Rife, (3840, 1600), 30.0));
+        // MVTools runs on the processor.
+        let calibration = at_1440p(Engine::MvTools);
+        assert!(fits(&calibration, Engine::MvTools, (3840, 2160), 30.0));
+    }
+
+    /// TensorRT's engines have sides, the half-size search on ncnn only a
+    /// number of pixels.
+    #[test]
+    fn upright_pictures_get_the_half_size_search() {
+        assert!(takes(Engine::RifeHalf, 1080, 1920));
+        assert!(takes(Engine::RifeHalf, 1440, 2560));
+        assert!(!takes(Engine::RifeHalf, 3840, 2160));
+        assert!(!takes(Engine::RifeTrtHalf, 1080, 1920));
+        assert!(takes(Engine::RifeTrtHalf, 2560, 1440));
+        assert!(takes(Engine::Rife, 3840, 2160));
+    }
+
     #[test]
     fn an_engine_added_later_is_measured_alone() {
         // MVTools and RIFE were measured; only RIFE (TensorRT) is asked for.
@@ -1487,7 +1617,7 @@ mod tests {
         assert_eq!(app.calibration_kept(), (Vec::new(), Vec::new(), false));
         // An engine installed since is measured alone, even when that run
         // is stopped before its first measurement.
-        app.calibrate_engine(Engine::Rife);
+        app.calibrate_engines(&[Engine::Rife]);
         for _ in 0..2 {
             let (kept, failed, adds) = app.calibration_kept();
             assert_eq!(kept, whole(Engine::MvTools, 400.0));
@@ -1509,6 +1639,8 @@ mod tests {
             rife: None,
             mvtools: None,
             tensorrt: None,
+            rife_half: None,
+            tensorrt_half: None,
             folder: app.state_dir().to_path_buf(),
             warm_up: Duration::ZERO,
             measure: Duration::ZERO,

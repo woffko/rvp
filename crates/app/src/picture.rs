@@ -1083,6 +1083,8 @@ impl App {
                     screen.width, screen.height, screen.refresh
                 ),
             );
+            // Another screen, another size and rate to smooth at.
+            self.smoothing.forget_steps();
         }
         self.picture.screen = screen;
         self.update_auto_rotation();

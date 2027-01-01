@@ -17,7 +17,10 @@ use crate::hlsl::Stage;
 use crate::misc::MiscCommand;
 use crate::shaders::ShaderCommand;
 use crate::skins::SkinCommand;
-use crate::smoothing::{Engine as SmoothingEngine, Preset as SmoothingPreset, SmoothingCommand};
+use crate::smoothing::{
+    Engine as SmoothingEngine, Preset as SmoothingPreset, Profile as SmoothingProfile,
+    SmoothingCommand,
+};
 use crate::speech::SpeechCommand;
 use crate::subtitles::SubtitleCommand;
 use crate::video::{ColorChange, ColorKind, Deinterlace, Rotation, VideoEffect};
@@ -6148,6 +6151,14 @@ pub const ACTIONS: &[ActionInfo] = &[
         &[],
     ),
     info(
+        Action::Smoothing(SmoothingCommand::Engine(SmoothingEngine::Automatic)),
+        "smoothing-automatic",
+        "Automatic Engine (recommended)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
         Action::Smoothing(SmoothingCommand::Engine(SmoothingEngine::Blend)),
         "smoothing-blend",
         "Blend (frame blending)",
@@ -6172,9 +6183,25 @@ pub const ACTIONS: &[ActionInfo] = &[
         &[],
     ),
     info(
+        Action::Smoothing(SmoothingCommand::Engine(SmoothingEngine::RifeHalf)),
+        "smoothing-rife-half",
+        "RIFE, Half-Size Search (for fast scenes)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
         Action::Smoothing(SmoothingCommand::Engine(SmoothingEngine::RifeTrt)),
         "smoothing-rife-trt",
         "RIFE (TensorRT, NVIDIA)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Engine(SmoothingEngine::RifeTrtHalf)),
+        "smoothing-rife-trt-half",
+        "RIFE (TensorRT, NVIDIA), Half-Size Search",
         None,
         &[],
         &[],
@@ -6207,6 +6234,54 @@ pub const ACTIONS: &[ActionInfo] = &[
         Action::Smoothing(SmoothingCommand::Preset(SmoothingPreset::Quality)),
         "smoothing-quality",
         "Quality",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Profile(SmoothingProfile::Automatic)),
+        "smoothing-profile-automatic",
+        "Automatic (recommended)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Profile(SmoothingProfile::FullSize)),
+        "smoothing-profile-full-size",
+        "Full Size (the video's own)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Profile(SmoothingProfile::Screen)),
+        "smoothing-profile-screen",
+        "Screen Size",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Profile(SmoothingProfile::Balanced)),
+        "smoothing-profile-balanced",
+        "Balanced (at most 1440p)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Profile(SmoothingProfile::Performance)),
+        "smoothing-profile-performance",
+        "Performance (at most 1080p)",
+        None,
+        &[],
+        &[],
+    ),
+    info(
+        Action::Smoothing(SmoothingCommand::Profile(SmoothingProfile::LowPower)),
+        "smoothing-profile-low-power",
+        "Low Power (at most 720p)",
         None,
         &[],
         &[],

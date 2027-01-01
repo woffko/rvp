@@ -130,7 +130,7 @@ mpv cannot draw; searching for subtitles online is put off for later.
   It can also make films smoother by itself: five engines, from a light
   blend to motion compensation and AI-based frame interpolation (RIFE),
   two of them NVIDIA's for its cards. RVP measures what your
-  computer can manage and picks the best step that keeps up.
+  computer can manage and picks the best engine that keeps up.
 - **A power budget for the graphics card.** RVP keeps the card under a
   share of its power by turning down its own work step by step, so heavy
   settings do not push the card to its limit.

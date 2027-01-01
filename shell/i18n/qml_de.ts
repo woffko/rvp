@@ -97,8 +97,8 @@
             <translation>Noch nicht gemessen.</translation>
         </message>
         <message>
-            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes one to three minutes, and playback pauses for it. Each file then starts at the best preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
-            <translation>RVP misst, wie viele Bilder pro Sekunde MVTools und RIFE auf diesem Computer in jeder Qualitätsstufe von 480p bis 2160p erzeugen, an einem generierten Testbild ohne Fenster und Ton, wie SVP es tut. Das dauert ein bis drei Minuten, und die Wiedergabe pausiert dafür. Danach beginnt jede Datei mit der besten Qualitätsstufe, die ihre Bildrate hält. RVP misst von selbst erneut, wenn sich Prozessoren, Grafikkarten, deren Treiber oder die Engines ändern.</translation>
+            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes a few minutes, and playback pauses for it. Each file then starts with the best engine or preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
+            <translation>RVP misst, wie viele Bilder pro Sekunde MVTools und RIFE auf diesem Computer in jeder Qualitätsstufe von 480p bis 2160p erzeugen, an einem generierten Testbild ohne Fenster und Ton, wie SVP es tut. Das dauert einige Minuten, und die Wiedergabe pausiert dafür. Danach beginnt jede Datei mit der besten Engine oder Qualitätsstufe, die ihre Bildrate hält. RVP misst von selbst erneut, wenn sich Prozessoren, Grafikkarten, deren Treiber oder die Engines ändern.</translation>
         </message>
         <message>
             <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
@@ -3476,8 +3476,16 @@ in %2 Sekunden</translation>
             <translation>RIFE: optischer Fluss auf der GPU (Vulkan)</translation>
         </message>
         <message>
+            <source>RIFE, half-size search: for fast scenes (Vulkan)</source>
+            <translation>RIFE, Suche in halber Größe: für schnelle Szenen (Vulkan)</translation>
+        </message>
+        <message>
             <source>RIFE (TensorRT): optical flow on NVIDIA's cards, with NVIDIA's TensorRT</source>
             <translation>RIFE (TensorRT): optischer Fluss auf NVIDIA-Karten, mit TensorRT von NVIDIA</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT), half-size search: for fast scenes</source>
+            <translation>RIFE (TensorRT), Suche in halber Größe: für schnelle Szenen</translation>
         </message>
         <message>
             <source>NVIDIA Optical Flow: RTX 30 and later</source>
@@ -3498,6 +3506,10 @@ in %2 Sekunden</translation>
         <message>
             <source>RIFE (TensorRT): %1, %2 of %3 GB</source>
             <translation>RIFE (TensorRT): %1, %2 von %3 GB</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2, but its engine did not run here; the log says why.</source>
+            <translation>RIFE (TensorRT): NVIDIA TensorRT %1 ist für %2 installiert, aber die Engine lief hier nicht; im Protokoll steht, warum.</translation>
         </message>
         <message>
             <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2 and its engine is built.</source>
@@ -3564,6 +3576,10 @@ in %2 Sekunden</translation>
             <translation>Qualität</translation>
         </message>
         <message>
+            <source>The picture is smoothed at its own size, but no larger than the screen; where the calibration found the engine too slow for that, at 1440p, then at 1080p.</source>
+            <translation>Die Glättung arbeitet in der Größe des Videos selbst, höchstens aber in Bildschirmgröße; ist die Engine laut Kalibrierung dafür zu langsam, in 1440p und, wenn das nicht reicht, in 1080p.</translation>
+        </message>
+        <message>
             <source>Target rate</source>
             <translation>Zielrate</translation>
         </message>
@@ -3582,14 +3598,6 @@ in %2 Sekunden</translation>
         <message>
             <source>%1p (Blend above)</source>
             <translation>%1p (darüber Blend)</translation>
-        </message>
-        <message>
-            <source>Shrink pictures larger than the screen to its size before smoothing</source>
-            <translation>Größere Bilder vor der Glättung auf Bildschirmgröße verkleinern</translation>
-        </message>
-        <message>
-            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
-            <translation>Verkleinert wird für MVTools und RIFE, und die Grenzen hier richten sich nach der kleineren Größe; währenddessen gespeicherte Bilder haben sie ebenfalls. „Video aufnehmen“ behält die Größe des Videos bei und bekommt die Engine, die dazu passt, oder keine. Über 1080p läuft eine Engine erst, wenn die Kalibrierung gezeigt hat, dass sie die Bildrate hier hält; NVIDIA Optical Flow wird nicht gemessen und weicht dann MVTools, MVTools weicht Blend.</translation>
         </message>
         <message>
             <source>Show the original first for</source>
@@ -3622,6 +3630,10 @@ in %2 Sekunden</translation>
         <message>
             <source>never</source>
             <translation>nie</translation>
+        </message>
+        <message>
+            <source>Not as chosen above: %1</source>
+            <translation>Nicht wie oben gewählt: %1</translation>
         </message>
         <message>
             <source>Here: MVTools %1, RIFE %2, NVIDIA Optical Flow %3 (in RVP's VapourSynth runtime and libmpv).</source>
@@ -3678,14 +3690,6 @@ in %2 Sekunden</translation>
         <message>
             <source>Calibrate…</source>
             <translation>Kalibrieren…</translation>
-        </message>
-        <message>
-            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, then MVTools, then Blend; RIFE gives way to MVTools at once) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
-            <translation>Die Glättung bleibt aus, solange SVP verbunden ist, solange das RVP-eigene VapourSynth-Skript läuft und wenn das Video bereits mit der Zielrate läuft; solange SVP 4 Manager läuft, wartet sie nach dem Start einer Datei 8 s auf SVP. Eine Engine, die hier nicht laufen kann, weicht einer anderen: RIFE und NVIDIA Optical Flow weichen MVTools, MVTools weicht Blend; eine, deren Ausgabe über die obige Zeit mehr als 5 % ihrer Bilder auslässt oder über 5 s mehr als die Hälfte, stuft bis zum Ende der Datei herunter (eine leichtere Qualitätsstufe, dann MVTools, dann Blend; RIFE weicht sofort MVTools). Über dem GPU-Leistungsbudget wird zuerst die Glättung reduziert. Nach einem Start oder Spulen ist für die obige Zeit das Original zu sehen, während MVTools oder RIFE sich vorbereiten, wie bei SVP; RIFE (TensorRT) beginnt mit seinen eigenen Bildern. Die Protokollstufe „Info“ (Seite „Protokoll“) zeichnet jeden Stufenwechsel und die Sekunden mit ausgelassenen Bildern auf.</translation>
-        </message>
-        <message>
-            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts at the best preset that keeps its rate with a fifth to spare, at most the preset above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
-            <translation>Die Kalibrierung misst einmal, wie viele Bilder pro Sekunde MVTools und RIFE hier in jeder Qualitätsstufe von 480p bis 2160p erzeugen, wie SVP es tut, und erneut, wenn sich Prozessoren, Grafikkarten, deren Treiber oder die Engines ändern; danach beginnt jede Datei mit der besten Qualitätsstufe, die ihre Bildrate mit einem Fünftel Reserve hält, höchstens mit der oben gewählten. NVIDIA Optical Flow wird nicht gemessen. Herabstufungen, die erfolgten, während andere Programme die Prozessoren belasteten, werden beim nächsten Spulen zurückgenommen, sobald diese Last weg ist.</translation>
         </message>
         <message>
             <source>Show subtitles when a file starts</source>
@@ -5514,6 +5518,78 @@ in %2 Sekunden</translation>
         <message>
             <source>Off.</source>
             <translation>Aus.</translation>
+        </message>
+        <message>
+            <source>Performance profile</source>
+            <translation>Leistungsprofil</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>Automatisch (empfohlen)</translation>
+        </message>
+        <message>
+            <source>For each video RVP takes the engine whose new frames come closest to real ones, of those the calibration found fast enough here: RIFE, if need be on a smaller picture as far as the performance profile allows, else MVTools, else Blend. It chooses the preset too. On NVIDIA's cards RIFE is much faster with TensorRT (below).</source>
+            <translation>RVP wählt für jedes Video unter den Engines, die laut Kalibrierung hier schnell genug sind, diejenige, deren neue Bilder echten Bildern am nächsten kommen: RIFE, nötigenfalls mit einem kleineren Bild (soweit es das Leistungsprofil zulässt), sonst MVTools, sonst Blend. Auch die Qualitätsstufe wählt RVP selbst. Auf NVIDIA-Karten ist RIFE mit TensorRT viel schneller (siehe unten).</translation>
+        </message>
+        <message>
+            <source>The half-size search looks for the motion on a picture half as large, so it follows the fastest motion further and has less to compute; the new frames are still built at full size. Measured against real frames it was better only where things move very far from one frame to the next. Elsewhere the whole search was more exact, also for letters in the picture. Pictures up to 720p always get the whole search.</source>
+            <translation>Die Suche in halber Größe ermittelt die Bewegung auf einem halb so großen Bild, verfolgt die schnellsten Bewegungen daher über größere Strecken und hat weniger zu berechnen; die neuen Bilder entstehen weiterhin in voller Größe. Der Vergleich mit echten Bildern ergab, dass sie nur dort besser ist, wo sich etwas von einem Bild zum nächsten sehr weit bewegt. Sonst war die Suche in voller Größe genauer, auch bei Schrift im Bild. Bei Bildern bis 720p läuft immer die Suche in voller Größe.</translation>
+        </message>
+        <message>
+            <source>Full size (the video's own)</source>
+            <translation>Volle Größe (die des Videos)</translation>
+        </message>
+        <message>
+            <source>Screen size</source>
+            <translation>Bildschirmgröße</translation>
+        </message>
+        <message>
+            <source>Balanced (at most 1440p)</source>
+            <translation>Ausgeglichen (max. 1440p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most 1080p)</source>
+            <translation>Leistung (max. 1080p)</translation>
+        </message>
+        <message>
+            <source>Low power (at most 720p)</source>
+            <translation>Energiesparend (max. 720p)</translation>
+        </message>
+        <message>
+            <source>The picture is smoothed at the video's own size: the sharpest, and the most work. On a screen smaller than the video it gains little.</source>
+            <translation>Die Glättung arbeitet in der Größe des Videos selbst: das schärfste Bild und der größte Rechenaufwand. Auf einem Bildschirm, der kleiner als das Video ist, bringt das wenig.</translation>
+        </message>
+        <message>
+            <source>A picture larger than the screen is made as large as the screen first: for 4K and 8K films on a smaller screen, which cannot show more of them.</source>
+            <translation>Ein Bild, das größer als der Bildschirm ist, wird zuerst auf Bildschirmgröße verkleinert: für 4K- und 8K-Filme auf einem kleineren Bildschirm, der ohnehin nicht mehr Details zeigen kann.</translation>
+        </message>
+        <message>
+            <source>The picture is made 1440p at most, and never larger than the screen: a little softer on a 4K screen, for less than half of the work.</source>
+            <translation>Das Bild wird auf höchstens 1440p verkleinert und ist nie größer als der Bildschirm: auf einem 4K-Bildschirm etwas weicher, bei weniger als der Hälfte des Rechenaufwands.</translation>
+        </message>
+        <message>
+            <source>The picture is made 1080p at most: softer on a larger screen, for slower processors and graphics cards.</source>
+            <translation>Das Bild wird auf höchstens 1080p verkleinert: auf einem größeren Bildschirm weicher, für langsamere Prozessoren und Grafikkarten.</translation>
+        </message>
+        <message>
+            <source>The picture is made 720p at most: clearly softer, for old or small computers, laptops on battery, and RIFE on modest graphics cards.</source>
+            <translation>Das Bild wird auf höchstens 720p verkleinert: deutlich weicher, für alte oder kleine Computer, Laptops im Akkubetrieb und RIFE auf schwächeren Grafikkarten.</translation>
+        </message>
+        <message>
+            <source>The profile is for MVTools and RIFE, and the limits here go by its smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>Das Profil gilt für MVTools und RIFE, und die Grenzen hier richten sich nach seiner kleineren Größe; währenddessen gespeicherte Bilder haben ebenfalls diese Größe. „Video aufnehmen“ behält die Größe des Videos bei und bekommt die Engine, die dazu passt, oder keine. Über 1080p läuft eine Engine erst, wenn die Kalibrierung gezeigt hat, dass sie die Bildrate hier hält; NVIDIA Optical Flow wird nicht gemessen und weicht dann MVTools, MVTools weicht Blend.</translation>
+        </message>
+        <message>
+            <source>Why: %1</source>
+            <translation>Grund: %1</translation>
+        </message>
+        <message>
+            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, RIFE's half-size search, with the Automatic profile a smaller picture, then MVTools, then Blend) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
+            <translation>Die Glättung bleibt aus, solange SVP verbunden ist, solange das RVP-eigene VapourSynth-Skript läuft und wenn das Video bereits mit der Zielrate läuft; solange SVP 4 Manager läuft, wartet sie nach dem Start einer Datei 8 s auf SVP. Eine Engine, die hier nicht laufen kann, weicht einer anderen: RIFE und NVIDIA Optical Flow weichen MVTools, MVTools weicht Blend; eine, deren Ausgabe über die obige Zeit mehr als 5 % ihrer Bilder auslässt oder über 5 s mehr als die Hälfte, stuft bis zum Ende der Datei herunter (eine leichtere Qualitätsstufe, bei RIFE die Suche in halber Größe, beim Profil „Automatisch“ ein kleineres Bild, dann MVTools, dann Blend). Über dem GPU-Leistungsbudget wird zuerst die Glättung reduziert. Nach einem Start oder Spulen ist für die obige Zeit das Original zu sehen, während MVTools oder RIFE sich vorbereiten, wie bei SVP; RIFE (TensorRT) beginnt mit seinen eigenen Bildern. Die Protokollstufe „Info“ (Seite „Protokoll“) zeichnet jeden Stufenwechsel und die Sekunden mit ausgelassenen Bildern auf.</translation>
+        </message>
+        <message>
+            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts with what keeps its rate with a fifth to spare: with the automatic engine the best engine and picture size, with another engine its best preset, at most the one above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
+            <translation>Die Kalibrierung misst einmal, wie viele Bilder pro Sekunde MVTools und RIFE hier in jeder Qualitätsstufe von 480p bis 2160p erzeugen, wie SVP es tut, und erneut, wenn sich Prozessoren, Grafikkarten, deren Treiber oder die Engines ändern; danach beginnt jede Datei mit den Einstellungen, die ihre Bildrate mit einem Fünftel Reserve halten: bei automatischer Engine-Wahl mit der besten Engine und Bildgröße, bei einer anderen Engine mit deren bester Qualitätsstufe, höchstens mit der oben gewählten. NVIDIA Optical Flow wird nicht gemessen. Herabstufungen, die erfolgten, während andere Programme die Prozessoren belasteten, werden beim nächsten Spulen zurückgenommen, sobald diese Last weg ist.</translation>
         </message>
         <message>
             <source>Remote control in the phone's browser</source>

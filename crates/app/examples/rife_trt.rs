@@ -3,7 +3,7 @@
 //! archives, `file://` too; `-` for the servers RVP downloads from) into
 //! FOLDER as RVP does, unless they are there, then measures RVP's own RIFE
 //! (TensorRT) script at 720p, 1080p and 1440p with the calibration's core
-//! (the first measurement builds the engine, minutes); `install` stops
+//! (before the first the engine is built, minutes); `install` stops
 //! after the installation. `VSSCRIPT_PATH` names RVP's VapourSynth runtime,
 //! whose `vs-mlrt` folder the installation takes. The kit's `m18trt` step
 //! runs it on the Ubuntu boot.
@@ -15,11 +15,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use rvp_app::calibration::measure;
 use rvp_app::smoothing::{
     Engine, Files, Parts, Preset, Work, filter_entry, script, tensorrt_package,
 };
 use rvp_app::tensorrt::{Event, Installer, Job, archives, installed};
-use rvp_engine::calibrate::{Probe, measure};
+use rvp_engine::calibrate::Probe;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,8 +56,10 @@ fn main() {
         ..Files::default()
     };
     // The calibration's moving picture in place of the core's grey one.
+    let request = path.with_extension("json");
     let parts = Parts {
         calibration: true,
+        request: Some(&request),
         ..Parts::default()
     };
     let cancel = AtomicBool::new(false);
@@ -79,7 +82,7 @@ fn main() {
             measure: Duration::from_secs(4),
             extra: Vec::new(),
         };
-        match measure(&probe, &cancel, Duration::from_mins(20)) {
+        match measure(&probe, &request, &cancel) {
             Ok(measurement) => {
                 println!(
                     "size={width}x{height} filter_fps={:.3} output_fps={:.1}",

@@ -3380,5 +3380,45 @@
         <source>Check for updates</source>
         <translation>Проверить обновления</translation>
     </message>
+    <message>
+        <source>RIFE, Half-Size Search (for fast scenes)</source>
+        <translation>RIFE, поиск в половину размера (для быстрых сцен)</translation>
+    </message>
+    <message>
+        <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+        <translation>RIFE (TensorRT, NVIDIA), поиск в половину размера</translation>
+    </message>
+    <message>
+        <source>Performance Profile</source>
+        <translation>Профиль производительности</translation>
+    </message>
+    <message>
+        <source>Automatic (recommended)</source>
+        <translation>Автоматический (рекомендуется)</translation>
+    </message>
+    <message>
+        <source>Full Size (the video's own)</source>
+        <translation>Полный размер (как у видео)</translation>
+    </message>
+    <message>
+        <source>Screen Size</source>
+        <translation>Размер экрана</translation>
+    </message>
+    <message>
+        <source>Balanced (at most %1p)</source>
+        <translation>Баланс (до %1p)</translation>
+    </message>
+    <message>
+        <source>Performance (at most %1p)</source>
+        <translation>Производительность (до %1p)</translation>
+    </message>
+    <message>
+        <source>Low Power (at most %1p)</source>
+        <translation>Энергосбережение (до %1p)</translation>
+    </message>
+    <message>
+        <source>Automatic Engine (recommended)</source>
+        <translation>Автовыбор движка (рекомендуется)</translation>
+    </message>
 </context>
 </TS>

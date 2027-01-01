@@ -904,7 +904,7 @@ pub fn preload_skin() -> Settings {
     let dirs = Dirs::from_env().ok();
     let settings = dirs
         .as_ref()
-        .and_then(|dirs| rvp_app::read_json::<Settings>(&dirs.config.join("settings.json")).ok())
+        .and_then(|dirs| rvp_app::read_settings(&dirs.config.join("settings.json")).ok())
         .flatten()
         .unwrap_or_default();
     point_at_vapoursynth(&settings);

@@ -1,11 +1,12 @@
 //! The size of the picture that reaches RVP's motion smoothing (M18, D28),
-//! and the size it is made for a smaller screen.
+//! and the size it is made for them.
 //!
 //! * MVTools and RIFE make new frames at the size they get, and what they
 //!   cost goes by its pixels: a 2160p film on a 1440p screen made them work
-//!   on more than twice the pixels anybody sees. With
-//!   `smoothing.fit-screen` a picture larger than the screen is made
-//!   smaller before them ([`Fit`]), by FFmpeg's `scale` under a label of its
+//!   on more than twice the pixels anybody sees. The
+//!   performance profile (`smoothing.profile`, [`Shape::sizes`]) says how
+//!   large a picture they get, the screen's size at most but for Full size;
+//!   a larger one is made smaller before them ([`Fit`]), by FFmpeg's `scale` under a label of its
 //!   own ([`FIT_LABEL`]). It stands in RVP's own filter chain rather than in
 //!   the script, so mpv's queue of decoded frames before the script holds
 //!   the small ones; its matrix, levels, primaries, transfer and Dolby
@@ -28,6 +29,7 @@ use rvp_engine::PropertyId;
 
 use crate::app::App;
 use crate::picture::{ExtendMethod, Resize, ResizeTarget, ResizeWhen};
+use crate::smoothing::Profile;
 use crate::stereo::{Found, StereoInput, StereoOutput};
 use crate::video::VideoEffect;
 
@@ -48,15 +50,26 @@ pub struct Shape {
     pub pixel: f64,
 }
 
-/// The size a picture larger than the screen is made.
+/// The size a picture larger than the screen, or than the profile allows,
+/// is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fit {
     /// What the filter makes of the picture.
     pub width: u32,
     pub height: u32,
-    /// The screen's pixels as the picture lies in the filters: its sides
-    /// change places when mpv turns the picture by a quarter.
+    /// What it is to fit into, as the picture lies in the filters: the
+    /// screen's pixels, whose sides change places when mpv turns the picture
+    /// by a quarter, or the profile's limit where that is less.
     pub screen: (u32, u32),
+}
+
+/// The sizes the smoothing may work on ([`Shape::sizes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sizes {
+    /// The one it starts from (`None`: the picture's own).
+    pub first: Option<Fit>,
+    /// Those below it for an engine that is too slow there, largest first.
+    pub smaller: [Option<Fit>; Profile::SMALLER.len()],
 }
 
 /// A length in pixels: rounded, 1 or more.
@@ -109,6 +122,45 @@ impl Shape {
             height: side(height).min(self.height),
             screen,
         })
+    }
+
+    /// The sizes `profile` allows it on `screen` (as it lies in the filters;
+    /// `None`: not known).
+    #[must_use]
+    pub fn sizes(self, profile: Profile, screen: Option<(u32, u32)>) -> Sizes {
+        if profile == Profile::FullSize {
+            return Sizes::default();
+        }
+        // An upright picture gets the limits upright.
+        let limit = |(width, height): (u32, u32)| {
+            if self.aspect() < 1.0 {
+                (height, width)
+            } else {
+                (width, height)
+            }
+        };
+        // As large as both allow.
+        let within = |limit: Option<(u32, u32)>| match (screen, limit) {
+            (Some(screen), Some(limit)) => self.fit((screen.0.min(limit.0), screen.1.min(limit.1))),
+            (one, other) => self.fit(one.or(other)?),
+        };
+        let first = within(profile.limit().map(limit));
+        let mut sizes = Sizes {
+            first,
+            ..Sizes::default()
+        };
+        if profile == Profile::Automatic {
+            let mut last = first.map_or((self.width, self.height), |fit| (fit.width, fit.height));
+            for (size, smaller) in Profile::SMALLER.into_iter().zip(&mut sizes.smaller) {
+                // One that is no smaller than the last says nothing new.
+                *smaller = within(Some(limit(size)))
+                    .filter(|fit| f64::from(fit.height) < f64::from(last.1) * WORTH);
+                if let Some(fit) = smaller {
+                    last = (fit.width, fit.height);
+                }
+            }
+        }
+        sizes
     }
 
     /// After Video > Resize (`picture::resize_graph`).
@@ -372,17 +424,17 @@ impl App {
         Some(((decoded.width, decoded.height), shape))
     }
 
-    /// What the smoothing makes `shape` for the screen the window is on
-    /// (`smoothing.fit-screen`).
-    pub(crate) fn smoothing_fit(
+    /// What the smoothing's profile makes of `shape` (`smoothing.profile`)
+    /// on the screen the window is on.
+    pub(crate) fn smoothing_sizes(
         &self,
         shape: Shape,
         held: Option<rvp_engine::DemuxVideo>,
-    ) -> Option<Fit> {
-        if !self.settings.smoothing.fit_screen || self.container_crops(held) {
-            return None;
+    ) -> Sizes {
+        let profile = self.settings.smoothing.profile;
+        if profile == Profile::FullSize || self.container_crops(held) {
+            return Sizes::default();
         }
-        let (width, height) = self.picture.screen.pixels()?;
         // mpv's own rotation counts RVP's in; before the first frame the
         // demuxer's and RVP's are added up.
         let rotation = self
@@ -390,11 +442,14 @@ impl App {
             .int(PropertyId::VideoRotation)
             .or_else(|| held.map(|video| self.shown_rotation(i64::from(video.rotation))))
             .unwrap_or(0);
-        shape.fit(if rotation.rem_euclid(180) == 90 {
-            (height, width)
-        } else {
-            (width, height)
-        })
+        let screen = self.picture.screen.pixels().map(|(width, height)| {
+            if rotation.rem_euclid(180) == 90 {
+                (height, width)
+            } else {
+                (width, height)
+            }
+        });
+        shape.sizes(profile, screen)
     }
 
     /// The container shows a part of the decoded frame only.
@@ -502,7 +557,7 @@ mod tests {
         };
         let fit = |app: &App, held| {
             let (_, shape) = app.smoothing_shape(Some(held)).expect("a picture");
-            app.smoothing_fit(shape, Some(held))
+            app.smoothing_sizes(shape, Some(held)).first
         };
         let size = |fit: Option<Fit>| fit.map(|fit| (fit.width, fit.height, fit.screen));
         assert_eq!(size(fit(&app, held)), Some((2560, 1440, (2560, 1440))));
@@ -522,14 +577,56 @@ mod tests {
         app.settings.playback.auto_rotate = false;
         assert_eq!(size(fit(&app, turned)), Some((2560, 1440, (2560, 1440))));
         app.settings.playback.auto_rotate = true;
-        // A container's crop, and the page's check box.
+        // A container's crop, and the page's profile.
         let cropped = DemuxVideo {
             cropped: true,
             ..held
         };
         assert_eq!(fit(&app, cropped), None);
-        app.settings.smoothing.fit_screen = false;
+        app.settings.smoothing.profile = Profile::FullSize;
         assert_eq!(fit(&app, held), None);
+    }
+
+    #[test]
+    fn a_profile_takes_the_smaller_of_the_screen_and_its_limit() {
+        let film = shape(3840, 2160, SQUARE);
+        let sizes = |shape: Shape, profile, screen| {
+            let sizes = shape.sizes(profile, screen);
+            let size = |fit: Option<Fit>| fit.map(|fit| (fit.width, fit.height));
+            (size(sizes.first), sizes.smaller.map(size))
+        };
+        let first = |shape, profile, screen| sizes(shape, profile, screen).0;
+        let small = Some((1600, 900));
+        let large = Some((3840, 2160));
+        for (profile, on_small, on_large) in [
+            (Profile::FullSize, None, None),
+            (Profile::Screen, small, None),
+            (Profile::Balanced, small, Some((2560, 1440))),
+            (Profile::Performance, small, Some((1920, 1080))),
+            (Profile::LowPower, Some((1280, 720)), Some((1280, 720))),
+        ] {
+            assert_eq!(sizes(film, profile, small), (on_small, [None; 2]));
+            assert_eq!(sizes(film, profile, large), (on_large, [None; 2]));
+        }
+        // Automatic: the screen's, then those below it.
+        let (qhd, hd) = (Some((2560, 1440)), Some((1920, 1080)));
+        assert_eq!(sizes(film, Profile::Automatic, large), (None, [qhd, hd]));
+        assert_eq!(sizes(film, Profile::Automatic, qhd), (qhd, [None, hd]));
+        assert_eq!(sizes(film, Profile::Automatic, small), (small, [None; 2]));
+        // The screen not known yet: the limits alone.
+        assert_eq!(first(film, Profile::Performance, None), hd);
+        assert_eq!(sizes(film, Profile::Automatic, None), (None, [qhd, hd]));
+        // A film no larger than the limit stays as it is, one of another
+        // shape goes by its longer side, an upright one stands in the limit.
+        let hd_film = shape(1920, 1080, SQUARE);
+        assert_eq!(first(hd_film, Profile::Performance, large), None);
+        assert_eq!(sizes(hd_film, Profile::Automatic, large), (None, [None; 2]));
+        let wide = shape(3840, 1600, SQUARE);
+        assert_eq!(first(wide, Profile::Performance, large), Some((1920, 800)));
+        let upright = shape(2160, 3840, SQUARE);
+        let turned = Some((2160, 3840));
+        assert_eq!(first(upright, Profile::LowPower, turned), Some((720, 1280)));
+        assert_eq!(first(upright, Profile::Balanced, large), Some((1216, 2160)));
     }
 
     /// libmpv playing a fixture without a window, and the app beside it.
@@ -761,7 +858,7 @@ mod tests {
         for screen in [(1600, 900), (300, 200), (200, 300), (131, 97)] {
             player.app.picture.screen.width = screen.0;
             player.app.picture.screen.height = screen.1;
-            let fit = player.app.smoothing_fit(turned, None);
+            let fit = player.app.smoothing_sizes(turned, None).first;
             let Some(fit) = fit else {
                 assert_eq!(screen, (1600, 900));
                 continue;
@@ -818,6 +915,6 @@ mod tests {
         player.app.picture.screen.height = 90;
         let (_, whole) = player.app.smoothing_shape(None).expect("a picture");
         assert_eq!(whole, shape(320, 240, SQUARE));
-        assert_eq!(player.app.smoothing_fit(whole, None), None);
+        assert_eq!(player.app.smoothing_sizes(whole, None), Sizes::default());
     }
 }

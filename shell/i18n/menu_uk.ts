@@ -3382,5 +3382,45 @@
             <extracomment>Misc's item.</extracomment>
             <translation>Перевірити оновлення</translation>
         </message>
+        <message>
+            <source>RIFE, Half-Size Search (for fast scenes)</source>
+            <translation>RIFE, пошук у пів розміру (для швидких сцен)</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+            <translation>RIFE (TensorRT, NVIDIA), пошук у пів розміру</translation>
+        </message>
+        <message>
+            <source>Performance Profile</source>
+            <translation>Профіль продуктивності</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>Автоматичний (рекомендовано)</translation>
+        </message>
+        <message>
+            <source>Full Size (the video's own)</source>
+            <translation>Повний розмір (як у відео)</translation>
+        </message>
+        <message>
+            <source>Screen Size</source>
+            <translation>Розмір екрана</translation>
+        </message>
+        <message>
+            <source>Balanced (at most %1p)</source>
+            <translation>Баланс (до %1p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most %1p)</source>
+            <translation>Продуктивність (до %1p)</translation>
+        </message>
+        <message>
+            <source>Low Power (at most %1p)</source>
+            <translation>Енергозбереження (до %1p)</translation>
+        </message>
+        <message>
+            <source>Automatic Engine (recommended)</source>
+            <translation>Автовибір рушія (рекомендовано)</translation>
+        </message>
     </context>
 </TS>

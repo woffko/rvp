@@ -529,15 +529,20 @@ impl App {
         // RVP's folders are the user's alone (`crate::storage`).
         dirs.prepare()?;
         let settings_path = dirs.config.join("settings.json");
-        let (settings, read) = if let Some(loaded) = storage::load_json(&settings_path)? {
-            loaded
+        let stored = storage::load_json::<crate::presets::Stored>(&settings_path)?;
+        let (settings, notes, read) = if let Some((stored, bytes)) = stored {
+            (stored.settings, stored.notes, bytes)
         } else {
             let settings = Settings::default();
-            let bytes = storage::json_bytes(&settings)?;
+            // Every write takes the form an older RVP can read.
+            let mut file = serde_json::to_value(&settings).map_err(io::Error::other)?;
+            crate::smoothing::to_file(&mut file["smoothing"]);
+            let bytes = storage::json_bytes(&file)?;
             storage::write_atomic(&settings_path, &bytes)?;
-            (settings, bytes)
+            (settings, Vec::new(), bytes)
         };
         let mut app = Self::new(settings, &dirs.state)?;
+        app.warnings.extend(notes);
         app.settings_path = Some(settings_path.clone());
         app.start_presets();
         // The active preset's skin is the configured one.
@@ -2843,6 +2848,7 @@ impl App {
         .map(|format| subtitles.join(storage::process_file_name("editing", format.extension())));
         for file in [
             self.smoothing_script_path(),
+            self.smoothing_request_path(),
             self.recording_script_path(),
             self.script_wrapper_path(),
             self.realtime_subtitle_path(),

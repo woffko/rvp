@@ -430,11 +430,12 @@ fn unknown_fields(value: &Value, known: &Value, place: &str, out: &mut Vec<Strin
 /// Fails when the file cannot be read or is not a settings object.
 pub fn import(path: &Path) -> Result<(Settings, Vec<String>), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let value: Value =
+    let mut value: Value =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     if !value.is_object() {
         return Err(format!("{}: not a settings file", path.display()));
     }
+    let mut notes = crate::presets::as_read(&mut value);
     let known = serde_json::to_value(Settings::default()).map_err(|e| e.to_string())?;
     let mut unknown = Vec::new();
     // Only fixed fields count (drive-map holds the user's own keys).
@@ -481,10 +482,11 @@ pub fn import(path: &Path) -> Result<(Settings, Vec<String>), String> {
     unknown_fields(&value, &known_fixed, "", &mut unknown);
     let mut settings: Settings =
         serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut notes: Vec<String> = unknown
-        .into_iter()
-        .map(|field| format!("unknown setting {field:?} ignored"))
-        .collect();
+    notes.extend(
+        unknown
+            .into_iter()
+            .map(|field| format!("unknown setting {field:?} ignored")),
+    );
     notes.extend(settings.validate());
     Ok((settings, notes))
 }
@@ -584,6 +586,7 @@ impl App {
         }
         if old.smoothing != self.settings.smoothing || old.vapoursynth != self.settings.vapoursynth
         {
+            self.smoothing.forget_steps();
             self.hold_preloaded(engine);
             self.apply_smoothing(engine);
         }
@@ -707,6 +710,8 @@ impl App {
                     .iter()
                     .map(|preset| preset.name)
                     .collect::<Vec<_>>(),
+                "smoothing-engine": crate::smoothing::Engine::ALL.map(crate::smoothing::Engine::name),
+                "smoothing-profile": crate::smoothing::Profile::ALL.map(crate::smoothing::Profile::name),
                 "smoothing-target": crate::smoothing::TARGETS,
                 "smoothing-max-height": crate::smoothing::MAX_HEIGHTS,
                 "smoothing-drop-window": crate::smoothing::DROP_WINDOWS,

@@ -218,7 +218,7 @@ and the Direct3D 11 renderer:
 
 | Part | Rule | Where |
 |------|------|-------|
-| Smaller first | MVTools and RIFE get a picture larger than the screen at the largest even size of its shape that fits (`smoothing.fit-screen`). Not one within 2 % of the screen, nor a file whose container crops the picture. | `crates/app/src/shape.rs` |
+| Smaller first | MVTools and RIFE get a picture larger than the screen at the largest even size of its shape that fits (since D29 by the performance profile, `smoothing.profile`, below). Not one within 2 % of the screen, nor a file whose container crops the picture. | `crates/app/src/shape.rs` |
 | The plan's size | `max-height`, the calibration's answer, the log and the page's "Now:" go by the size the engine gets. | `smoothing::Facts::picture` |
 | Record Video | The recording keeps the video's size. The engine is chosen anew by that size, with a script of its own, or there is none. | `App::recorded_smoothing` |
 | Above 1080p | An engine runs only once the calibration has all of its measurements, otherwise Blend. "Now:" and the log say why Blend runs: "Blend (not calibrated yet)". "Above" is more than 1080 lines or more pixels than 1920x1080: a film of 2560x1066 is a third more work than 1080p. | `smoothing::large` |
@@ -229,7 +229,7 @@ and the Direct3D 11 renderer:
 
 Settings that name `max-height` keep it, but for one value: RVP before D28
 wrote its limit of 1080 lines into every settings file, so a 1080 without
-`fit-screen` beside it (which came with D28) becomes 2160, in the presets
+`profile` beside it (which came with D29) becomes 2160, in the presets
 too (the owner, 2026-12-31; `smoothing::raise_old_limit`, on reading and on
 merging the file). Nobody can tell there who had chosen 1080: the
 calibration still decides whether the engine runs above it, and a 1080
@@ -357,3 +357,189 @@ the reserve, 1.14 s before.
    (Fast, Medium and Quality, 2160p) with 16 threads.
 4. RIFE and RIFE (TensorRT) with the longer queue and the calibration's
    new picture, at the card's test power limit.
+
+## Artifacts, RIFE's half-size search and the profiles (D29, 2026-12-31)
+
+The owner watched the 2160p film at 1440p with MVTools Medium: smooth, but
+with many artifacts, and asked whether the smaller picture was the reason.
+
+### How it was measured
+
+From a 23.976 fps film every second frame was left out, each engine made it
+again, and the result was compared with the real one: the mean difference in
+luma (10 bits), six frames a scene, at 1440p. Scene A is calm, B and C have
+fast motion, C has cuts too (none inside a pair that was compared). The
+gap is twice that of playback, so these are hard cases. Two scenes of Big
+Buck Bunny (Blender, CC BY; 60 fps, 1080p) stand for clean animation. RIFE
+ran through its ONNX model on the processor. "Size" is the picture RIFE
+works on. Lower is better.
+
+| | A | B | C | Animation 1 | Animation 2 |
+|--|---|---|---|---|---|
+| MVTools Medium | 1.50 | 3.84 | 3.93 | 0.78 | 0.65 |
+| RIFE, 1440p | 1.23 | 3.37 | 2.97 | | |
+| RIFE, 1440p, half-size search | 1.29 | 2.46 | 2.70 | | |
+| RIFE, 1080p | 1.23 | 3.17 | 2.81 | 0.58 | 0.55 |
+| RIFE, 1080p, half-size search | 1.30 | 2.51 | 2.68 | 0.61 | 0.60 |
+| RIFE, 720p | 1.24 | 2.41 | 2.66 | 0.72 | 0.77 |
+| RIFE, 720p, half-size search | 1.29 | 2.73 | 2.57 | 0.78 | 0.87 |
+
+### What it says
+
+- **The smaller picture is not the reason.** MVTools on the 2160p film made
+  1440p after the smoothing instead of before it: 4.08 against 3.97; bicubic
+  against Lanczos: 3.97 and 3.99 (another set of frames). Nor is D28's
+  half-size search of MVTools: its error is a little below the full one's in
+  all three scenes.
+- **MVTools tears what moves fast.** Another mask (`mask=2`) gained 4 to 6 %,
+  hiding the torn places by their error or a lower threshold for scene
+  changes made it worse.
+- **RIFE is closer everywhere.** Its search sees only so far: in fast scenes
+  a smaller picture, or the search on a half-size one, brings more of the
+  motion within its reach. At 1440p the half-size search takes 27 and 9 % off
+  the error in fast scenes and adds 5 % in the calm one. At 720p it gains
+  nothing in most, so those pictures get the whole search.
+  (Three scenes of one film at twice playback's gap: the wider study below
+  found this for very long moves only, not on average.)
+- **It is softer.** The fine detail (the mean of a Laplacian) of its new
+  frames is 0.85 to 0.97 at 1440p where the film has 1.05 to 1.17; the whole
+  search has 1.35 to 1.60, more than the film: false detail.
+
+### The half-size search
+
+RIFE v4.6 looks for the motion in four rounds on the picture made 8, 4, 2
+and 1 times smaller. Practical-RIFE's `scale=0.5` makes each half as large
+again: the factors before the rounds are halved, those after them and the
+motion's lengths doubled; the weights stay. In ncnn's `flownet.param` these
+are 18 layers, in vs-mlrt's ONNX 18 constants. RVP's
+ONNX file is byte for byte what vs-mlrt's own `scale=0.5` makes, which
+needs Python's `onnx` at run time. The rounds work on a quarter of the pixels: with Mesa's Vulkan driver
+on the processor a scene at 720p took 12 s instead of 25.
+
+### Still to be measured
+
+1. Both half-size searches on a graphics card: the calibration measures
+   them, and builds TensorRT's engine for it first (minutes, once). The
+   build runs outside the script since then: inside it, it held every other
+   script of the process up, a film's too.
+2. That TensorRT computes the changed model as ncnn does (TensorRT 10.16
+   computed the whole one wrongly on a card, `m18-tensorrt.md`):
+   `render_vf` with both.
+3. The modes by eye, in a film.
+
+## The automatic choice (D30, 2027-01-01)
+
+The owner asked for an engine RVP chooses itself, by the best quality for
+the screen and the picture. That needs an order of the engines that holds
+for more than one film.
+
+### How it was measured
+
+Frames of 50 and 60 fps clips were left out, each engine made them again,
+and the results were compared with the real ones, on the processor (RIFE
+through its ONNX model with RVP's changes for the half-size search, MVTools
+through RVP's scripts). The clips are SVT's and Netflix's from
+media.xiph.org (2160p) and Big Buck Bunny (1080p): sport, crowds, pans,
+foliage, water, faces, dark rooms, grain, near still, animation, scrolling text,
+fades. The first study has 31 scenes with 12 pairs each, at a gap near
+playback's (1/25 to 1/30 s) and at twice that. A second one, made to refute
+the first, has metric code of its own, 22 live and 21 animated places
+(mostly other frames of the same clips), film's motion blur, and a look at
+the pictures. It confirmed the method and the order, with corrections that
+are in the text below.
+
+The error is the mean difference in luma in steps of 1023, over the frames
+shown at 24 to 60 (one in five is the film's own). The second study's
+figures, live clips, playback's gap; "blurred" is the error after an equal
+blur of both pictures, which takes sharpness and grain out of it:
+
+| Shown at | Engine | Error | Blurred, new frames | SSIM, new frames |
+|--|--|--|--|--|
+| 1440p | RIFE, 1440p | 10.89 | 7.01 | 0.911 |
+| | RIFE, 1080p | 11.66 | 7.12 | 0.912 |
+| | RIFE, half-size search, 1440p | 11.92 | 7.64 | 0.899 |
+| | MVTools Quality | 12.04 | 8.09 | 0.899 |
+| | MVTools Fast | 12.71 | 8.70 | 0.895 |
+| | MVTools Medium | 12.77 | 8.63 | 0.892 |
+| | RIFE, 720p | 13.35 | 7.60 | 0.900 |
+| | Blend | 25.17 | 19.72 | 0.743 |
+| 1080p | RIFE, 1080p | 10.42 | 7.12 | 0.921 |
+| | MVTools Quality | 11.38 | 8.09 | 0.911 |
+| | MVTools Medium | 11.52 | 8.27 | 0.910 |
+| | RIFE, half-size search, 1080p | 12.28 | 8.39 | 0.900 |
+| | RIFE, 720p | 12.47 | 7.59 | 0.912 |
+| | MVTools Fast | 12.65 | 9.27 | 0.901 |
+| 2160p | RIFE, 2160p | 12.09 | 7.07 | 0.887 |
+| | RIFE, half-size search, 2160p | 12.27 | 7.15 | 0.884 |
+| | RIFE, 1440p | 12.65 | 7.01 | 0.894 |
+| | RIFE, 1080p | 13.10 | 7.12 | 0.893 |
+| | MVTools Quality | 13.31 | 8.15 | 0.873 |
+| | MVTools Fast | 13.58 | 8.47 | 0.874 |
+| | MVTools Medium | 13.68 | 8.40 | 0.869 |
+
+(MVTools' figures are without its brightness fault, see below.)
+
+### What it says
+
+- **RIFE's whole search is the best at every size**, live and animated: at
+  1080p in 18 of 22 live places and 17 of 21 animated ones against MVTools
+  Medium.
+- **The half-size search is worse on average**, by 12 % at 1440p and 22 % at
+  1080p at playback's gap (17 of 22 and 20 of 22 places), by 4 and 9 % at
+  twice that. It wins where things really move far: blocks that moved more
+  than 96 pixels (of a 1080p picture) had 10 % less error at 1440p, most of
+  it in a few places (7 of 14 were better). In even pans it wins from 72 to
+  96 pixels on, with film's motion blur from 48 to 72. D29's two fast scenes
+  may have been of that kind; how far things moved in them was not measured.
+  Neither study found D29's gain of 9 to 27 % over a whole scene at
+  playback's gap; the most in one place was 17 %, at a wide gap.
+- **RIFE on a smaller picture is worth it.** For a 1440p screen the whole
+  search at 1080p has the error of the half-size one at 1440p (11.66 against
+  11.92, 12 of 22 places) and better structure (SSIM: 21 of 22); it keeps
+  58 % of the fine detail, the half-size search 69 %. With film's motion
+  blur, at twice that gap, the two are level by error (12.93 against 12.83,
+  7 of 22 places) and the whole search has the better structure (17 of 22).
+  With TensorRT on the host's RTX 50-series card the calibration measured
+  141 frames a second for it against 80 for the half-size one at 1440p; by
+  the processor's timings the two cost about the same. For a 2160p screen
+  1440p and 1080p both beat MVTools at 2160p by structure (18 to 22 of 22),
+  and 1080p is level with it by plain error. At 720p RIFE loses to MVTools
+  at 1080p and 1440p by plain error (7 and 6 of 22 places) and is level with
+  it by structure (12 of 22 in both).
+- **Where only the half-size search is fast enough** it still beats Blend by
+  far (12.28 against 24.59 at 1080p, 21 of 22 places) and MVTools Fast by a
+  little (12.65, 13 of 22; 15 of 18 at twice the gap), but not MVTools Medium
+  (11.52). For a 2160p screen the half-size search at 1440p beats MVTools
+  Fast at 1440p (13.66 against 14.44, 16 of 22).
+- **MVTools' presets**: at 1080p Medium has 11 % less error than Fast in
+  live clips and 5 % in animation, and Quality 1 to 2 % less than Medium at
+  most. At 1440p, where Medium searches on a half-size copy, it is 2 %
+  behind Fast, and Quality has 8 % less error than Medium. At 2160p Quality
+  is level with Fast at playback's gap and behind it at
+  wider ones.
+- **Text in the picture** is MVTools' best case and the half-size search's
+  worst: on the letters of small burnt-in subtitles the error was 36 with
+  RIFE, 93 with the half-size search and 10 with MVTools Medium. The whole
+  picture was still closer with RIFE. Subtitles mpv draws are not in the
+  picture.
+- **Choosing by the kind of scene** would gain 1 to 1.5 % at playback's gap,
+  with hindsight: not built.
+- **By eye**: MVTools Medium and Quality tear around fast limbs, feathers
+  and falling water at 1440p, where Fast blurs and both RIFEs stay whole.
+  RIFE's whole search can break a thin fast object in two, and leaves a
+  faint pixel pattern on smooth areas (1 to 2 steps of 1023), seen at high
+  zoom only.
+
+### Found on the way
+
+MVTools makes 10-bit frames 1 to 3 steps of 1023 darker than their sources
+(a value loses its 256th part, rounded down), so 8-bit video is not
+affected. At 24 to 60 every new frame has it and the film's own have not. Not
+corrected yet.
+
+### Not measured
+
+Real 24 fps film with the frames between; a street at night; drawn animation; animation above
+1080p; colour; movement (flicker, a change between the film's sharper
+frames and softer new ones); RIFE through TensorRT or ncnn on a card, whose
+pictures may differ from the ONNX model's on the processor.

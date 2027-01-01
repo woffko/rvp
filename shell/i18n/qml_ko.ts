@@ -97,8 +97,8 @@
             <translation>아직 측정하지 않았습니다.</translation>
         </message>
         <message>
-            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes one to three minutes, and playback pauses for it. Each file then starts at the best preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
-            <translation>RVP는 SVP처럼 창과 소리 없이 생성한 영상으로, MVTools와 RIFE가 480p부터 2160p까지 각 프리셋에서 이 컴퓨터로 초당 몇 프레임을 만드는지 측정합니다. 1~3분이 걸리며 그동안 재생이 일시 정지됩니다. 이후 각 파일은 프레임 속도를 유지하는 가장 좋은 프리셋으로 시작합니다. 프로세서, 그래픽 카드, 드라이버 또는 엔진이 바뀌면 자동으로 다시 측정합니다.</translation>
+            <source>RVP measures how many frames a second MVTools and RIFE make on this machine at each preset from 480p to 2160p, on a generated picture with no window or sound, as SVP does. It takes a few minutes, and playback pauses for it. Each file then starts with the best engine or preset that keeps its rate. It measures again on its own when the processors, graphics cards, their drivers or the engines change.</source>
+            <translation>RVP는 SVP처럼 창과 소리 없이 생성한 영상으로, MVTools와 RIFE가 480p부터 2160p까지 각 프리셋에서 이 컴퓨터로 초당 몇 프레임을 만드는지 측정합니다. 몇 분이 걸리며 그동안 재생이 일시 정지됩니다. 이후 각 파일은 프레임 속도를 유지하는 가장 좋은 엔진이나 프리셋으로 시작합니다. 프로세서, 그래픽 카드, 드라이버 또는 엔진이 바뀌면 자동으로 다시 측정합니다.</translation>
         </message>
         <message>
             <source>Motion smoothing is off. The calibration runs only while smoothing is on: turn smoothing on first, on the Motion Smoothing page.</source>
@@ -3476,8 +3476,16 @@ in %2 seconds</source>
             <translation>RIFE: GPU에서 광학 흐름(Vulkan)</translation>
         </message>
         <message>
+            <source>RIFE, half-size search: for fast scenes (Vulkan)</source>
+            <translation>RIFE, 절반 크기 움직임 탐색: 빠른 장면용(Vulkan)</translation>
+        </message>
+        <message>
             <source>RIFE (TensorRT): optical flow on NVIDIA's cards, with NVIDIA's TensorRT</source>
             <translation>RIFE (TensorRT): NVIDIA TensorRT로 NVIDIA 카드에서 광학 흐름</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT), half-size search: for fast scenes</source>
+            <translation>RIFE (TensorRT), 절반 크기 움직임 탐색: 빠른 장면용</translation>
         </message>
         <message>
             <source>NVIDIA Optical Flow: RTX 30 and later</source>
@@ -3498,6 +3506,10 @@ in %2 seconds</source>
         <message>
             <source>RIFE (TensorRT): %1, %2 of %3 GB</source>
             <translation>RIFE (TensorRT): %1, %3GB 중 %2GB</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2, but its engine did not run here; the log says why.</source>
+            <translation>RIFE (TensorRT): %2용 NVIDIA TensorRT %1 버전이 설치되어 있지만, 엔진이 이 컴퓨터에서 실행되지 않았습니다. 이유는 로그에 기록되어 있습니다.</translation>
         </message>
         <message>
             <source>RIFE (TensorRT): NVIDIA's TensorRT %1 is installed for %2 and its engine is built.</source>
@@ -3564,6 +3576,10 @@ in %2 seconds</source>
             <translation>품질</translation>
         </message>
         <message>
+            <source>The picture is smoothed at its own size, but no larger than the screen; where the calibration found the engine too slow for that, at 1440p, then at 1080p.</source>
+            <translation>영상을 원래 크기 그대로 스무딩합니다. 화면보다 큰 영상은 먼저 화면 크기로 줄입니다. 캘리브레이션에서 그 크기로는 엔진이 너무 느린 것으로 나타나면 1440p로, 그래도 느리면 1080p로 낮춰 스무딩합니다.</translation>
+        </message>
+        <message>
             <source>Target rate</source>
             <translation>목표 프레임 속도</translation>
         </message>
@@ -3582,14 +3598,6 @@ in %2 seconds</source>
         <message>
             <source>%1p (Blend above)</source>
             <translation>%1p(더 높으면 Blend)</translation>
-        </message>
-        <message>
-            <source>Shrink pictures larger than the screen to its size before smoothing</source>
-            <translation>화면보다 큰 영상을 스무딩 전에 화면 크기로 축소</translation>
-        </message>
-        <message>
-            <source>Shrinking is for MVTools and RIFE, and the limits here go by the smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
-            <translation>축소는 MVTools와 RIFE에 적용되며, 이 페이지의 한도는 축소된 크기를 기준으로 합니다. 그동안 저장한 프레임도 이 크기가 됩니다. “비디오 녹화”는 비디오의 크기를 유지하고 그 크기에 맞는 엔진을 쓰며, 없으면 스무딩하지 않습니다. 1080p를 넘으면 엔진은 이 컴퓨터에서 프레임 속도를 유지한다는 것이 캘리브레이션으로 확인된 뒤에만 실행됩니다. 이때 측정하지 않는 NVIDIA Optical Flow는 MVTools에, MVTools는 Blend에 자리를 넘깁니다.</translation>
         </message>
         <message>
             <source>Show the original first for</source>
@@ -3622,6 +3630,10 @@ in %2 seconds</source>
         <message>
             <source>never</source>
             <translation>안 함</translation>
+        </message>
+        <message>
+            <source>Not as chosen above: %1</source>
+            <translation>위에서 선택한 설정과 다름: %1</translation>
         </message>
         <message>
             <source>Here: MVTools %1, RIFE %2, NVIDIA Optical Flow %3 (in RVP's VapourSynth runtime and libmpv).</source>
@@ -3678,14 +3690,6 @@ in %2 seconds</source>
         <message>
             <source>Calibrate…</source>
             <translation>캘리브레이션…</translation>
-        </message>
-        <message>
-            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, then MVTools, then Blend; RIFE gives way to MVTools at once) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
-            <translation>SVP가 연결되어 있을 때, RVP 자체 VapourSynth 스크립트가 실행 중일 때, 비디오가 이미 목표 프레임 속도로 재생될 때는 스무딩이 꺼집니다. SVP 4 Manager가 실행 중이면 파일이 시작된 뒤 SVP를 8초 동안 기다립니다. 이 컴퓨터에서 실행할 수 없는 엔진은 다른 엔진에 자리를 넘깁니다. RIFE와 NVIDIA Optical Flow는 MVTools에, MVTools는 Blend에 넘깁니다. 위 시간 동안 출력 프레임의 5% 넘게, 또는 5초 동안 절반 넘게 누락되는 엔진은 파일이 끝날 때까지 단계를 낮춥니다(더 가벼운 프리셋, MVTools, Blend 순서이며 RIFE는 바로 MVTools로 넘어감). GPU 전력 한도를 넘으면 스무딩을 가장 먼저 가볍게 합니다. 시작하거나 탐색한 뒤에는 SVP처럼 MVTools나 RIFE가 준비되는 동안 위 시간만큼 원본을 보여 줍니다. RIFE (TensorRT)는 처음부터 자체 프레임으로 시작합니다. “로그” 페이지의 “정보” 수준은 각 단계와 프레임이 누락된 초를 기록합니다.</translation>
-        </message>
-        <message>
-            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts at the best preset that keeps its rate with a fifth to spare, at most the preset above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
-            <translation>캘리브레이션은 SVP처럼 MVTools와 RIFE가 480p부터 2160p까지 각 프리셋에서 이 컴퓨터로 초당 몇 프레임을 만드는지 한 번 측정하고, 프로세서, 그래픽 카드, 드라이버 또는 엔진이 바뀌면 다시 측정합니다. 이후 각 파일은 20% 여유를 두고 프레임 속도를 유지하는 가장 좋은 프리셋으로 시작하며, 위에서 고른 프리셋보다 높아지지는 않습니다. NVIDIA Optical Flow는 측정하지 않습니다. 다른 프로그램이 프로세서에 부하를 주는 동안 낮춘 단계는 그 부하가 사라진 뒤 다음 탐색 때 되돌아옵니다.</translation>
         </message>
         <message>
             <source>Show subtitles when a file starts</source>
@@ -5514,6 +5518,78 @@ in %2 seconds</source>
         <message>
             <source>Off.</source>
             <translation>꺼져 있습니다.</translation>
+        </message>
+        <message>
+            <source>Performance profile</source>
+            <translation>성능 프로필</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>자동(권장)</translation>
+        </message>
+        <message>
+            <source>For each video RVP takes the engine whose new frames come closest to real ones, of those the calibration found fast enough here: RIFE, if need be on a smaller picture as far as the performance profile allows, else MVTools, else Blend. It chooses the preset too. On NVIDIA's cards RIFE is much faster with TensorRT (below).</source>
+            <translation>RVP는 캘리브레이션 결과 이 컴퓨터에서 충분히 빠른 엔진 중에서 새 프레임이 실제 프레임에 가장 가까운 엔진을 비디오마다 선택합니다. RIFE를 우선 사용하며, 필요하면 성능 프로필이 허용하는 범위에서 영상을 줄여서 처리합니다. RIFE를 사용할 수 없으면 MVTools를, 그것도 안 되면 Blend를 사용합니다. 프리셋도 RVP가 선택합니다. NVIDIA 카드에서는 TensorRT(아래)를 사용하면 RIFE가 훨씬 빨라집니다.</translation>
+        </message>
+        <message>
+            <source>The half-size search looks for the motion on a picture half as large, so it follows the fastest motion further and has less to compute; the new frames are still built at full size. Measured against real frames it was better only where things move very far from one frame to the next. Elsewhere the whole search was more exact, also for letters in the picture. Pictures up to 720p always get the whole search.</source>
+            <translation>절반 크기 움직임 탐색은 가로와 세로를 절반으로 줄인 영상에서 움직임을 찾습니다. 그래서 아주 빠른 움직임을 더 멀리까지 따라가면서도 계산량이 적습니다. 새 프레임은 그대로 전체 크기로 만듭니다. 실제 프레임과 비교해 측정한 결과, 절반 크기 움직임 탐색은 한 프레임에서 다음 프레임으로 넘어갈 때 아주 멀리 움직이는 부분에서만 더 좋았습니다. 그 밖의 부분에서는 영상 속 글자를 포함해 전체 크기 움직임 탐색이 더 정확했습니다. 720p 이하의 영상에는 항상 전체 크기 움직임 탐색을 사용합니다.</translation>
+        </message>
+        <message>
+            <source>Full size (the video's own)</source>
+            <translation>원본 크기(비디오 크기 그대로)</translation>
+        </message>
+        <message>
+            <source>Screen size</source>
+            <translation>화면 크기</translation>
+        </message>
+        <message>
+            <source>Balanced (at most 1440p)</source>
+            <translation>균형(최대 1440p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most 1080p)</source>
+            <translation>성능(최대 1080p)</translation>
+        </message>
+        <message>
+            <source>Low power (at most 720p)</source>
+            <translation>저전력(최대 720p)</translation>
+        </message>
+        <message>
+            <source>The picture is smoothed at the video's own size: the sharpest, and the most work. On a screen smaller than the video it gains little.</source>
+            <translation>영상을 비디오 크기 그대로 스무딩합니다. 가장 선명하지만 작업량도 가장 많습니다. 화면이 비디오보다 작으면 얻는 이점이 거의 없습니다.</translation>
+        </message>
+        <message>
+            <source>A picture larger than the screen is made as large as the screen first: for 4K and 8K films on a smaller screen, which cannot show more of them.</source>
+            <translation>화면보다 큰 영상은 먼저 화면 크기로 줄입니다. 4K나 8K 영화를 그보다 작은 화면에서 볼 때 알맞습니다. 그런 화면에서는 어차피 그 이상의 세부 묘사가 보이지 않습니다.</translation>
+        </message>
+        <message>
+            <source>The picture is made 1440p at most, and never larger than the screen: a little softer on a 4K screen, for less than half of the work.</source>
+            <translation>영상을 최대 1440p로 제한하며, 화면보다 크게 만들지도 않습니다. 4K 화면에서는 조금 덜 선명하지만 작업량은 절반도 되지 않습니다.</translation>
+        </message>
+        <message>
+            <source>The picture is made 1080p at most: softer on a larger screen, for slower processors and graphics cards.</source>
+            <translation>영상을 최대 1080p로 제한합니다. 더 큰 화면에서는 덜 선명합니다. 느린 프로세서와 그래픽 카드에 알맞습니다.</translation>
+        </message>
+        <message>
+            <source>The picture is made 720p at most: clearly softer, for old or small computers, laptops on battery, and RIFE on modest graphics cards.</source>
+            <translation>영상을 최대 720p로 제한합니다. 눈에 띄게 덜 선명합니다. 오래되었거나 작은 컴퓨터와 배터리로 쓰는 노트북에 알맞습니다. 성능이 높지 않은 그래픽 카드에서 RIFE를 쓸 때도 알맞습니다.</translation>
+        </message>
+        <message>
+            <source>The profile is for MVTools and RIFE, and the limits here go by its smaller size; frames saved meanwhile have it too. Record Video keeps the video's size and gets the engine that suits it, or none. Above 1080p an engine runs only once the calibration has shown that it keeps the rate here; NVIDIA Optical Flow, which is not measured, then gives way to MVTools, and MVTools to Blend.</source>
+            <translation>프로필은 MVTools와 RIFE에 적용되며, 이 페이지의 한도는 프로필에 따라 축소된 크기를 기준으로 합니다. 스무딩 중에 저장한 프레임도 이 크기가 됩니다. “비디오 녹화”는 비디오의 크기를 유지하고 그 크기에 맞는 엔진을 쓰며, 없으면 스무딩하지 않습니다. 1080p를 넘으면 엔진은 이 컴퓨터에서 프레임 속도를 유지한다는 것이 캘리브레이션으로 확인된 뒤에만 실행됩니다. 이때 측정하지 않는 NVIDIA Optical Flow는 MVTools에, MVTools는 Blend에 자리를 넘깁니다.</translation>
+        </message>
+        <message>
+            <source>Why: %1</source>
+            <translation>이유: %1</translation>
+        </message>
+        <message>
+            <source>Smoothing stays off while SVP is attached, while RVP's own VapourSynth script runs and when the video plays at the target rate already; while SVP 4 Manager runs, it waits 8 s for SVP after a file starts. An engine that cannot run here gives way: RIFE and NVIDIA Optical Flow to MVTools, MVTools to Blend; one whose output drops more than 5 % of its frames over the time above, or more than half of them over 5 s, steps down (a lighter preset, RIFE's half-size search, with the Automatic profile a smaller picture, then MVTools, then Blend) until the file ends. Above the GPU power budget, smoothing is lightened first. After a start or a seek the original shows for the time above while MVTools or RIFE get ready, as SVP does; RIFE (TensorRT) starts with its own frames. The Log page's Info level records each step and the seconds that dropped frames.</source>
+            <translation>SVP가 연결되어 있을 때, RVP 자체 VapourSynth 스크립트가 실행 중일 때, 비디오가 이미 목표 프레임 속도로 재생될 때는 스무딩이 꺼집니다. SVP 4 Manager가 실행 중이면 파일이 시작된 뒤 SVP를 8초 동안 기다립니다. 이 컴퓨터에서 실행할 수 없는 엔진은 다른 엔진에 자리를 넘깁니다. RIFE와 NVIDIA Optical Flow는 MVTools에, MVTools는 Blend에 넘깁니다. 출력 프레임이 위 시간 동안 5% 넘게, 또는 5초 동안 절반 넘게 누락되는 엔진은 파일이 끝날 때까지 단계를 낮춥니다(더 가벼운 프리셋, RIFE의 절반 크기 움직임 탐색, “자동” 프로필일 때의 더 작은 영상, 그다음 MVTools, Blend 순서). GPU 전력 한도를 넘으면 스무딩을 가장 먼저 가볍게 합니다. 시작하거나 탐색한 뒤에는 SVP처럼 MVTools나 RIFE가 준비되는 동안 위 시간만큼 원본을 보여 줍니다. RIFE (TensorRT)는 처음부터 자체 프레임으로 시작합니다. “로그” 페이지의 “정보” 수준에서는 단계가 바뀔 때마다, 그리고 프레임이 누락된 초마다 기록을 남깁니다.</translation>
+        </message>
+        <message>
+            <source>The calibration measures once how many frames a second MVTools and RIFE make here at each preset from 480p to 2160p, as SVP does, and again when the processors, graphics cards, their drivers or the engines change; each file then starts with what keeps its rate with a fifth to spare: with the automatic engine the best engine and picture size, with another engine its best preset, at most the one above. NVIDIA Optical Flow is not measured. Steps down taken while other programs loaded the processors come back at the next seek once that load is gone.</source>
+            <translation>캘리브레이션은 SVP처럼 MVTools와 RIFE가 480p부터 2160p까지 각 프리셋에서 이 컴퓨터로 초당 몇 프레임을 만드는지 한 번 측정하고, 프로세서, 그래픽 카드, 드라이버 또는 엔진이 바뀌면 다시 측정합니다. 이후 각 파일은 20% 여유를 두고 프레임 속도를 유지하는 설정으로 시작합니다. 엔진 자동 선택을 쓰면 가장 좋은 엔진과 영상 크기로, 다른 엔진을 쓰면 그 엔진의 가장 좋은 프리셋으로 시작하며, 위에서 고른 프리셋보다 높아지지는 않습니다. NVIDIA Optical Flow는 측정하지 않습니다. 다른 프로그램이 프로세서에 부하를 주는 동안 낮춘 단계는 그 부하가 사라진 뒤 다음 탐색 때 되돌아옵니다.</translation>
         </message>
         <message>
             <source>Remote control in the phone's browser</source>

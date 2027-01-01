@@ -41,12 +41,19 @@ Item {
         case 0: {
             const set = setSetting("log.level", "debug")
             t.check("log_level_set", set.error === "", set.error)
-            // The page's check box (Settings::validate takes no other value).
-            const off = setSetting("smoothing.fit-screen", false)
-            const bad = setSetting("smoothing.fit-screen", 2)
-            const on = setSetting("smoothing.fit-screen", true)
-            t.check("fit_screen_setting", off.error === "" && bad.error !== "" && on.error === "",
-                    JSON.stringify([off.error, bad.error, on.error]))
+            // The page's profiles and engines (Settings::validate takes no
+            // others), the ones it starts with last.
+            const choices = JSON.parse(player.settings_view()).choices
+            const refused = (path, values) => values.filter(value => setSetting(path, value).error !== "")
+            const profiles = choices["smoothing-profile"].slice().reverse()
+            t.check("profile_setting", profiles.length === 6 && profiles[5] === "automatic"
+                        && refused("smoothing.profile", profiles).length === 0
+                        && refused("smoothing.profile", ["small", 2]).length === 2,
+                    JSON.stringify(profiles))
+            const engines = choices["smoothing-engine"].filter(engine => engine !== "mvtools").concat(["mvtools"])
+            t.check("engine_setting", engines.length === 8 && engines[0] === "automatic" && refused("smoothing.engine", engines).length === 0
+                        && refused("smoothing.engine", ["rife-quarter"]).length === 1,
+                    JSON.stringify(engines))
             t.next()
             break
         }
@@ -142,18 +149,28 @@ Item {
                 t.waitFor("mvtools_gives_way_to_blend", () => s.smoothing.startsWith("Blend"), 3000, () => shown(s))
             break
         case 12:
-            player.key(Qt.Key_I, Qt.ControlModifier | Qt.ShiftModifier)
+            // The automatic choice: nothing is calibrated here, so MVTools.
+            player.run_action("smoothing-automatic")
             t.next()
             break
         case 13:
+            t.waitFor("automatic_from_the_menu", () => s.smoothing.startsWith(mvtools ? "MVTools Medium" : "Blend")
+                          && JSON.parse(player.settings_view()).settings.smoothing.engine === "automatic",
+                      5000, () => shown(s))
+            break
+        case 14:
+            player.key(Qt.Key_I, Qt.ControlModifier | Qt.ShiftModifier)
+            t.next()
+            break
+        case 15:
             t.waitFor("ctrl_shift_i_turns_it_off", () => s.smoothing === "Off"
                           && chain().indexOf("@rvpsmooth") < 0, 5000, () => shown(s))
             break
-        case 14:
+        case 16:
             player.key(Qt.Key_F5, 0)
             t.next()
             break
-        case 15: {
+        case 17: {
             const loader = host.settingsWindow()
             if (!t.waitFor("settings_open_smoothing", () => loader && loader.visible, 3000))
                 break
@@ -181,7 +198,7 @@ Item {
             loader.close()
             break
         }
-        case 16: {
+        case 18: {
             // mpv's messages and each second of playback.
             const recent = player.log_recent()
             t.check("log_records_playback", s.log_lines > 0 && s.log_mpv_lines > 0
@@ -196,11 +213,11 @@ Item {
             t.next()
             break
         }
-        case 17:
+        case 19:
             t.waitFor("log_moves_to_its_folder", () => /moved-log[\\/]rvp\.log$/.test(String(s.log_open))
                           && player.log_recent().indexOf("level debug") >= 0, 3000, () => String(s.log_open))
             break
-        case 18: {
+        case 20: {
             const errors = [setSetting("smoothing.preset", "medium"), setSetting("log.folder", null),
                             setSetting("log.level", "off")]
                 .map(r => r.error).filter(e => e !== "")

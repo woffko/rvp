@@ -3382,5 +3382,45 @@
             <extracomment>Misc's item.</extracomment>
             <translation>Nach Updates suchen</translation>
         </message>
+        <message>
+            <source>RIFE, Half-Size Search (for fast scenes)</source>
+            <translation>RIFE, Suche in halber Größe (für schnelle Szenen)</translation>
+        </message>
+        <message>
+            <source>RIFE (TensorRT, NVIDIA), Half-Size Search</source>
+            <translation>RIFE (TensorRT, NVIDIA), Suche in halber Größe</translation>
+        </message>
+        <message>
+            <source>Performance Profile</source>
+            <translation>Leistungsprofil</translation>
+        </message>
+        <message>
+            <source>Automatic (recommended)</source>
+            <translation>Automatisch (empfohlen)</translation>
+        </message>
+        <message>
+            <source>Full Size (the video's own)</source>
+            <translation>Volle Größe (die des Videos)</translation>
+        </message>
+        <message>
+            <source>Screen Size</source>
+            <translation>Bildschirmgröße</translation>
+        </message>
+        <message>
+            <source>Balanced (at most %1p)</source>
+            <translation>Ausgeglichen (max. %1p)</translation>
+        </message>
+        <message>
+            <source>Performance (at most %1p)</source>
+            <translation>Leistung (max. %1p)</translation>
+        </message>
+        <message>
+            <source>Low Power (at most %1p)</source>
+            <translation>Energiesparend (max. %1p)</translation>
+        </message>
+        <message>
+            <source>Automatic Engine (recommended)</source>
+            <translation>Automatische Engine-Wahl (empfohlen)</translation>
+        </message>
     </context>
 </TS>

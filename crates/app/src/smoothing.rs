@@ -4,15 +4,25 @@
 //!   frames blended at the display's rate, no motion estimation) and three
 //!   motion-compensated engines: MVTools (CPU) and RIFE (GPU, Vulkan) in
 //!   VapourSynth, and `fruc_vulkan` (NVIDIA's optical flow, RTX 30 and later)
-//!   in FFmpeg. Turned on, smoothing is MVTools medium at the display's
-//!   rate (owner, 2026-10-19), above 1080p ([`large`]) only once the
-//!   calibration has shown that an engine keeps the rate there, and Blend
-//!   until then (D28). `docs/spikes/m18-smoothing.md` has the study.
-//! * A picture larger than the screen is made as large as the screen
-//!   before MVTools or RIFE get it (`crate::shape`, `fit-screen`), and the
-//!   plan, the calibration's answer and `max-height` go by the size they
-//!   get ([`Picture`]). Not for `fruc_vulkan`, whose frames are on the
-//!   card, nor for Blend, which mpv does as it draws.
+//!   in FFmpeg. Turned on, smoothing goes to the display's rate (owner,
+//!   2026-10-19) with the engine RVP chooses ([`Engine::Automatic`], the
+//!   default of new installations, D30): the one whose new frames came
+//!   closest to real ones of those the calibration found fast enough for
+//!   the picture, and until it ran MVTools Medium ([`Facts::automatic`]).
+//!   Above 1080p ([`large`]) every engine runs only once the calibration
+//!   has shown that it keeps the rate there, and Blend until then (D28).
+//!   `docs/spikes/m18-smoothing.md` has the study.
+//! * RIFE also comes with its motion search on a half-size picture
+//!   (`crate::rife_half`, D29): engines of their own in the list, and the
+//!   step below the whole search. Pictures up to 720p get the whole search
+//!   whichever is chosen ([`Facts::rifes`]).
+//! * How large a picture MVTools and RIFE get is the performance profile's
+//!   ([`Profile`], `crate::shape`): the screen's size at most, and smaller
+//!   step by step where the calibration found the engine too slow for that
+//!   ([`Facts::ladder`]). The plan, the calibration's answer and
+//!   `max-height` go by the size they get ([`Picture`]). Not for
+//!   `fruc_vulkan`, whose frames are on the card, nor for Blend, which mpv
+//!   does as it draws.
 //! * mpv asks a script for frames well ahead ([`Work::queue`]): the
 //!   finished ones are a reserve for the moments in which other programs
 //!   hold the processors. How many are worked on at once is the script's
@@ -41,9 +51,10 @@
 //!   MVTools to Blend. One that runs but leaves the output dropping more
 //!   than 5 % of its frames over the page's drop window, or more than half
 //!   of them over 5 s, takes a lighter step for the rest of the file (the
-//!   owner, 2026-10-20 and 2026-11-06): a lighter preset, then RIFE or
-//!   `fruc_vulkan` give way to MVTools, then Blend; RIFE over half gives
-//!   way at once (its presets change only its GPU threads). On the host (an RTX
+//!   owner, 2026-10-20 and 2026-11-06): a lighter preset, RIFE's half-size
+//!   search, a smaller picture where the profile has one, then MVTools, then
+//!   Blend; RIFE over half takes the next search or size at once (its
+//!   presets change only its GPU threads). On the host (an RTX
 //!   30-series card at its test power limit) RIFE and `fruc_vulkan` medium reach 720p
 //!   at 60 fps but not 1080p (RIFE quality at 1080p: 40 to 50 of 60 frames
 //!   a second dropped, the card at 99 %), and a minute's drop window held
@@ -157,36 +168,53 @@ pub const RIFE_MODEL: &str = "rife-v4.6_ensembleFalse";
 /// A smoothing engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 pub enum Engine {
+    /// The settings' word for the best engine that keeps the rate, file by
+    /// file ([`Facts::ladder`]); no plan runs it.
+    #[default]
+    #[serde(rename = "automatic")]
+    Automatic,
     #[serde(rename = "blend")]
     Blend,
-    #[default]
     #[serde(rename = "mvtools")]
     MvTools,
     #[serde(rename = "rife")]
     Rife,
+    /// RIFE with its motion search on a half-size picture
+    /// (`crate::rife_half`).
+    #[serde(rename = "rife-half")]
+    RifeHalf,
     /// RIFE through NVIDIA's TensorRT (`crate::tensorrt`).
     #[serde(rename = "rife-trt")]
     RifeTrt,
+    /// The same with the half-size search.
+    #[serde(rename = "rife-trt-half")]
+    RifeTrtHalf,
     #[serde(rename = "fruc-vulkan")]
     FrucVulkan,
 }
 
 impl Engine {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 8] = [
+        Self::Automatic,
         Self::Blend,
         Self::MvTools,
         Self::Rife,
+        Self::RifeHalf,
         Self::RifeTrt,
+        Self::RifeTrtHalf,
         Self::FrucVulkan,
     ];
 
     #[must_use]
     pub fn text(self) -> &'static str {
         match self {
+            Self::Automatic => "Automatic",
             Self::Blend => "Blend",
             Self::MvTools => "MVTools",
             Self::Rife => "RIFE",
+            Self::RifeHalf => "RIFE (half-size search)",
             Self::RifeTrt => "RIFE (TensorRT)",
+            Self::RifeTrtHalf => "RIFE (TensorRT, half-size search)",
             Self::FrucVulkan => "NVIDIA Optical Flow (fruc_vulkan)",
         }
     }
@@ -195,10 +223,13 @@ impl Engine {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Automatic => "automatic",
             Self::Blend => "blend",
             Self::MvTools => "mvtools",
             Self::Rife => "rife",
+            Self::RifeHalf => "rife-half",
             Self::RifeTrt => "rife-trt",
+            Self::RifeTrtHalf => "rife-trt-half",
             Self::FrucVulkan => "fruc-vulkan",
         }
     }
@@ -207,7 +238,33 @@ impl Engine {
     /// the GPU runs at once, and a lighter step gives way to MVTools.
     #[must_use]
     pub fn is_rife(self) -> bool {
-        matches!(self, Self::Rife | Self::RifeTrt)
+        matches!(
+            self,
+            Self::Rife | Self::RifeHalf | Self::RifeTrt | Self::RifeTrtHalf
+        )
+    }
+
+    /// RIFE on NVIDIA's TensorRT.
+    #[must_use]
+    pub fn is_trt(self) -> bool {
+        matches!(self, Self::RifeTrt | Self::RifeTrtHalf)
+    }
+
+    /// RIFE with the half-size search.
+    #[must_use]
+    pub fn is_half(self) -> bool {
+        matches!(self, Self::RifeHalf | Self::RifeTrtHalf)
+    }
+
+    /// The same engine with the whole search, and with the half-size one
+    /// (itself where it has no such pair).
+    #[must_use]
+    fn pair(self) -> (Self, Self) {
+        match self {
+            Self::Rife | Self::RifeHalf => (Self::Rife, Self::RifeHalf),
+            Self::RifeTrt | Self::RifeTrtHalf => (Self::RifeTrt, Self::RifeTrtHalf),
+            other => (other, other),
+        }
     }
 }
 
@@ -244,6 +301,79 @@ impl Preset {
     }
 }
 
+/// How large a picture MVTools and RIFE work on (the page's performance
+/// profile, the owner, 2026-12-31): what a smaller one costs less it shows
+/// softer. None but [`Profile::FullSize`] goes past the screen's size,
+/// which shows no more of a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Profile {
+    /// The screen's size; where the calibration says the engine is too
+    /// slow for it, 1440p, then 1080p, before another engine takes over.
+    #[default]
+    Automatic,
+    /// The video's own size.
+    FullSize,
+    /// The screen's size.
+    Screen,
+    /// At most 1440p.
+    Balanced,
+    /// At most 1080p.
+    Performance,
+    /// At most 720p.
+    LowPower,
+}
+
+impl Profile {
+    pub const ALL: [Self; 6] = [
+        Self::Automatic,
+        Self::FullSize,
+        Self::Screen,
+        Self::Balanced,
+        Self::Performance,
+        Self::LowPower,
+    ];
+
+    /// What Automatic goes down to, largest first.
+    pub const SMALLER: [(u32, u32); 2] = [(2560, 1440), (1920, 1080)];
+
+    #[must_use]
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Automatic => "Automatic",
+            Self::FullSize => "Full size",
+            Self::Screen => "Screen size",
+            Self::Balanced => "Balanced (at most 1440p)",
+            Self::Performance => "Performance (at most 1080p)",
+            Self::LowPower => "Low power (at most 720p)",
+        }
+    }
+
+    /// The settings name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Automatic => "automatic",
+            Self::FullSize => "full-size",
+            Self::Screen => "screen",
+            Self::Balanced => "balanced",
+            Self::Performance => "performance",
+            Self::LowPower => "low-power",
+        }
+    }
+
+    /// The largest picture it allows beside the screen's, a landscape one.
+    #[must_use]
+    pub fn limit(self) -> Option<(u32, u32)> {
+        match self {
+            Self::Automatic | Self::FullSize | Self::Screen => None,
+            Self::Balanced => Some((2560, 1440)),
+            Self::Performance => Some((1920, 1080)),
+            Self::LowPower => Some((1280, 720)),
+        }
+    }
+}
+
 /// The smoothing settings (`smoothing` in `settings.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -258,9 +388,9 @@ pub struct SmoothingSettings {
     /// Pictures taller than this, as the engine gets them, get Blend
     /// instead of motion compensation.
     pub max_height: u32,
-    /// A picture larger than the screen is made smaller before MVTools or
-    /// RIFE works on it (`crate::shape`).
-    pub fit_screen: bool,
+    /// How large a picture MVTools or RIFE works on: a larger one is made
+    /// smaller before them (`crate::shape`).
+    pub profile: Profile,
     /// Seconds of dropped frames counted before a lighter step (0:
     /// never; [`DROP_WINDOWS`]).
     pub drop_window: u32,
@@ -279,27 +409,125 @@ pub struct SmoothingSettings {
 /// The page's limit RVP before D28 wrote into every settings file.
 const OLD_MAX_HEIGHT: u64 = 1080;
 
-/// Gives `smoothing`, as a settings file holds it, today's limit for the
-/// one RVP before D28 wrote there by itself (the owner, 2026-12-31).
-/// `fit-screen` came with D28 and tells such a file: beside it a 1080 is
-/// the user's own choice and stays.
+/// Gives `smoothing`, as a settings file holds it, today's form. The limit
+/// RVP before D28 wrote there by itself becomes today's (the owner,
+/// 2026-12-31): `profile` tells newer files, beside which a 1080 is the
+/// user's own choice and stays. So does `fit-screen`, the switch the
+/// profile took the place of before any release had it.
 pub(crate) fn raise_old_limit(smoothing: &mut Value) {
-    if let Some(values) = smoothing.as_object_mut()
-        && !values.contains_key("fit-screen")
+    let Some(values) = smoothing.as_object_mut() else {
+        return;
+    };
+    let fit_screen = values.remove("fit-screen");
+    if values.contains_key("profile") {
+        return;
+    }
+    let new = SmoothingSettings::default();
+    if fit_screen.is_none()
         && values.get("max-height").and_then(Value::as_u64) == Some(OLD_MAX_HEIGHT)
     {
-        let new = SmoothingSettings::default();
         values.insert("max-height".to_owned(), new.max_height.into());
-        values.insert("fit-screen".to_owned(), new.fit_screen.into());
+    }
+    let profile = if fit_screen == Some(Value::Bool(false)) {
+        Profile::FullSize
+    } else {
+        new.profile
+    };
+    values.insert("profile".to_owned(), profile.name().into());
+}
+
+/// The settings file's key for RIFE's half-size search ([`to_file`]).
+const HALF_SEARCH: &str = "half-size-search";
+
+/// And the one for [`Engine::Automatic`], beside [`STAND_IN`].
+const AUTOMATIC: &str = "automatic-engine";
+
+/// What an RVP without the automatic choice runs for it.
+const STAND_IN: Engine = Engine::MvTools;
+
+/// Gives `smoothing` the form a settings file holds: RIFE's half-size
+/// search is a key beside the name of the engine with the whole one, the
+/// automatic choice one beside MVTools. RVP up to 0.1.0-beta.1 knows no
+/// engine of another name, and put a whole file aside for one it does not
+/// know; these keys it ignores.
+pub(crate) fn to_file(smoothing: &mut Value) {
+    let Some(values) = smoothing.as_object_mut() else {
+        return;
+    };
+    let Some(engine) = values.get("engine").and_then(known::<Engine>) else {
+        return;
+    };
+    // A preset's values that never ran since the file was read hold it so
+    // already.
+    let held = |key: &str| values.get(key) == Some(&Value::Bool(true));
+    let half = engine.is_half() || held(HALF_SEARCH);
+    let automatic = engine == Engine::Automatic || (engine == STAND_IN && held(AUTOMATIC));
+    let name = if automatic {
+        STAND_IN.name()
+    } else {
+        engine.pair().0.name()
+    };
+    values.insert("engine".to_owned(), name.into());
+    values.insert(HALF_SEARCH.to_owned(), half.into());
+    values.insert(AUTOMATIC.to_owned(), automatic.into());
+}
+
+/// Gives `smoothing`, as a settings file holds it, the form of
+/// [`SmoothingSettings`]: today's limit ([`raise_old_limit`]) and
+/// [`to_file`]'s key back in the engine's name.
+pub(crate) fn as_read(smoothing: &mut Value) {
+    raise_old_limit(smoothing);
+    let Some(values) = smoothing.as_object_mut() else {
+        return;
+    };
+    // Beside a name this RVP does not know the keys stay, for the file's
+    // sake.
+    let engine = values.get("engine").map(known::<Engine>);
+    if engine == Some(None) {
+        return;
+    }
+    let mut held = |key: &str| values.remove(key) == Some(Value::Bool(true));
+    let (half, automatic) = (held(HALF_SEARCH), held(AUTOMATIC));
+    let engine = match engine.flatten() {
+        // Another engine was chosen in an RVP that does not know the key.
+        Some(STAND_IN) if automatic => Engine::Automatic,
+        Some(engine) if half => engine.pair().1,
+        _ => return,
+    };
+    values.insert("engine".to_owned(), engine.name().into());
+}
+
+/// `value` as a `T`, where it names one.
+fn known<T: serde::de::DeserializeOwned>(value: &Value) -> Option<T> {
+    T::deserialize(value).ok()
+}
+
+/// Takes the names this RVP does not know out of a settings file's
+/// `smoothing`, each with a note: a newer one wrote them, and the rest of
+/// the file is good.
+pub(crate) fn drop_unknown_names(smoothing: &mut Value, notes: &mut Vec<String>) {
+    let Some(values) = smoothing.as_object_mut() else {
+        return;
+    };
+    for key in ["engine", "preset", "profile"] {
+        let unknown = values.get(key).filter(|name| match key {
+            "engine" => known::<Engine>(name).is_none(),
+            "preset" => known::<Preset>(name).is_none(),
+            _ => known::<Profile>(name).is_none(),
+        });
+        if let Some(name) = unknown {
+            notes.push(format!("smoothing.{key}: {name} is not known here"));
+            values.remove(key);
+        }
     }
 }
 
-/// The smoothing settings out of a settings file ([`raise_old_limit`]).
+/// The smoothing settings out of a settings file ([`as_read`]).
 pub(crate) fn from_file<'de, D: serde::Deserializer<'de>>(
     file: D,
 ) -> Result<SmoothingSettings, D::Error> {
     let mut smoothing = Value::deserialize(file)?;
-    raise_old_limit(&mut smoothing);
+    as_read(&mut smoothing);
     serde_json::from_value(smoothing).map_err(serde::de::Error::custom)
 }
 
@@ -308,7 +536,7 @@ impl SmoothingSettings {
     /// `original`).
     #[must_use]
     pub fn original_for(&self, engine: Engine) -> u32 {
-        if engine == Engine::RifeTrt && !self.original_first_tensorrt {
+        if engine.is_trt() && !self.original_first_tensorrt {
             0
         } else {
             self.original_first
@@ -320,11 +548,11 @@ impl Default for SmoothingSettings {
     fn default() -> Self {
         Self {
             enabled: false,
-            engine: Engine::MvTools,
+            engine: Engine::Automatic,
             preset: Preset::Medium,
             target: "display".to_owned(),
             max_height: 2160,
-            fit_screen: true,
+            profile: Profile::Automatic,
             drop_window: 20,
             original_first: 1,
             scene_change: "normal".to_owned(),
@@ -398,7 +626,7 @@ pub struct Facts {
     pub height: u32,
     /// Those filters changed the video's own size.
     pub resized: bool,
-    /// What it is made for a smaller screen (`crate::shape`).
+    /// What the profile makes it for MVTools and RIFE (`crate::shape`).
     pub fit: Option<Fit>,
     /// The source's frame rate (0: unknown).
     pub source_fps: f64,
@@ -415,54 +643,439 @@ pub struct Facts {
     /// (`crate::calibration`; `None`: not calibrated, all may run on
     /// pictures that are not [`large`]).
     pub fitting: Option<crate::calibration::Fitting>,
+    /// The sizes below that one the profile may go down to, largest first.
+    pub smaller: [Option<Smaller>; Profile::SMALLER.len()],
 }
 
+/// A size [`Profile::Automatic`] may go down to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Smaller {
+    pub fit: Fit,
+    /// As [`Facts::fitting`], for this size.
+    pub fitting: Option<crate::calibration::Fitting>,
+}
+
+/// [`Facts::refusal`]'s word for what the calibration measured: the one
+/// reason for which [`Profile::Automatic`] makes a picture smaller.
+const TOO_SLOW: &str = "too slow here at this size";
+
 impl Facts {
-    /// The picture `engine` works on. `fruc_vulkan` works on the graphics
-    /// card on frames in its own memory and gets them as they are.
-    fn picture(&self, engine: Engine) -> Picture {
-        match self.fit {
-            Some(fit) if engine != Engine::FrucVulkan => Picture {
+    /// The picture `engine` works on: at `size` 0 the one it starts from, at
+    /// the others [`Facts::smaller`]'s, where there are. `fruc_vulkan` works
+    /// on the graphics card on frames in its own memory and gets them as
+    /// they are.
+    fn picture(&self, engine: Engine, size: usize) -> Option<Picture> {
+        let fit = match size.checked_sub(1) {
+            None => self.fit,
+            Some(smaller) => Some(self.smaller.get(smaller).copied().flatten()?.fit),
+        };
+        match fit {
+            Some(_) if engine == Engine::FrucVulkan && size > 0 => None,
+            Some(fit) if engine != Engine::FrucVulkan => Some(Picture {
                 width: fit.width,
                 height: fit.height,
                 resized: true,
                 fit: Some(fit),
-            },
-            _ => Picture {
+            }),
+            _ => Some(Picture {
                 width: self.width,
                 height: self.height,
                 resized: self.resized,
                 fit: None,
-            },
+            }),
         }
     }
 
-    /// Why `engine` at `preset` may not work on this file's pictures
-    /// (`None`: it may): the page's height, and the calibration's
-    /// measurements. A [`large`] picture needs one that says the engine
-    /// keeps the rate: guessed, it left most frames out on the machines
-    /// that cannot. NVIDIA Optical Flow is never measured, so it stays
-    /// below.
-    fn refusal(
-        &self,
-        settings: &SmoothingSettings,
-        engine: Engine,
-        preset: Preset,
-    ) -> Option<&'static str> {
-        let picture = self.picture(engine);
-        if engine == Engine::MvTools && !self.engines.mvtools {
-            return Some("MVTools is missing");
+    /// Why `rung` may not work on this file's pictures (`None`: it may):
+    /// the page's height, and the calibration's measurements. A [`large`]
+    /// picture needs one that says the engine keeps the rate: guessed, it
+    /// left most frames out on the machines that cannot. NVIDIA Optical Flow
+    /// is never measured, so it stays below.
+    fn refusal(&self, settings: &SmoothingSettings, rung: Rung) -> Option<&'static str> {
+        let Rung {
+            engine,
+            preset,
+            size,
+        } = rung;
+        if let Some(missing) = self.engines.missing(engine) {
+            return Some(missing);
         }
+        let Some(picture) = self.picture(engine, size) else {
+            return Some(TOO_SLOW);
+        };
         if picture.height > settings.max_height {
             return Some("higher than the Motion Smoothing page allows");
         }
-        match self.fitting.filter(|fitting| fitting.knows(engine)) {
+        let fitting = self.fitting(size);
+        match fitting.filter(|fitting| fitting.knows(engine)) {
             Some(fitting) if fitting.fits(engine, preset) => None,
-            Some(_) => Some("too slow here at this size"),
-            None if large(picture.width, picture.height) => Some("not calibrated yet"),
+            Some(_) => Some(TOO_SLOW),
+            None if large(picture.width, picture.height) => {
+                Some(if crate::calibration::ENGINES.contains(&engine) {
+                    "not calibrated yet"
+                } else {
+                    "it is not measured, so it runs up to 1080p only"
+                })
+            }
             None => None,
         }
     }
+
+    /// RIFE's engines for the page's `chosen` one, best first, at `size`:
+    /// the whole search, then the half-size one, which does less work. Who
+    /// chose the half-size search gets the whole one on pictures up to 720p
+    /// only, where it is the better and costs no more than the other does on
+    /// a 1440p one. RIFE on ncnn stands in while TensorRT's engines are not
+    /// ready.
+    fn rifes(&self, chosen: Engine, size: usize) -> Vec<Engine> {
+        let there = |engine: Engine| self.engines.missing(engine).is_none();
+        let (mut whole, mut half) = chosen.pair();
+        if chosen.is_trt() && !there(whole) && !there(half) {
+            (whole, half) = Engine::Rife.pair();
+        }
+        let small = self
+            .picture(chosen, size)
+            .is_some_and(|picture| is_small(picture.width, picture.height));
+        let engines = if chosen.is_half() && !small && there(half) {
+            vec![half]
+        } else {
+            vec![whole, half]
+        };
+        engines
+            .into_iter()
+            .filter(|engine| there(*engine))
+            .collect()
+    }
+
+    /// The steps that may run here, best first, and why the last one that
+    /// may not does not ([`Ladder`]).
+    fn ladder(&self, settings: &SmoothingSettings) -> Ladder {
+        if settings.engine == Engine::Automatic {
+            return self.automatic(settings);
+        }
+        let mut ladder = Ladder::default();
+        let chosen = settings.engine;
+        let sizes = 0..=self.smaller.len();
+        if chosen.is_rife() {
+            for size in sizes.clone() {
+                let below = !ladder.rungs.is_empty();
+                for engine in self.rifes(chosen, size) {
+                    // Past a size that runs, a smaller one is a step down.
+                    if !below || engine.is_half() {
+                        self.climb(settings, &mut ladder, (engine, settings.preset, size));
+                    }
+                }
+            }
+        } else if chosen != Engine::MvTools {
+            self.climb(settings, &mut ladder, (chosen, settings.preset, 0));
+        }
+        // In the place of an engine that is not here MVTools takes the
+        // page's preset; as a step down from one that is, Medium at most.
+        let gone = if chosen.is_rife() {
+            self.rifes(chosen, 0).is_empty()
+        } else {
+            self.engines.missing(chosen).is_some()
+        };
+        let mut best = if chosen == Engine::MvTools || gone {
+            settings.preset
+        } else {
+            settings.preset.min(Preset::Medium)
+        };
+        let before = ladder.rungs.len();
+        for size in sizes {
+            self.climb(settings, &mut ladder, (Engine::MvTools, best, size));
+            if ladder.rungs.len() > before {
+                // MVTools' better presets take longer at 1080p than its Fast
+                // does at 1440p: no step down.
+                best = Preset::Fast;
+            }
+        }
+        ladder
+    }
+
+    /// The steps of [`Engine::Automatic`], in the order of how close the new
+    /// frames came to real ones (`docs/spikes/m18-smoothing.md`, "The
+    /// automatic choice"):
+    ///
+    /// * RIFE with the whole search, at the largest of the profile's sizes
+    ///   that keeps the rate and then the smaller ones;
+    /// * where it does at none, RIFE with the half-size search: before
+    ///   MVTools on a [`large`] picture, and on others only where MVTools'
+    ///   first step would be Fast on such a picture, or there is none;
+    /// * MVTools with the presets of [`Picture::best_mvtools`].
+    ///
+    /// RIFE only where the calibration measured it as fast enough: guessed,
+    /// a graphics card that is not would start each film with dropped
+    /// frames.
+    fn automatic(&self, settings: &SmoothingSettings) -> Ladder {
+        let mut ladder = Ladder::default();
+        let sizes = || 0..=self.smaller.len();
+        for size in sizes() {
+            self.add_rife(settings, &mut ladder, WHOLE_SEARCH, size);
+        }
+        let whole = !ladder.rungs.is_empty();
+        let is_large = |size| {
+            self.picture(Engine::Rife, size)
+                .is_some_and(|picture| large(picture.width, picture.height))
+        };
+        if !whole {
+            for size in sizes().filter(|size| is_large(*size)) {
+                self.add_rife(settings, &mut ladder, HALF_SIZE_SEARCH, size);
+            }
+        }
+        let mvtools = self.best_mvtools(settings);
+        let enough = mvtools
+            .rungs
+            .first()
+            .is_some_and(|rung| is_large(rung.size) || rung.preset > Preset::Fast);
+        if !whole && !enough {
+            for size in sizes().filter(|size| !is_large(*size)) {
+                self.add_rife(settings, &mut ladder, HALF_SIZE_SEARCH, size);
+            }
+        }
+        ladder.rungs.extend(mvtools.rungs);
+        ladder.why = mvtools.why;
+        ladder
+    }
+
+    /// MVTools' steps of [`Facts::automatic`].
+    fn best_mvtools(&self, settings: &SmoothingSettings) -> Ladder {
+        let mut ladder = Ladder::default();
+        for size in 0..=self.smaller.len() {
+            if !self.stands_in(settings, Engine::MvTools, size) {
+                continue;
+            }
+            // What is lighter than a step above is Fast at a smaller size.
+            let presets: &[Preset] = match self.picture(Engine::MvTools, size) {
+                Some(picture) if ladder.rungs.is_empty() => picture.best_mvtools(),
+                _ => &[Preset::Fast],
+            };
+            for preset in presets {
+                let rung = Rung {
+                    engine: Engine::MvTools,
+                    preset: *preset,
+                    size,
+                };
+                match self.refusal(settings, rung) {
+                    None => ladder.rungs.push(rung),
+                    Some(why) => ladder.why = why,
+                }
+            }
+        }
+        ladder
+    }
+
+    /// Adds the first of `engines` that is known to keep the rate at `size`.
+    /// RIFE on ncnn stands in where TensorRT's engine is not ready, or takes
+    /// no picture of that size.
+    fn add_rife(
+        &self,
+        settings: &SmoothingSettings,
+        ladder: &mut Ladder,
+        engines: [Engine; 2],
+        size: usize,
+    ) {
+        let rung = engines
+            .into_iter()
+            .filter(|engine| self.stands_in(settings, *engine, size))
+            .flat_map(|engine| {
+                RIFE_PRESETS.map(|preset| Rung {
+                    engine,
+                    preset,
+                    size,
+                })
+            })
+            .find(|rung| self.unmeasured(settings, *rung).is_none());
+        ladder.rungs.extend(rung);
+    }
+
+    /// [`Facts::refusal`], which also takes an engine the calibration has not
+    /// measured for refused.
+    fn unmeasured(&self, settings: &SmoothingSettings, rung: Rung) -> Option<&'static str> {
+        self.refusal(settings, rung).or_else(|| {
+            let known = self
+                .fitting(rung.size)
+                .is_some_and(|fitting| fitting.knows(rung.engine));
+            (!known).then_some("not calibrated yet")
+        })
+    }
+
+    /// Why [`Engine::Automatic`] runs `engine` on `picture`, for the settings
+    /// window: what keeps RIFE's whole search from the next larger picture,
+    /// or from any.
+    fn automatic_reason(
+        &self,
+        settings: &SmoothingSettings,
+        engine: Engine,
+        picture: Picture,
+    ) -> String {
+        const BEST: &str = "RIFE's new frames come closest to real ones";
+        let whole = engine.is_rife() && !engine.is_half();
+        let runs = |size: &usize| self.picture(engine, *size) == Some(picture);
+        let size = if whole {
+            // The profile leaves sizes out: a 1440p screen's next smaller
+            // picture is the second of `smaller`.
+            let Some(larger) = (0..=self.smaller.len())
+                .take_while(|size| !runs(size))
+                .filter(|size| self.picture(engine, *size).is_some())
+                .last()
+            else {
+                return format!("{BEST}, and it keeps the rate here");
+            };
+            larger
+        } else {
+            (0..=self.smaller.len())
+                .rev()
+                .find(|size| {
+                    WHOLE_SEARCH
+                        .into_iter()
+                        .any(|rife| self.stands_in(settings, rife, *size))
+                })
+                .unwrap_or(0)
+        };
+        let why = self.no_whole_search(settings, size);
+        if whole {
+            format!("{BEST}; {why}")
+        } else if engine.is_rife() {
+            format!("{BEST}; with the whole search {why}")
+        } else {
+            format!("RIFE would come closer to real frames, but {why}")
+        }
+    }
+
+    /// Why RIFE's whole search does not run at `size`.
+    fn no_whole_search(&self, settings: &SmoothingSettings, size: usize) -> String {
+        let here = WHOLE_SEARCH
+            .into_iter()
+            .filter(|engine| self.engines.missing(*engine).is_none());
+        // One preset that may run is enough; what does was left for dropped
+        // frames or the power budget, which the notice and the log told.
+        let whys: Vec<_> = here
+            .map(|engine| {
+                let why = RIFE_PRESETS
+                    .map(|preset| {
+                        self.unmeasured(
+                            settings,
+                            Rung {
+                                engine,
+                                preset,
+                                size,
+                            },
+                        )
+                    })
+                    .into_iter()
+                    .reduce(Option::and)
+                    .flatten();
+                let takes = self.picture(engine, size).is_some_and(|picture| {
+                    crate::calibration::takes(engine, picture.width, picture.height)
+                });
+                (why, takes)
+            })
+            .collect();
+        let at = self
+            .picture(Engine::Rife, size)
+            .map(|picture| format!("at {}x{}", picture.width, picture.height))
+            .unwrap_or_default();
+        if whys.iter().any(|(why, _)| why.is_none()) {
+            format!("{at} it dropped frames or gave way to the power budget")
+        } else if whys.contains(&(Some(TOO_SLOW), true)) {
+            format!("{at} it does not keep the rate here")
+        } else if whys.contains(&(Some(TOO_SLOW), false)) {
+            let (width, height) = TRT_LARGEST;
+            format!("TensorRT takes pictures up to {width}x{height}")
+        } else {
+            let why = whys.into_iter().find_map(|(why, _)| why);
+            let missing = self.engines.missing(Engine::Rife);
+            format!("it cannot run: {}", why.or(missing).unwrap_or_default())
+        }
+    }
+
+    /// What the calibration says of the picture at `size`.
+    fn fitting(&self, size: usize) -> Option<crate::calibration::Fitting> {
+        match size.checked_sub(1) {
+            None => self.fitting,
+            Some(smaller) => self
+                .smaller
+                .get(smaller)
+                .copied()
+                .flatten()
+                .and_then(|smaller| smaller.fitting),
+        }
+    }
+
+    /// Whether `engine` may work at `size`: a smaller one is for what the
+    /// calibration found too slow at the first; one it did not measure, or
+    /// higher than the page allows, has no business there.
+    fn stands_in(&self, settings: &SmoothingSettings, engine: Engine, size: usize) -> bool {
+        let first = Rung {
+            engine,
+            preset: Preset::Fast,
+            size: 0,
+        };
+        size == 0
+            || (self.picture(engine, size).is_some()
+                && self
+                    .refusal(settings, first)
+                    .is_none_or(|why| why == TOO_SLOW))
+    }
+
+    /// Adds `engine`'s steps at `size` to the ladder, from the preset `best`
+    /// down to Fast.
+    fn climb(
+        &self,
+        settings: &SmoothingSettings,
+        ladder: &mut Ladder,
+        (engine, best, size): (Engine, Preset, usize),
+    ) {
+        let rung = |preset| Rung {
+            engine,
+            preset,
+            size,
+        };
+        if !self.stands_in(settings, engine, size) {
+            return;
+        }
+        for preset in Preset::ALL.into_iter().rev().filter(|step| *step <= best) {
+            match self.refusal(settings, rung(preset)) {
+                None => ladder.rungs.push(rung(preset)),
+                Some(why) => ladder.why = why,
+            }
+        }
+    }
+}
+
+/// One step of the plan: an engine, its preset and which of the sizes it
+/// works on ([`Facts::picture`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Rung {
+    engine: Engine,
+    preset: Preset,
+    size: usize,
+}
+
+/// The steps the plan can take ([`Facts::ladder`]).
+#[derive(Debug, Default)]
+struct Ladder {
+    rungs: Vec<Rung>,
+    /// Why the last step that may not run does not: the plan's reason for
+    /// Blend when none may.
+    why: &'static str,
+}
+
+/// RIFE's engines for [`Facts::automatic`], the faster first: the same
+/// frames, on TensorRT and on ncnn.
+const WHOLE_SEARCH: [Engine; 2] = [Engine::RifeTrt, Engine::Rife];
+const HALF_SIZE_SEARCH: [Engine; 2] = [Engine::RifeTrtHalf, Engine::RifeHalf];
+
+/// RIFE's presets for [`Facts::automatic`]: they make the same frames with
+/// fewer or more of the graphics card's threads. Medium, and another where
+/// only that keeps the rate: on a card with little memory it can be Fast.
+const RIFE_PRESETS: [Preset; 3] = [Preset::Medium, Preset::Quality, Preset::Fast];
+
+/// Whether a picture gets RIFE's whole search whichever is chosen: up to
+/// 720p, where the half-size one is the least exact and saves the least.
+fn is_small(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) <= 1280 * 720
 }
 
 /// The picture an engine works on.
@@ -473,8 +1086,25 @@ pub struct Picture {
     /// The size is not the video's own: RVP's filters or the screen
     /// changed it.
     pub resized: bool,
-    /// It is made smaller for the screen first.
+    /// It is made smaller for the engine first.
     pub fit: Option<Fit>,
+}
+
+impl Picture {
+    /// MVTools' presets for it, the one whose new frames came closest to
+    /// real ones first (`docs/spikes/m18-smoothing.md`, "The automatic
+    /// choice"). Quality adds nothing to Medium up to 1080p; above, Medium
+    /// searches as Fast does and is no better, and at 2160p Quality is not
+    /// either.
+    fn best_mvtools(self) -> &'static [Preset] {
+        if !large(self.width, self.height) {
+            &[Preset::Medium, Preset::Fast]
+        } else if u64::from(self.width) * u64::from(self.height) <= 2560 * 1440 {
+            &[Preset::Quality, Preset::Fast]
+        } else {
+            &[Preset::Fast]
+        }
+    }
 }
 
 /// Whether a picture is larger than 1080p, by its lines or its pixels (a
@@ -488,7 +1118,8 @@ pub fn large(width: u32, height: u32) -> bool {
     height > 1080 || u64::from(width) * u64::from(height) > 1920 * 1080
 }
 
-/// The motion-compensated engines this machine has.
+/// The motion-compensated engines this machine has, without those the
+/// calibration found not to run.
 // One flag an engine: a set would hide which engine each test sets.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -497,11 +1128,34 @@ pub struct Engines {
     pub mvtools: bool,
     /// RIFE's plugin and model next to the runtime.
     pub rife: bool,
+    /// The same with the half-size search's model (`crate::rife_half`).
+    pub rife_half: bool,
     /// libmpv's FFmpeg has `fruc_vulkan`.
     pub fruc: bool,
     /// RIFE (TensorRT) is installed, and the calibration built and
     /// measured its engine for this card.
     pub rife_trt: bool,
+    /// The same for its half-size search.
+    pub rife_trt_half: bool,
+}
+
+impl Engines {
+    /// Why this machine cannot run `engine` at all (`None`: it can).
+    fn missing(self, engine: Engine) -> Option<&'static str> {
+        let (there, why) = match engine {
+            Engine::Automatic | Engine::Blend => (true, ""),
+            Engine::MvTools => (self.mvtools, "MVTools is missing or did not run here"),
+            Engine::Rife => (self.rife, "RIFE is missing or did not run here"),
+            Engine::RifeHalf => (self.rife_half, "it is missing or did not run here"),
+            Engine::RifeTrt => (self.rife_trt, "TensorRT's engine is not ready here"),
+            Engine::RifeTrtHalf => (self.rife_trt_half, "TensorRT's engine is not ready here"),
+            Engine::FrucVulkan => (
+                self.fruc,
+                "it needs the Vulkan renderer and an RTX 30 card or later",
+            ),
+        };
+        (!there).then_some(why)
+    }
 }
 
 /// The GPU power budget's smoothing steps that are taken.
@@ -517,6 +1171,9 @@ pub struct Lightened {
     /// played (`App::smoothing_watch`): a lighter preset, then RIFE or
     /// `fruc_vulkan` give way to MVTools, then Blend.
     pub dropped: u8,
+    /// Such steps taken while the lighter step was: with RIFE that one goes
+    /// to MVTools, whose drops say nothing of RIFE once it is given back.
+    pub below: u8,
 }
 
 /// What runs for the file that plays.
@@ -657,100 +1314,126 @@ pub fn plan(settings: &SmoothingSettings, facts: &Facts, lightened: Lightened) -
     if lightened.blend {
         return Plan::Blend("the GPU power budget");
     }
-    let mut engine = match settings.engine {
-        Engine::FrucVulkan if !facts.engines.fruc => Engine::MvTools,
-        // RIFE on ncnn stands in while TensorRT's engine is not ready.
-        Engine::RifeTrt if !facts.engines.rife_trt && facts.engines.rife => Engine::Rife,
-        Engine::RifeTrt if !facts.engines.rife_trt => Engine::MvTools,
-        Engine::Rife if !facts.engines.rife => Engine::MvTools,
-        engine => engine,
-    };
-    let mut preset = settings.preset;
     // The calibration's start: the first step that keeps the rate with
-    // room (each step that does not is passed over, here and below), or
-    // why the last one, MVTools Fast, does not run.
-    let fit = |mut step: (Engine, Preset)| {
-        while let Some(why) = facts.refusal(settings, step.0, step.1) {
-            step = step_down(step.0, step.1, settings.preset).ok_or(why)?;
-        }
-        Ok(step)
+    // room, or why the last one, MVTools Fast, does not run.
+    let ladder = facts.ladder(settings);
+    let Some(first) = ladder.rungs.first().copied() else {
+        return Plan::Blend(ladder.why);
     };
-    (engine, preset) = match fit((engine, preset)) {
-        Ok(start) => start,
-        Err(why) => return Plan::Blend(why),
-    };
-    if lightened.lighter {
-        if engine.is_rife() {
-            engine = Engine::MvTools;
+    let rife = first.engine.is_rife();
+    let lighter = ladder.rungs.iter().position(|rung| {
+        if rife {
+            rung.engine == Engine::MvTools
         } else {
-            preset = preset.lighter();
+            rung.engine != first.engine || rung.preset <= first.preset.lighter()
         }
-        let Ok(lighter) = fit((engine, preset)) else {
-            return Plan::Blend("the GPU power budget");
-        };
-        (engine, preset) = lighter;
-    }
-    for _ in 0..lightened.dropped {
-        let lighter = step_down(engine, preset, settings.preset);
-        let Some(Ok(lighter)) = lighter.map(fit) else {
-            return Plan::Blend("frames were dropped");
-        };
-        (engine, preset) = lighter;
-    }
+    });
+    let (dropped, below) = (usize::from(lightened.dropped), usize::from(lightened.below));
+    let at = match (lightened.lighter, lighter) {
+        (true, None) => return Plan::Blend("the GPU power budget"),
+        (true, Some(lighter)) if rife => lighter.max(dropped) + below,
+        (true, Some(lighter)) => lighter + dropped + below,
+        (false, Some(mvtools)) if rife && dropped < mvtools => dropped,
+        (false, _) => dropped + below,
+    };
+    let step = ladder.rungs.get(at);
+    let Some((rung, picture)) =
+        step.and_then(|rung| Some((*rung, facts.picture(rung.engine, rung.size)?)))
+    else {
+        return Plan::Blend("frames were dropped");
+    };
     Plan::Filter {
-        engine,
-        preset,
+        engine: rung.engine,
+        preset: rung.preset,
         rate,
-        picture: facts.picture(engine),
+        picture,
     }
 }
 
-/// Whether the GPU budget's lighter step changes a filter of `engine` at
-/// `preset`, as [`plan`] takes it: RIFE, on Vulkan or TensorRT, gives way
-/// to MVTools, the others take a lighter preset down to Fast. With RIFE
-/// (TensorRT) at Fast the budget took the step for none and went on to
-/// Blend (the Linux audit's M11).
-fn lighter_changes(engine: Engine, preset: Preset) -> bool {
-    engine.is_rife() || preset != Preset::Fast
-}
-
-/// One step down the plan's ladder from `engine` at `preset`: a lighter
-/// preset down to Fast, then MVTools at the `wanted` preset but at most
-/// Medium (RIFE and `fruc_vulkan` give way), then nothing (Blend).
+/// Why `plan` runs something else than the page's engine at the size the
+/// profile starts from, for the settings window (`None`: it does run it, or
+/// the plan's own text says why).
 #[must_use]
-fn step_down(engine: Engine, preset: Preset, wanted: Preset) -> Option<(Engine, Preset)> {
-    if preset != Preset::Fast {
-        Some((engine, preset.lighter()))
-    } else if engine != Engine::MvTools {
-        Some((Engine::MvTools, wanted.min(Preset::Medium)))
-    } else {
-        None
+pub fn instead(settings: &SmoothingSettings, facts: &Facts, plan: &Plan) -> Option<String> {
+    let Plan::Filter {
+        engine, picture, ..
+    } = plan
+    else {
+        return None;
+    };
+    if settings.engine == Engine::Automatic {
+        return Some(facts.automatic_reason(settings, *engine, *picture));
     }
-}
-
-/// The steps of dropped frames ([`Lightened::dropped`]) beyond
-/// `lightened`'s that take the plan past `engine`, as [`plan`] takes them
-/// (passing over what the calibration says cannot keep the rate); at most
-/// eight.
-#[must_use]
-pub fn steps_past(
-    settings: &SmoothingSettings,
-    facts: &Facts,
-    lightened: Lightened,
-    engine: Engine,
-) -> u8 {
-    (1..=8)
-        .find(|steps| {
-            let further = Lightened {
-                dropped: lightened.dropped.saturating_add(*steps),
-                ..lightened
-            };
-            !matches!(
-                plan(settings, facts, further),
-                Plan::Filter { engine: running, .. } if running == engine
+    let chosen = settings.engine;
+    let wanted = facts.picture(chosen, 0)?;
+    if (*engine, *picture) == (chosen, wanted) {
+        return None;
+    }
+    if chosen.is_half() && *engine == chosen.pair().0 && is_small(picture.width, picture.height) {
+        return Some("pictures up to 720p get the whole search".to_owned());
+    }
+    // The lightest preset says whether any runs there: one that does was
+    // left for dropped frames or the power budget, which the notice and the
+    // log told.
+    let why = Preset::ALL
+        .into_iter()
+        .map(|preset| {
+            facts.refusal(
+                settings,
+                Rung {
+                    engine: chosen,
+                    preset,
+                    size: 0,
+                },
             )
         })
-        .unwrap_or(8)
+        .reduce(Option::and)??;
+    let takes = crate::calibration::takes(chosen, wanted.width, wanted.height);
+    Some(if why == TOO_SLOW && !takes {
+        let (width, height) = TRT_LARGEST;
+        format!("{} takes pictures up to {width}x{height}", chosen.text())
+    } else if why == TOO_SLOW {
+        format!(
+            "{} does not keep the rate here at {}x{}",
+            chosen.text(),
+            wanted.width,
+            wanted.height
+        )
+    } else {
+        format!("{}: {why}", chosen.text())
+    })
+}
+
+impl Lightened {
+    /// With `steps` more for dropped frames.
+    #[must_use]
+    pub fn stepped(self, steps: u8) -> Self {
+        let (dropped, below) = if self.lighter {
+            (self.dropped, self.below.saturating_add(steps))
+        } else {
+            (self.dropped.saturating_add(steps), self.below)
+        };
+        Self {
+            dropped,
+            below,
+            ..self
+        }
+    }
+}
+
+/// The steps of dropped frames ([`Lightened::stepped`]) that take the plan
+/// past its engine at its picture's size, as [`plan`] takes them; at most
+/// twelve.
+#[must_use]
+pub fn steps_past(settings: &SmoothingSettings, facts: &Facts, lightened: Lightened) -> u8 {
+    let at = |steps: u8| match plan(settings, facts, lightened.stepped(steps)) {
+        Plan::Filter {
+            engine, picture, ..
+        } => Some((engine, picture)),
+        _ => None,
+    };
+    let running = at(0);
+    (1..=12).find(|steps| at(*steps) != running).unwrap_or(12)
 }
 
 /// What a script and its filter are made for.
@@ -910,6 +1593,9 @@ pub struct Parts<'a> {
     /// The calibration's moving picture takes the place of the video's
     /// ([`CALIBRATION_PICTURE`]).
     pub calibration: bool,
+    /// Where the script asks for a TensorRT engine that is not built
+    /// (`crate::tensorrt::build_engine`; none: it only fails).
+    pub request: Option<&'a Path>,
 }
 
 /// The calibration's picture, a part of its script: 10 bits, a texture with
@@ -923,12 +1609,18 @@ pub const CALIBRATION_PICTURE: &str = include_str!("calibration_picture.py");
 pub struct Files<'a> {
     /// RIFE's ncnn plugin and model.
     pub rife: Option<(&'a Path, &'a Path)>,
+    /// The model with the half-size search for the same plugin
+    /// (`crate::rife_half::make_ncnn`).
+    pub rife_half: Option<&'a Path>,
     /// MVTools' plugin where the runtime does not load it itself.
     pub mvtools: Option<&'a Path>,
     /// RIFE (TensorRT): the install folder (`crate::tensorrt`: `vstrt.dll`
     /// and NVIDIA's libraries next to it) and vs-mlrt's `vsmlrt.py` in the
     /// package.
     pub tensorrt: Option<(&'a Path, &'a Path)>,
+    /// The models folder of its half-size search
+    /// (`crate::rife_half::make_trt`).
+    pub tensorrt_half: Option<&'a Path>,
 }
 
 /// The clip RIFE's scripts convert to RGB: its frames without the mark of
@@ -938,6 +1630,71 @@ pub struct Files<'a> {
 /// failed, and mpv played on without it.
 const PROGRESSIVE: &str = "core.std.SetFieldBased(clip, 0)";
 
+/// The lines that name RIFE's `model` for Windows in ASCII as `model`. The
+/// plugin looks for the model by the bytes of its path, which Windows reads
+/// in the system's code page: under a folder with other letters, such as an
+/// account's name, it was not found ("failed to load model", the test VM,
+/// 2026-12-31). That folder's short name has none. The model's own name
+/// stays: the plugin knows RIFE's version by it.
+fn short_folder(model: &Path) -> String {
+    format!(
+        "import ctypes, os\n\
+         folder, name = os.path.split({})\n\
+         short = ctypes.create_unicode_buffer(1024)\n\
+         if ctypes.windll.kernel32.GetShortPathNameW(folder, short, 1024):\n    \
+         folder = short.value\n\
+         model = os.path.join(folder, name)\n",
+        python_path(model)
+    )
+}
+
+/// RIFE v4.6 on ncnn; the presets are its GPU threads (1, 2 and 4). The
+/// plugin fills the frames up to multiples of 32 itself; the half-size
+/// search wants [`crate::rife_half::MULTIPLE`].
+fn rife_script(text: &mut String, work: &Work, plugin: &Path, model: &Path) {
+    let threads = match work.preset {
+        Preset::Fast => 1,
+        Preset::Medium => 2,
+        Preset::Quality => 4,
+    };
+    let _ = write!(
+        text,
+        "core.std.LoadPlugin({plugin})\n\
+         matrix = '709' if clip.height > 576 else '170m'\n\
+         rgb = core.resize.Bicubic({PROGRESSIVE}, format=vs.RGBS, matrix_in_s=matrix)\n",
+        plugin = python_path(plugin),
+    );
+    let half = work.engine.is_half();
+    if half {
+        let _ = write!(
+            text,
+            "more = (-clip.width % {multiple}, -clip.height % {multiple})\n\
+             if any(more):\n    \
+             rgb = core.std.AddBorders(rgb, right=more[0], bottom=more[1])\n",
+            multiple = crate::rife_half::MULTIPLE,
+        );
+    }
+    let model = if cfg!(windows) && !model.to_string_lossy().is_ascii() {
+        text.push_str(&short_folder(model));
+        "model".to_owned()
+    } else {
+        python_path(model)
+    };
+    let _ = writeln!(
+        text,
+        "rgb = core.rife.RIFE(rgb, model_path={model}, fps_num={num}, fps_den={den}, \
+         gpu_thread={threads})",
+        num = work.rate.0,
+        den = work.rate.1,
+    );
+    if half {
+        text.push_str(
+            "if any(more):\n    rgb = core.std.Crop(rgb, right=more[0], bottom=more[1])\n",
+        );
+    }
+    text.push_str("clip = core.resize.Bicubic(rgb, format=clip.format.id, matrix_s=matrix)\n");
+}
+
 /// The shapes of RIFE (TensorRT)'s engine, as SVP builds its own: one
 /// engine for every picture from 128x128 to [`TRT_LARGEST`], fastest at
 /// 1920x1088.
@@ -945,42 +1702,108 @@ pub const TRT_LARGEST: (u32, u32) = (2560, 1440);
 
 /// RIFE v4.6 through vs-mlrt's TensorRT backend (fp16, frames padded to
 /// multiples of 32 and cropped back, 1080 to 1088): `vsmlrt.RIFE` with the
-/// rate's ratio, its engine in the install folder's `engines` (built by
-/// `trtexec` the first time, two minutes on the host's RTX 30-series card); the
-/// presets are its CUDA streams (1, 2 and 3).
-fn rife_trt_script(text: &mut String, work: &Work, folder: &Path, scripts: &Path) {
+/// rate's ratio, its engine in the install folder's `engines`; the presets
+/// are its CUDA streams (1, 2 and 3).
+///
+/// vs-mlrt runs `trtexec` out of the script for an engine that is not
+/// there, two minutes on the host's RTX 30-series card, and `VapourSynth`
+/// evaluates one script at a time in a process: a film opened meanwhile
+/// stood still, and the window with it. So the script fails instead, and
+/// writes the command into `request` for RVP to run
+/// (`crate::tensorrt::build_engine`).
+///
+/// `half` is the models folder of the half-size search: `vsmlrt.py` looks
+/// for its models in one folder for the whole module, and every script of
+/// the process shares Python's modules, so that search has a copy of the
+/// module of its own. Its frames are padded to multiples of 64, and its
+/// engine takes as much more. Engines are named by their model's checksum.
+fn rife_trt_script(
+    text: &mut String,
+    work: &Work,
+    folder: &Path,
+    scripts: &Path,
+    half: Option<&Path>,
+    request: Option<&Path>,
+) {
     let (source, rate) = (work.source, work.rate);
     let streams = match work.preset {
         Preset::Fast => 1,
         Preset::Medium => 2,
         Preset::Quality => 3,
     };
+    let multiple = if half.is_some() {
+        crate::rife_half::MULTIPLE
+    } else {
+        32
+    };
     let _ = write!(
         text,
-        "import sys\n\
+        "import json\n\
+         import sys\n\
+         import types\n\
          from fractions import Fraction\n\
-         core.std.LoadPlugin({vstrt})\n\
-         if {scripts} not in sys.path:\n    sys.path.insert(0, {scripts})\n\
-         import vsmlrt\n\
-         matrix = '709' if clip.height > 576 else '170m'\n\
+         core.std.LoadPlugin({vstrt})\n",
+        vstrt = python_path(&folder.join(crate::tensorrt::VSTRT)),
+    );
+    let _ = if let Some(models) = half {
+        write!(
+            text,
+            "import importlib.util\n\
+             vsmlrt = sys.modules.get('rvp_vsmlrt_half')\n\
+             if vsmlrt is None:\n    \
+             spec = importlib.util.spec_from_file_location('rvp_vsmlrt_half', {module})\n    \
+             vsmlrt = importlib.util.module_from_spec(spec)\n    \
+             sys.modules['rvp_vsmlrt_half'] = vsmlrt\n    \
+             try:\n        \
+             spec.loader.exec_module(vsmlrt)\n    \
+             except BaseException:\n        \
+             del sys.modules['rvp_vsmlrt_half']\n        \
+             raise\n\
+             vsmlrt.models_path = {models}\n",
+            module = python_path(&scripts.join("vsmlrt.py")),
+            models = python_path(models),
+        )
+    } else {
+        write!(
+            text,
+            "if {scripts} not in sys.path:\n    sys.path.insert(0, {scripts})\n\
+             import vsmlrt\n",
+            scripts = python_path(scripts),
+        )
+    };
+    let _ = write!(
+        text,
+        "matrix = '709' if clip.height > 576 else '170m'\n\
          width, height = clip.width, clip.height\n\
-         padded = ((width + 31) // 32 * 32, (height + 31) // 32 * 32)\n\
+         padded = ((width + {rest}) // {multiple} * {multiple}, \
+         (height + {rest}) // {multiple} * {multiple})\n\
          rgb = core.resize.Bicubic({PROGRESSIVE}, format=vs.RGBH, matrix_in_s=matrix)\n\
          if padded != (width, height):\n    \
          rgb = core.std.AddBorders(rgb, right=padded[0] - width, bottom=padded[1] - height)\n\
          backend = vsmlrt.Backend.TRT(fp16=True, device_id=0, num_streams={streams}, \
          static_shape=False, min_shapes=(128, 128), opt_shapes=(1920, 1088), \
          max_shapes=({largest_w}, {largest_h}), output_format=1, engine_folder={engines})\n\
+         def ask(args, env=None, **rest):\n    \
+         request = {request}\n    \
+         if request:\n        \
+         with open(request, 'w', encoding='utf-8') as file:\n            \
+         json.dump({{'args': args, 'env': env}}, file)\n    \
+         raise RuntimeError('the engine is not built')\n\
+         kept = vsmlrt.subprocess\n\
+         vsmlrt.subprocess = types.SimpleNamespace(run=ask)\n\
+         try:\n    \
          rgb = vsmlrt.RIFE(rgb, multi=Fraction({num}, {den}), model=vsmlrt.RIFEModel.v4_6, \
          backend=backend, video_player=True)\n\
+         finally:\n    \
+         vsmlrt.subprocess = kept\n\
          if padded != (width, height):\n    \
          rgb = core.std.Crop(rgb, right=padded[0] - width, bottom=padded[1] - height)\n\
          clip = core.resize.Bicubic(rgb, format=clip.format.id, matrix_s=matrix)\n",
-        vstrt = python_path(&folder.join(crate::tensorrt::VSTRT)),
-        scripts = python_path(scripts),
+        rest = multiple - 1,
         engines = python_path(&folder.join("engines")),
-        largest_w = TRT_LARGEST.0,
-        largest_h = TRT_LARGEST.1,
+        largest_w = TRT_LARGEST.0.next_multiple_of(multiple),
+        largest_h = TRT_LARGEST.1.next_multiple_of(multiple),
+        request = request.map_or_else(|| "None".to_owned(), python_path),
         num = rate.0 * source.1,
         den = rate.1 * source.0,
     );
@@ -1211,27 +2034,19 @@ pub fn script(work: &Work, files: &Files<'_>, parts: &Parts<'_>) -> String {
         text.push_str(CALIBRATION_PICTURE);
     }
     text.push_str("src = clip\n");
-    if let (Engine::RifeTrt, Some((folder, scripts))) = (work.engine, files.tensorrt) {
-        rife_trt_script(&mut text, work, folder, scripts);
-    } else if let (Engine::Rife, Some((plugin, model))) = (work.engine, files.rife) {
-        let threads = match preset {
-            Preset::Fast => 1,
-            Preset::Medium => 2,
-            Preset::Quality => 4,
-        };
-        let _ = write!(
-            text,
-            "core.std.LoadPlugin({plugin})\n\
-                 matrix = '709' if clip.height > 576 else '170m'\n\
-                 rgb = core.resize.Bicubic({PROGRESSIVE}, format=vs.RGBS, matrix_in_s=matrix)\n\
-                 rgb = core.rife.RIFE(rgb, model_path={model}, fps_num={num}, fps_den={den}, \
-                 gpu_thread={threads})\n\
-                 clip = core.resize.Bicubic(rgb, format=clip.format.id, matrix_s=matrix)\n",
-            plugin = python_path(plugin),
-            model = python_path(model),
-            num = rate.0,
-            den = rate.1,
-        );
+    let half = work.engine.is_half();
+    if let Some((folder, scripts)) = files.tensorrt
+        && work.engine.is_trt()
+        && files.tensorrt_half.is_some() >= half
+    {
+        let models = files.tensorrt_half.filter(|_| half);
+        rife_trt_script(&mut text, work, folder, scripts, models, parts.request);
+    } else if let Some((plugin, model)) = files.rife
+        && matches!(work.engine, Engine::Rife | Engine::RifeHalf)
+        && files.rife_half.is_some() >= half
+    {
+        let model = files.rife_half.filter(|_| half).unwrap_or(model);
+        rife_script(&mut text, work, plugin, model);
     } else {
         if let Some(plugin) = files.mvtools {
             let _ = writeln!(
@@ -1407,6 +2222,15 @@ impl Runtime {
     }
 }
 
+/// Where the half-size search's models are (`crate::rife_half`).
+#[derive(Debug, Default)]
+pub(crate) struct HalfModels {
+    pub(crate) ncnn: Option<PathBuf>,
+    pub(crate) trt: Option<PathBuf>,
+    /// Those that could not be made: not tried again in this session.
+    failed: std::collections::BTreeSet<Engine>,
+}
+
 /// The smoothing's state in the [`App`].
 #[derive(Debug, Default)]
 pub(crate) struct Smoothing {
@@ -1439,13 +2263,18 @@ pub(crate) struct Smoothing {
     /// when that ends).
     pub(crate) svp_hold: bool,
     /// Steps the output's dropped frames took for this file
-    /// ([`Lightened::dropped`]).
+    /// ([`Lightened::dropped`]), and those taken while the budget's lighter
+    /// step was ([`Lightened::below`]).
     dropped: u8,
+    below: u8,
     /// The engines whose filter raised the rate in this file: a dip after
     /// a seek or a lighter step leaves them in.
     ran: std::collections::BTreeSet<Engine>,
     /// Engines left out for the session that have no flag of their own.
     pub(crate) left_out: std::collections::BTreeSet<Engine>,
+    /// The half-size search's models, once made
+    /// (`App::make_half_models`).
+    pub(crate) half: HalfModels,
     /// The share of the processors other programs took over the last
     /// second (0 to 1; `App::set_processors`), and at the last step down.
     busy: Option<f64>,
@@ -1471,9 +2300,17 @@ impl Smoothing {
         }
     }
 
+    /// The steps down that dropped frames took are counted anew: they stand
+    /// for places on the plan's ladder, and that one is another now.
+    pub(crate) fn forget_steps(&mut self) {
+        self.dropped = 0;
+        self.below = 0;
+        self.busy_at_step = None;
+    }
+
     /// A file started: the drops of the last one count no longer.
     pub(crate) fn file_started(&mut self) {
-        self.dropped = 0;
+        self.forget_steps();
         self.ran.clear();
         self.watch = FilterWatch::default();
         self.lag = LagWatch::default();
@@ -1786,6 +2623,8 @@ pub enum SmoothingCommand {
     Toggle,
     Engine(Engine),
     Preset(Preset),
+    /// How large a picture it works on.
+    Profile(Profile),
     /// The display's rate (`true`) or twice the video's.
     DisplayRate(bool),
 }
@@ -1794,6 +2633,52 @@ impl App {
     /// What the plan knows about the file that plays and this machine.
     fn smoothing_facts(&self) -> Facts {
         self.facts_for(false)
+    }
+
+    /// Makes the half-size search's models where RIFE is, or looks whether
+    /// they are whole (once in a process, some tens of milliseconds): before
+    /// the calibration asks for them, or the plan with RIFE chosen.
+    pub(crate) fn make_half_models(&mut self) {
+        let folder = self.state_dir().join("vapoursynth").join("rife-half");
+        let installation = self.tensorrt_installed().then(|| self.tensorrt_folder());
+        let smoothing = &mut self.smoothing;
+        let half = &mut smoothing.half;
+        let report = |engine: Engine, error: &str| {
+            crate::log::report(
+                crate::log::Level::Warning,
+                &format!("smoothing: no {}: {error}", engine.text()),
+            );
+            engine
+        };
+        if half.ncnn.is_none()
+            && !half.failed.contains(&Engine::RifeHalf)
+            && let Some((_, model)) = smoothing.runtime.rife_files()
+        {
+            match crate::rife_half::make_ncnn(model, &folder) {
+                Ok(model) => half.ncnn = Some(model),
+                Err(error) => {
+                    half.failed.insert(report(Engine::RifeHalf, &error));
+                }
+            }
+        }
+        if half.trt.is_none()
+            && !half.failed.contains(&Engine::RifeTrtHalf)
+            && let Some(installation) = installation
+        {
+            match crate::rife_half::make_trt(&installation) {
+                Ok(models) => half.trt = Some(models),
+                Err(error) => {
+                    half.failed.insert(report(Engine::RifeTrtHalf, &error));
+                }
+            }
+        }
+    }
+
+    /// Whether RIFE on ncnn has its half-size search here.
+    pub(crate) fn has_rife_half(&self) -> bool {
+        self.smoothing.runtime.rife.is_some()
+            && self.smoothing.half.ncnn.is_some()
+            && !self.smoothing.left_out.contains(&Engine::RifeHalf)
     }
 
     /// [`App::smoothing_facts`], or with `recorded` the ones for Record
@@ -1805,9 +2690,10 @@ impl App {
         // (`App::smoothing_preloaded`).
         let preloaded = self.smoothing.held.and_then(|held| held.video);
         let shape = self.smoothing_shape(preloaded);
-        let fit = shape
+        let sizes = shape
             .filter(|_| !recorded)
-            .and_then(|(_, shape)| self.smoothing_fit(shape, preloaded));
+            .map(|(_, shape)| self.smoothing_sizes(shape, preloaded))
+            .unwrap_or_default();
         let (decoded, width, height) = shape.map_or(((0, 0), 0, 0), |(decoded, shape)| {
             (decoded, shape.width, shape.height)
         });
@@ -1818,14 +2704,15 @@ impl App {
             .or(preloaded.map(|video| video.fps))
             .unwrap_or(0.0);
         let display_fps = self.picture.screen.refresh;
-        // What the engines the calibration measures get.
-        let (worked_width, worked_height) =
-            fit.map_or((width, height), |fit| (fit.width, fit.height));
+        // What the calibration says of the sizes its engines may get.
+        let fitting =
+            |width, height| self.calibration_fitting(width, height, source_fps, display_fps);
+        let runs = |engine| !self.calibration_failed(engine);
         Facts {
             width,
             height,
             resized: (width, height) != decoded,
-            fit,
+            fit: sizes.first,
             source_fps,
             display_fps,
             svp_attached: self
@@ -1835,15 +2722,26 @@ impl App {
             svp_waiting: self.svp.holds_smoothing(),
             script_slot: vs.enabled && vs.script.is_some() && !self.gpu_step_taken(Step::Script),
             engines: Engines {
-                mvtools: self.smoothing.runtime.mvtools,
-                rife: self.smoothing.runtime.rife.is_some(),
+                mvtools: self.smoothing.runtime.mvtools && runs(Engine::MvTools),
+                rife: self.smoothing.runtime.rife.is_some() && runs(Engine::Rife),
+                rife_half: self.has_rife_half() && runs(Engine::RifeHalf),
                 // Its frames stay on the Vulkan device of mpv's output.
                 fruc: self.smoothing.fruc
                     && !recorded
                     && self.running_renderer == crate::render::Renderer::Vulkan,
-                rife_trt: self.rife_trt_ready(),
+                rife_trt: self.trt_ready(Engine::RifeTrt),
+                rife_trt_half: self.trt_ready(Engine::RifeTrtHalf),
             },
-            fitting: self.calibration_fitting(worked_width, worked_height, source_fps, display_fps),
+            fitting: sizes.first.map_or_else(
+                || fitting(width, height),
+                |fit| fitting(fit.width, fit.height),
+            ),
+            smaller: sizes.smaller.map(|fit| {
+                fit.map(|fit| Smaller {
+                    fit,
+                    fitting: fitting(fit.width, fit.height),
+                })
+            }),
         }
     }
 
@@ -1854,6 +2752,7 @@ impl App {
             blend: self.gpu_step_taken(Step::SmoothingBlend),
             off: self.gpu_step_taken(Step::SmoothingOff),
             dropped: self.smoothing.dropped,
+            below: self.smoothing.below,
         }
     }
 
@@ -1867,16 +2766,32 @@ impl App {
         )
     }
 
+    /// Why that is not the page's engine at its first size ([`instead`]).
+    #[must_use]
+    pub fn smoothing_instead(&self) -> Option<String> {
+        instead(
+            &self.settings.smoothing,
+            &self.smoothing_facts(),
+            &self.smoothing_plan(),
+        )
+    }
+
     /// What runs for a recording of the file that plays (Record Video), as
     /// [`App::smoothing_plan`] but by the size the recording has, the
     /// video's own. The engine of a film made smaller for the screen may be
     /// far beyond what this machine does at the film's size: RIFE at 2160p
-    /// took a graphics card down (`docs/spikes/m18-smoothing.md`).
+    /// took a graphics card down (`docs/spikes/m18-smoothing.md`). The
+    /// frames the display dropped say nothing of an encoder, which waits
+    /// for each.
     fn recording_plan(&self) -> Plan {
         plan(
             &self.settings.smoothing,
             &self.facts_for(true),
-            self.smoothing_lightened(),
+            Lightened {
+                dropped: 0,
+                below: 0,
+                ..self.smoothing_lightened()
+            },
         )
     }
 
@@ -1886,6 +2801,12 @@ impl App {
         self.state_dir()
             .join("vapoursynth")
             .join(crate::storage::process_file_name("rvp-smooth", "vpy"))
+    }
+
+    /// Where that script asks for a TensorRT engine that is gone
+    /// ([`Parts::request`]).
+    pub(crate) fn smoothing_request_path(&self) -> PathBuf {
+        self.smoothing_script_path().with_extension("json")
     }
 
     /// The script of Record Video's core, which goes on with it while the
@@ -2015,10 +2936,12 @@ impl App {
         let runtime = &self.smoothing.runtime;
         let files = Files {
             rife: runtime.rife_files(),
+            rife_half: self.smoothing.half.ncnn.as_deref(),
             mvtools: runtime.mvtools_plugin.as_deref(),
             tensorrt: runtime
                 .tensorrt_scripts()
                 .map(|scripts| (folder.as_path(), scripts)),
+            tensorrt_half: self.smoothing.half.trt.as_deref(),
         };
         script(work, &files, parts)
     }
@@ -2035,12 +2958,16 @@ impl App {
         let path = self.smoothing_script_path();
         let smoothing = &self.settings.smoothing;
         let sign = self.smoothing_sign_path();
+        let request = self.smoothing_request_path();
         let parts = Parts {
             original: smoothing.original_for(work.engine),
             scene: scene_threshold(&smoothing.scene_change),
             sign: Some(&sign),
             calibration: false,
+            request: Some(&request),
         };
+        // One left by an earlier file would be taken for this script's.
+        let _ = std::fs::remove_file(&request);
         // mpv loads the script with the next frame; when no seek follows
         // (a filter changed while a file plays), no restart says so.
         self.smoothing
@@ -2157,6 +3084,12 @@ impl App {
     /// Gives mpv the plan in force when it changed: Blend's options and
     /// RVP's filter (with the decoder it needs). Returns the new plan.
     pub(crate) fn apply_smoothing(&mut self, engine: &Mpv) -> Option<Plan> {
+        let smoothing = &self.settings.smoothing;
+        if smoothing.enabled
+            && (smoothing.engine.is_rife() || smoothing.engine == Engine::Automatic)
+        {
+            self.make_half_models();
+        }
         let plan = self.smoothing_plan();
         self.apply_seek_framedrop(engine, &plan);
         if self.smoothing.applied.as_ref() == Some(&plan) {
@@ -2276,11 +3209,13 @@ impl App {
                 smoothing.enabled = true;
             }
             SmoothingCommand::Preset(preset) => smoothing.preset = preset,
+            SmoothingCommand::Profile(profile) => smoothing.profile = profile,
             SmoothingCommand::DisplayRate(display) => {
                 let target = if display { "display" } else { "2x" };
                 target.clone_into(&mut smoothing.target);
             }
         }
+        self.smoothing.forget_steps();
         self.save_settings();
         self.hold_preloaded(engine);
         self.apply_smoothing(engine);
@@ -2297,6 +3232,7 @@ impl App {
             SmoothingCommand::Toggle => smoothing.enabled,
             SmoothingCommand::Engine(engine) => smoothing.engine == engine,
             SmoothingCommand::Preset(preset) => smoothing.preset == preset,
+            SmoothingCommand::Profile(profile) => smoothing.profile == profile,
             SmoothingCommand::DisplayRate(display) => (smoothing.target == "display") == display,
         }
     }
@@ -2369,18 +3305,20 @@ impl App {
                     .is_some_and(|judged| judged.at_once);
                 // RIFE's presets change only its GPU threads (the host's
                 // RIFE at 1080p dropped as many frames at Medium as at
-                // Quality): one far beyond the card gives way to MVTools.
+                // Quality): one far beyond the card gives way to its
+                // half-size search or a smaller picture, then to MVTools.
                 let steps = if at_once && running.is_rife() {
                     steps_past(
                         &self.settings.smoothing,
                         &self.smoothing_facts(),
                         self.smoothing_lightened(),
-                        running,
                     )
                 } else {
                     1
                 };
-                self.smoothing.dropped = self.smoothing.dropped.saturating_add(steps);
+                let stepped = self.smoothing_lightened().stepped(steps);
+                self.smoothing.dropped = stepped.dropped;
+                self.smoothing.below = stepped.below;
                 self.smoothing.busy_at_step = self.smoothing.busy;
                 self.apply_smoothing(engine);
                 return Some(UiRequest::Osd(format!(
@@ -2391,14 +3329,17 @@ impl App {
             Verdict::LeaveOut if self.smoothing.ran.contains(&running) => return None,
             Verdict::LeaveOut => {}
         }
+        if let Some(lost) = self.lost_engine(engine, running) {
+            return Some(lost);
+        }
         match running {
             Engine::FrucVulkan => self.smoothing.fruc = false,
             Engine::Rife => self.smoothing.runtime.rife = None,
-            Engine::RifeTrt => {
-                self.smoothing.left_out.insert(Engine::RifeTrt);
+            Engine::RifeHalf | Engine::RifeTrt | Engine::RifeTrtHalf => {
+                self.smoothing.left_out.insert(running);
             }
             Engine::MvTools => self.smoothing.runtime.mvtools = false,
-            Engine::Blend => return None,
+            Engine::Automatic | Engine::Blend => return None,
         }
         crate::log::write_plain(
             crate::log::Level::Warning,
@@ -2412,6 +3353,29 @@ impl App {
         self.apply_smoothing(engine);
         Some(UiRequest::Osd(format!(
             "Motion smoothing: {} did not run here; {}",
+            running.text(),
+            self.smoothing_plan().text()
+        )))
+    }
+
+    /// The notice when `running`'s script asked for a TensorRT engine: it
+    /// was measured, so it is in the plan, but its file is gone. The
+    /// calibration builds it again.
+    fn lost_engine(&mut self, engine: &Mpv, running: Engine) -> Option<UiRequest> {
+        if !running.is_trt() || std::fs::remove_file(self.smoothing_request_path()).is_err() {
+            return None;
+        }
+        crate::log::write_plain(
+            crate::log::Level::Warning,
+            &format!(
+                "smoothing: {} has lost its engine: the calibration builds it again when nothing plays",
+                running.text()
+            ),
+        );
+        self.calibrate_engines(&[running]);
+        self.apply_smoothing(engine);
+        Some(UiRequest::Osd(format!(
+            "Motion smoothing: {} needs its engine built again; {}",
             running.text(),
             self.smoothing_plan().text()
         )))
@@ -2431,7 +3395,8 @@ impl App {
         let (Some(then), Some(now)) = (smoothing.busy_at_step, smoothing.busy) else {
             return;
         };
-        if smoothing.dropped == 0 || then < BUSY_STEP || now > BUSY_GONE {
+        let taken = smoothing.dropped > 0 || smoothing.below > 0;
+        if !taken || then < BUSY_STEP || now > BUSY_GONE {
             return;
         }
         crate::log::write_plain(
@@ -2442,8 +3407,7 @@ impl App {
                 then * 100.0
             ),
         );
-        self.smoothing.dropped = 0;
-        self.smoothing.busy_at_step = None;
+        self.smoothing.forget_steps();
         self.apply_smoothing(engine);
     }
 
@@ -2454,7 +3418,9 @@ impl App {
             "mvtools": self.smoothing.runtime.mvtools,
             "rife": self.smoothing.runtime.rife.is_some(),
             "fruc": self.smoothing.fruc,
-            "rife-trt": self.rife_trt_ready(),
+            "rife-half": self.has_rife_half(),
+            "rife-trt": self.trt_ready(Engine::RifeTrt),
+            "rife-trt-half": self.trt_ready(Engine::RifeTrtHalf),
         })
     }
 
@@ -2462,8 +3428,12 @@ impl App {
     /// would change what runs.
     pub(crate) fn smoothing_step_changes(&self, step: Step) -> bool {
         match (step, self.smoothing_plan()) {
-            (Step::SmoothingLighter, Plan::Filter { engine, preset, .. }) => {
-                lighter_changes(engine, preset)
+            (Step::SmoothingLighter, now @ Plan::Filter { .. }) => {
+                let lighter = Lightened {
+                    lighter: true,
+                    ..self.smoothing_lightened()
+                };
+                plan(&self.settings.smoothing, &self.smoothing_facts(), lighter) != now
             }
             (Step::SmoothingBlend, Plan::Filter { .. })
             | (Step::SmoothingOff, Plan::Filter { .. } | Plan::Blend(_)) => true,
@@ -2484,13 +3454,60 @@ mod tests {
         assert!(!path.contains('\n'));
     }
 
+    /// Windows reads the plugin's path in the system's code page; the
+    /// model's own name says RIFE's version and stays.
+    #[test]
+    fn rifes_model_is_found_under_other_letters() {
+        let model = Path::new("/Проба/rife-v4.6_ensembleFalse");
+        let mut text = String::new();
+        let work = work(Engine::Rife, Preset::Fast, (24, 1), (60, 1));
+        rife_script(&mut text, &work, Path::new("/librife"), model);
+        let whole = "model_path='/Проба/rife-v4.6_ensembleFalse'";
+        assert_eq!(text.contains(whole), !cfg!(windows), "{text}");
+        assert_eq!(text.contains("model_path=model,"), cfg!(windows), "{text}");
+        let lines = short_folder(model);
+        assert!(lines.contains("GetShortPathNameW(folder, short, 1024)"));
+        assert!(lines.ends_with("model = os.path.join(folder, name)\n"));
+        let mut text = String::new();
+        rife_script(&mut text, &work, Path::new("/librife"), Path::new("/a/b"));
+        assert!(text.contains("model_path='/a/b'"), "{text}");
+    }
+
+    /// The budget offers its lighter step where it changes what runs. With
+    /// RIFE (TensorRT) at Fast it took the step for none and went on to
+    /// Blend (the Linux audit's M11).
     #[test]
     fn the_lighter_step_takes_both_rifes_to_mvtools() {
+        let changes = |engine, preset, dropped| {
+            let settings = SmoothingSettings {
+                preset,
+                ..on(engine)
+            };
+            let machine = Facts {
+                engines: Engines {
+                    rife_trt: true,
+                    ..facts().engines
+                },
+                ..facts()
+            };
+            let now = Lightened {
+                dropped,
+                ..Lightened::default()
+            };
+            let lighter = Lightened {
+                lighter: true,
+                ..now
+            };
+            plan(&settings, &machine, now) != plan(&settings, &machine, lighter)
+        };
         for engine in [Engine::Rife, Engine::RifeTrt] {
-            assert!(lighter_changes(engine, Preset::Fast), "{engine:?}");
+            assert!(changes(engine, Preset::Fast, 0), "{engine:?}");
         }
-        assert!(!lighter_changes(Engine::MvTools, Preset::Fast));
-        assert!(lighter_changes(Engine::MvTools, Preset::Medium));
+        assert!(!changes(Engine::MvTools, Preset::Fast, 0));
+        assert!(changes(Engine::MvTools, Preset::Medium, 0));
+        // Dropped frames had taken RIFE to MVTools already.
+        assert!(changes(Engine::Rife, Preset::Medium, 1));
+        assert!(!changes(Engine::Rife, Preset::Medium, 2));
     }
 
     /// 1080p as the video has it.
@@ -2512,6 +3529,7 @@ mod tests {
                 rife: true,
                 fruc: true,
                 rife_trt: false,
+                ..Engines::default()
             },
             ..Facts::default()
         }
@@ -2635,6 +3653,7 @@ mod tests {
                 rife: false,
                 fruc: false,
                 rife_trt: false,
+                ..Engines::default()
             },
             ..facts()
         };
@@ -2653,11 +3672,33 @@ mod tests {
         };
         assert_eq!(
             plan(&on(Engine::Rife), &none, Lightened::default()),
-            Plan::Blend("MVTools is missing")
+            Plan::Blend("MVTools is missing or did not run here")
         );
         let chosen = plan(&on(Engine::Blend), &facts(), Lightened::default());
         assert_eq!(chosen, Plan::Blend(""));
         assert_eq!(chosen.text(), "Blend");
+    }
+
+    /// In the place of an engine that is not here MVTools takes the page's
+    /// preset; Medium is for steps down.
+    #[test]
+    fn a_missing_engine_leaves_mvtools_the_pages_preset() {
+        let bare = Facts {
+            engines: Engines {
+                mvtools: true,
+                ..Engines::default()
+            },
+            ..facts()
+        };
+        for engine in [Engine::Rife, Engine::RifeTrtHalf, Engine::FrucVulkan] {
+            let quality = SmoothingSettings {
+                preset: Preset::Quality,
+                ..on(engine)
+            };
+            let first = steps(&quality, &bare).first().copied();
+            let best = (Engine::MvTools, Preset::Quality, 1080);
+            assert_eq!(first, Some(best), "{engine:?}");
+        }
     }
 
     /// A 4K film as a 2560x1440 screen gets it.
@@ -3004,6 +4045,99 @@ mod tests {
         );
     }
 
+    /// Steps that dropped frames took among RIFE's own before the budget's:
+    /// that one goes to MVTools' first, and the next drops go on from there.
+    #[test]
+    fn the_budgets_lighter_step_takes_rife_to_mvtools_after_drops_too() {
+        let machine = Facts {
+            engines: Engines {
+                rife_half: true,
+                ..facts().engines
+            },
+            ..facts()
+        };
+        let settings = on(Engine::Rife);
+        let at = |lightened| match plan(&settings, &machine, lightened) {
+            Plan::Filter { engine, preset, .. } => Some((engine, preset)),
+            _ => None,
+        };
+        let (medium, fast) = (
+            Some((Engine::MvTools, Preset::Medium)),
+            Some((Engine::MvTools, Preset::Fast)),
+        );
+        let rifes = [
+            Some((Engine::Rife, Preset::Medium)),
+            Some((Engine::Rife, Preset::Fast)),
+            Some((Engine::RifeHalf, Preset::Medium)),
+            Some((Engine::RifeHalf, Preset::Fast)),
+        ];
+        for (dropped, rife) in (0..).zip(rifes) {
+            let before = Lightened {
+                dropped,
+                ..Lightened::default()
+            };
+            assert_eq!(at(before), rife);
+            let taken = Lightened {
+                lighter: true,
+                ..before
+            };
+            assert_eq!(at(taken), medium);
+            let stepped = taken.stepped(1);
+            assert_eq!(at(stepped), fast);
+            assert_eq!(at(stepped.stepped(1)), None);
+            // Given back, RIFE is where it was; taken again, MVTools is.
+            let given = Lightened {
+                lighter: false,
+                ..stepped
+            };
+            assert_eq!(at(given), rife);
+            // Its own drops go on among RIFE's steps; past them MVTools is
+            // as light as it had to be.
+            let next = rifes.get(usize::from(dropped) + 1).copied();
+            assert_eq!(at(given.stepped(1)), next.unwrap_or(fast));
+        }
+        let own = |dropped| Lightened {
+            lighter: true,
+            dropped,
+            ..Lightened::default()
+        };
+        assert_eq!((at(own(4)), at(own(5)), at(own(6))), (medium, fast, None));
+    }
+
+    /// The steps are places on a ladder: another profile, engine or screen
+    /// makes another ladder, on which they would be anything, Blend too.
+    #[test]
+    fn steps_down_end_with_the_ladder_they_were_taken_on() {
+        let dir = std::env::temp_dir().join(format!("rvp-smoothing-steps-{}", std::process::id()));
+        let mut app = App::new(crate::Settings::default(), &dir).expect("app");
+        let engine = Mpv::new(&rvp_engine::EngineOptions::headless()).expect("engine");
+        let taken = |app: &mut App| {
+            app.smoothing.dropped = 2;
+            app.smoothing.below = 1;
+        };
+        let gone = |app: &App| {
+            let left = app.smoothing_lightened();
+            assert_eq!((left.dropped, left.below), (0, 0));
+        };
+        taken(&mut app);
+        app.smoothing_command(&engine, SmoothingCommand::Profile(Profile::Performance));
+        gone(&app);
+        taken(&mut app);
+        let mut settings = app.settings.clone();
+        settings.smoothing.max_height = 1440;
+        app.apply_settings(&engine, settings);
+        gone(&app);
+        taken(&mut app);
+        let screen = crate::picture::Screen {
+            width: 1920,
+            height: 1080,
+            ..app.picture.screen
+        };
+        app.set_screen(&engine, screen);
+        gone(&app);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn dropped_frames_lighten_the_preset_then_the_engine_then_blend() {
         let quality = |engine| SmoothingSettings {
@@ -3020,6 +4154,7 @@ mod tests {
                 rife: true,
                 fruc: true,
                 rife_trt: false,
+                ..Engines::default()
             },
             ..facts()
         };
@@ -3036,12 +4171,7 @@ mod tests {
                 plan(&quality(Engine::Rife), &machine, dropped(taken)),
                 filter(Engine::Rife, running)
             );
-            let past = steps_past(
-                &quality(Engine::Rife),
-                &machine,
-                dropped(taken),
-                Engine::Rife,
-            );
+            let past = steps_past(&quality(Engine::Rife), &machine, dropped(taken));
             assert_eq!(
                 plan(&quality(Engine::Rife), &machine, dropped(taken + past)),
                 filter(Engine::MvTools, Preset::Medium)
@@ -3552,6 +4682,7 @@ mod tests {
                 rife,
                 fruc: false,
                 rife_trt,
+                ..Engines::default()
             },
             ..facts()
         };
@@ -3742,10 +4873,10 @@ mod tests {
         assert_eq!(settings.max_height, 240);
         assert_eq!(notes.len(), 2);
         let json = serde_json::to_value(SmoothingSettings::default()).expect("json");
-        assert_eq!(json["engine"], "mvtools");
+        assert_eq!(json["engine"], "automatic");
         assert_eq!(json["preset"], "medium");
         assert_eq!(json["max-height"], 2160);
-        assert_eq!(json["fit-screen"], true);
+        assert_eq!(json["profile"], "automatic");
         let parsed: SmoothingSettings =
             serde_json::from_str(r#"{"enabled": true, "engine": "fruc-vulkan"}"#).expect("parse");
         assert_eq!(parsed.engine, Engine::FrucVulkan);
@@ -3753,29 +4884,652 @@ mod tests {
     }
 
     /// The 1080 lines RVP before D28 wrote into every settings file become
-    /// today's limit; any other value, and a 1080 chosen since, stay.
+    /// today's limit; any other value, and a 1080 chosen since, stay. The
+    /// switch before the profiles becomes one of them.
     #[test]
     fn the_old_limit_of_a_settings_file_is_raised() {
         let read = |text: &str| {
             let file: crate::settings::Settings =
                 serde_json::from_str(&format!(r#"{{"smoothing": {text}}}"#)).expect("parse");
-            (file.smoothing.max_height, file.smoothing.fit_screen)
+            (file.smoothing.max_height, file.smoothing.profile)
         };
+        let automatic = Profile::Automatic;
         assert_eq!(
             read(r#"{"enabled": true, "max-height": 1080}"#),
-            (2160, true)
+            (2160, automatic)
         );
-        assert_eq!(read("{}"), (2160, true));
+        assert_eq!(read("{}"), (2160, automatic));
         for kept in [720, 1440, 2160, 4320] {
-            assert_eq!(read(&format!(r#"{{"max-height": {kept}}}"#)), (kept, true));
+            assert_eq!(
+                read(&format!(r#"{{"max-height": {kept}}}"#)),
+                (kept, automatic)
+            );
         }
-        for fit in [false, true] {
-            let chosen = format!(r#"{{"max-height": 1080, "fit-screen": {fit}}}"#);
-            assert_eq!(read(&chosen), (1080, fit));
+        for (switch, profile) in [("false", Profile::FullSize), ("true", automatic)] {
+            let old = format!(r#"{{"max-height": 1080, "fit-screen": {switch}}}"#);
+            assert_eq!(read(&old), (1080, profile));
+        }
+        for profile in Profile::ALL {
+            let name = profile.name();
+            let chosen = format!(r#"{{"max-height": 1080, "profile": "{name}"}}"#);
+            assert_eq!(read(&chosen), (1080, profile));
+            // A file both wrote: the profile is the newer.
+            let both = format!(r#"{{"profile": "{name}", "fit-screen": false}}"#);
+            assert_eq!(read(&both), (2160, profile));
         }
         let wrong = serde_json::from_str::<crate::settings::Settings>(
             r#"{"smoothing": {"max-height": "high"}}"#,
         );
         assert!(wrong.is_err());
+    }
+
+    /// RVP before the half-size search reads the file too, and would put it
+    /// aside whole for an engine it does not know.
+    #[test]
+    fn a_settings_file_names_engines_older_versions_know() {
+        for engine in Engine::ALL {
+            let settings = SmoothingSettings {
+                engine,
+                ..SmoothingSettings::default()
+            };
+            let mut file = serde_json::to_value(&settings).expect("json");
+            to_file(&mut file);
+            let name = file["engine"].as_str().expect("name").to_owned();
+            assert!(
+                ["blend", "mvtools", "rife", "rife-trt", "fruc-vulkan"].contains(&name.as_str()),
+                "{name}"
+            );
+            // Written again without having run, as an inactive preset is.
+            to_file(&mut file);
+            let back: SmoothingSettings = from_file(file).expect("read");
+            assert_eq!(back, settings);
+        }
+        // Without the choice's key an older RVP runs MVTools; an engine
+        // chosen there is what counts here, whatever the key says.
+        let mut file = serde_json::to_value(on(Engine::Automatic)).expect("json");
+        to_file(&mut file);
+        assert_eq!(file["engine"], "mvtools");
+        file["engine"] = "rife".into();
+        let back: SmoothingSettings = from_file(file).expect("read");
+        assert_eq!(back.engine, Engine::Rife);
+        // Names of a later RVP cost the setting, not the file.
+        let mut later = serde_json::json!({
+            "enabled": true, "engine": "rife-9", "preset": "fast", "profile": "tiny"
+        });
+        let mut notes = Vec::new();
+        drop_unknown_names(&mut later, &mut notes);
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        let read: SmoothingSettings = from_file(later).expect("read");
+        assert_eq!(
+            read,
+            SmoothingSettings {
+                enabled: true,
+                preset: Preset::Fast,
+                ..SmoothingSettings::default()
+            }
+        );
+    }
+
+    /// A finished calibration of `engines` by which the first preset `best`
+    /// gives at a height is the best that keeps 60 frames a second.
+    fn measured(
+        engines: &[Engine],
+        best: impl Fn(Engine, u32) -> Option<Preset>,
+    ) -> crate::calibration::Calibration {
+        let mut points = Vec::new();
+        while let Some((engine, preset, (width, height))) =
+            crate::calibration::next(&points, engines, &[])
+        {
+            let keeps = best(engine, height).is_some_and(|best| preset <= best);
+            points.push(crate::calibration::Point {
+                engine,
+                preset,
+                width,
+                height,
+                fps: if keeps { 140.0 } else { 40.0 },
+            });
+        }
+        crate::calibration::Calibration {
+            version: crate::calibration::VERSION,
+            points,
+            ..crate::calibration::Calibration::default()
+        }
+    }
+
+    /// A 2160p film on a screen of its size, with every engine there and
+    /// the sizes the automatic profile goes down to.
+    fn on_a_4k_screen(calibration: &crate::calibration::Calibration) -> Facts {
+        let fitting = |width, height| Some(calibration.fitting(width, height, 60.0));
+        let smaller = |(width, height)| {
+            Some(Smaller {
+                fit: Fit {
+                    width,
+                    height,
+                    screen: (width, height),
+                },
+                fitting: fitting(width, height),
+            })
+        };
+        Facts {
+            width: 3840,
+            height: 2160,
+            engines: Engines {
+                mvtools: true,
+                rife: true,
+                rife_half: true,
+                rife_trt: true,
+                rife_trt_half: true,
+                fruc: true,
+            },
+            fitting: fitting(3840, 2160),
+            smaller: Profile::SMALLER.map(smaller),
+            ..facts()
+        }
+    }
+
+    /// The plans of one, two, ... steps of dropped frames, as engine,
+    /// preset and height, up to Blend.
+    fn steps(settings: &SmoothingSettings, facts: &Facts) -> Vec<(Engine, Preset, u32)> {
+        (0..20)
+            .map_while(|dropped| {
+                let lightened = Lightened {
+                    dropped,
+                    ..Lightened::default()
+                };
+                match plan(settings, facts, lightened) {
+                    Plan::Filter {
+                        engine,
+                        preset,
+                        picture,
+                        ..
+                    } => Some((engine, preset, picture.height)),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_automatic_profile_goes_down_to_what_the_engine_keeps() {
+        use Engine::{MvTools, RifeTrt, RifeTrtHalf};
+        use Preset::{Fast, Medium, Quality};
+        let calibration = measured(&[MvTools, RifeTrt, RifeTrtHalf], |engine, height| {
+            match (engine, height) {
+                (RifeTrt | MvTools, ..=1080) | (RifeTrtHalf, ..=1440) => Some(Quality),
+                (MvTools, 1440) => Some(Medium),
+                _ => None,
+            }
+        });
+        let film = on_a_4k_screen(&calibration);
+        let medium = |engine| on(engine);
+        // MVTools: too slow at 2160p, so 1440p and then 1080p, where only
+        // its Fast is less work than what ran before.
+        assert_eq!(
+            steps(&medium(MvTools), &film),
+            [
+                (MvTools, Medium, 1440),
+                (MvTools, Fast, 1440),
+                (MvTools, Fast, 1080)
+            ]
+        );
+        // RIFE: the half-size search at the larger picture before the whole
+        // one at the smaller, then MVTools.
+        let rife = [
+            (RifeTrtHalf, Medium, 1440),
+            (RifeTrtHalf, Fast, 1440),
+            (RifeTrtHalf, Medium, 1080),
+            (RifeTrtHalf, Fast, 1080),
+            (MvTools, Medium, 1440),
+            (MvTools, Fast, 1440),
+            (MvTools, Fast, 1080),
+        ];
+        assert_eq!(steps(&medium(RifeTrt), &film), rife);
+        assert_eq!(steps(&medium(RifeTrtHalf), &film), rife);
+        // Frames dropped by the second take the whole engine out at that
+        // size, not its presets one after another.
+        assert_eq!(steps_past(&medium(RifeTrt), &film, Lightened::default()), 2);
+        // The window says why.
+        let settings = medium(RifeTrt);
+        let first = plan(&settings, &film, Lightened::default());
+        assert_eq!(
+            instead(&settings, &film, &first).as_deref(),
+            Some("RIFE (TensorRT) takes pictures up to 2560x1440")
+        );
+        // Another profile keeps its size: MVTools, or Blend, takes over.
+        let screen = Facts {
+            smaller: [None; 2],
+            ..film
+        };
+        assert_eq!(steps(&medium(RifeTrt), &screen), []);
+        // Above the page's height, or not calibrated, nothing is made
+        // smaller for the engine's sake.
+        let limited = SmoothingSettings {
+            max_height: 1080,
+            ..medium(MvTools)
+        };
+        assert_eq!(steps(&limited, &film), []);
+        let uncalibrated = Facts {
+            fitting: None,
+            smaller: film.smaller.map(|size| {
+                size.map(|size| Smaller {
+                    fitting: None,
+                    ..size
+                })
+            }),
+            ..film
+        };
+        assert_eq!(
+            plan(&medium(MvTools), &uncalibrated, Lightened::default()),
+            Plan::Blend("not calibrated yet")
+        );
+    }
+
+    /// The automatic choice: RIFE's whole search at the largest size the
+    /// calibration found it fast enough for, TensorRT's first, else MVTools,
+    /// else Blend; and why.
+    #[test]
+    fn the_automatic_engine_is_the_best_that_keeps_the_rate() {
+        use Engine::{Automatic, MvTools, Rife, RifeHalf, RifeTrt, RifeTrtHalf};
+        use Preset::{Fast, Medium, Quality};
+        let settings = on(Automatic);
+        let first = |facts: &Facts| steps(&settings, facts).first().copied();
+        let why = |facts: &Facts, dropped| {
+            let lightened = Lightened {
+                dropped,
+                ..Lightened::default()
+            };
+            instead(&settings, facts, &plan(&settings, facts, lightened)).expect("a reason")
+        };
+        // A computer whose card runs TensorRT's whole search up to 1080p
+        // and its half-size one up to 1440p; RIFE on ncnn up to 720p.
+        let fast = measured(
+            &[MvTools, Rife, RifeHalf, RifeTrt, RifeTrtHalf],
+            |engine, height| match (engine, height) {
+                (Rife | RifeHalf, ..=720)
+                | (RifeTrt, ..=1080)
+                | (RifeTrtHalf | MvTools, ..=1440) => Some(Quality),
+                _ => None,
+            },
+        );
+        let engines = Engines {
+            rife_half: true,
+            rife_trt: true,
+            rife_trt_half: true,
+            ..facts().engines
+        };
+        let here = |width, height| Facts {
+            width,
+            height,
+            fitting: Some(fast.fitting(width, height, 60.0)),
+            engines,
+            ..facts()
+        };
+        assert_eq!(first(&here(1280, 720)), Some((RifeTrt, Medium, 720)));
+        assert_eq!(first(&here(1920, 1080)), Some((RifeTrt, Medium, 1080)));
+        assert!(why(&here(1920, 1080), 0).ends_with("it keeps the rate here"));
+        // A screen of 1440 lines: the whole search at 1080p before the
+        // half-size one, then MVTools, whose Medium is no better than Fast
+        // there. The page's preset has no say.
+        let film = Facts {
+            smaller: [None, on_a_4k_screen(&fast).smaller[1]],
+            ..here(2560, 1440)
+        };
+        let ladder = [
+            (RifeTrt, Medium, 1080),
+            (MvTools, Quality, 1440),
+            (MvTools, Fast, 1440),
+            (MvTools, Fast, 1080),
+        ];
+        assert_eq!(steps(&settings, &film), ladder);
+        for preset in Preset::ALL {
+            let settings = SmoothingSettings {
+                preset,
+                ..settings.clone()
+            };
+            assert_eq!(steps(&settings, &film), ladder);
+        }
+        assert!(why(&film, 0).ends_with("at 2560x1440 it does not keep the rate here"));
+        assert!(why(&film, 1).starts_with("RIFE would come closer"));
+        // Dropped frames where it does keep the rate by the calibration.
+        assert!(why(&here(1920, 1080), 1).contains("at 1920x1080 it dropped frames"));
+        // Without a smaller size: the half-size search, which up to 1080p
+        // is no better than MVTools.
+        assert_eq!(
+            steps(&settings, &here(2560, 1440)),
+            [
+                (RifeTrtHalf, Medium, 1440),
+                (MvTools, Quality, 1440),
+                (MvTools, Fast, 1440)
+            ]
+        );
+        // Without TensorRT, RIFE is too slow for 1080p.
+        let plain = Facts {
+            engines: facts().engines,
+            ..here(1920, 1080)
+        };
+        assert_eq!(
+            steps(&settings, &plain),
+            [(MvTools, Medium, 1080), (MvTools, Fast, 1080)]
+        );
+        // On a 2160p screen the next larger size is the reason.
+        let screen = Facts {
+            engines,
+            ..on_a_4k_screen(&fast)
+        };
+        assert_eq!(first(&screen), Some((RifeTrt, Medium, 1080)));
+        assert!(why(&screen, 0).ends_with("at 2560x1440 it does not keep the rate here"));
+        // Pictures higher than the page allows get no smaller one instead.
+        let limited = SmoothingSettings {
+            max_height: 1080,
+            ..settings.clone()
+        };
+        assert_eq!(steps(&limited, &film), []);
+        // Not measured: no guess with RIFE.
+        let new = Facts {
+            fitting: None,
+            ..here(1920, 1080)
+        };
+        assert_eq!(first(&new), Some((MvTools, Medium, 1080)));
+        assert!(why(&new, 0).ends_with("it cannot run: not calibrated yet"));
+        let bare = Facts {
+            engines: Engines::default(),
+            ..new
+        };
+        assert!(matches!(
+            plan(&settings, &bare, Lightened::default()),
+            Plan::Blend(_)
+        ));
+    }
+
+    /// The automatic choice where RIFE's whole search on TensorRT is not all
+    /// there is, or not enough.
+    #[test]
+    fn the_automatic_engine_finds_what_stands_in_for_the_best() {
+        use Engine::{Automatic, MvTools, Rife, RifeHalf, RifeTrt, RifeTrtHalf};
+        use Preset::{Fast, Medium, Quality};
+        let settings = on(Automatic);
+        let every = Engines {
+            rife_half: true,
+            rife_trt: true,
+            rife_trt_half: true,
+            ..facts().engines
+        };
+        // What runs, and why, at the sizes the profile gives a screen of
+        // 1080, 1440 or 2160 lines.
+        let runs = |best: &dyn Fn(Engine, u32) -> Option<Preset>, engines: Engines, lines: u32| {
+            let measured = measured(&[MvTools, Rife, RifeHalf, RifeTrt, RifeTrtHalf], best);
+            let screen = on_a_4k_screen(&measured);
+            let smaller = match lines {
+                1080 => [None; 2],
+                1440 => [None, screen.smaller[1]],
+                _ => screen.smaller,
+            };
+            let width = lines * 16 / 9;
+            let facts = Facts {
+                width,
+                height: lines,
+                fitting: Some(measured.fitting(width, lines, 60.0)),
+                smaller,
+                engines,
+                ..facts()
+            };
+            let why = instead(
+                &settings,
+                &facts,
+                &plan(&settings, &facts, Lightened::default()),
+            );
+            (steps(&settings, &facts).first().copied(), why)
+        };
+        // TensorRT's whole search did not run here, its half-size one does:
+        // RIFE on ncnn.
+        let best = |engine, height| match (engine, height) {
+            (Rife | MvTools, ..=1080) | (RifeTrtHalf, ..=1440) => Some(Quality),
+            _ => None,
+        };
+        let without_whole = Engines {
+            rife_trt: false,
+            ..every
+        };
+        for lines in [1080, 1440, 2160] {
+            let (first, _) = runs(&best, without_whole, lines);
+            assert_eq!(first, Some((Rife, Medium, 1080)), "{lines}");
+        }
+        // Only the half-size search keeps 1440p: before MVTools there, also
+        // on a larger screen.
+        let best = |engine, height| match (engine, height) {
+            (RifeHalf | MvTools, ..=1440) => Some(Quality),
+            _ => None,
+        };
+        for lines in [1440, 2160] {
+            let (first, why) = runs(&best, every, lines);
+            assert_eq!(first, Some((RifeHalf, Medium, 1440)), "{lines}");
+            let why = why.expect("a reason");
+            assert!(
+                why.ends_with("with the whole search at 1920x1080 it does not keep the rate here"),
+                "{why}"
+            );
+        }
+        // At 1080p it stands in for MVTools Fast and for Blend, not for
+        // Medium.
+        for (mvtools, first) in [
+            (None, (RifeHalf, Medium, 1080)),
+            (Some(Fast), (RifeHalf, Medium, 1080)),
+            (Some(Medium), (MvTools, Medium, 1080)),
+        ] {
+            let best = |engine, height| match (engine, height) {
+                (RifeHalf, ..=1080) => Some(Quality),
+                (MvTools, ..=1080) => mvtools,
+                _ => None,
+            };
+            for lines in [1080, 1440, 2160] {
+                assert_eq!(runs(&best, every, lines).0, Some(first), "{lines}");
+            }
+        }
+    }
+
+    /// The reason names the next larger picture there is, and what keeps
+    /// RIFE from it: the rate, dropped frames or TensorRT's largest one.
+    #[test]
+    fn the_automatic_engines_reason_is_about_the_next_larger_picture() {
+        use Engine::{Automatic, MvTools, RifeTrt};
+        let settings = on(Automatic);
+        let measured = measured(&[MvTools, RifeTrt], |_, height| {
+            (height <= 1440).then_some(Preset::Quality)
+        });
+        let engines = Engines {
+            rife: false,
+            rife_trt: true,
+            ..facts().engines
+        };
+        let why = |facts: &Facts, dropped| {
+            let lightened = Lightened {
+                dropped,
+                ..Lightened::default()
+            };
+            let plan = plan(&settings, facts, lightened);
+            instead(&settings, facts, &plan).expect("a reason")
+        };
+        let screen = Facts {
+            engines,
+            ..on_a_4k_screen(&measured)
+        };
+        let best = "RIFE's new frames come closest to real ones";
+        assert_eq!(
+            why(&screen, 0),
+            format!("{best}; TensorRT takes pictures up to 2560x1440")
+        );
+        let film = Facts {
+            width: 2560,
+            height: 1440,
+            fitting: Some(measured.fitting(2560, 1440, 60.0)),
+            smaller: [None, screen.smaller[1]],
+            ..screen
+        };
+        assert_eq!(why(&film, 0), format!("{best}, and it keeps the rate here"));
+        assert_eq!(
+            why(&film, 1),
+            format!("{best}; at 2560x1440 it dropped frames or gave way to the power budget")
+        );
+    }
+
+    /// TensorRT's engines take no more than 1440 lines: an upright video
+    /// gets RIFE on ncnn where that is fast enough.
+    #[test]
+    fn upright_videos_get_the_automatic_engine_too() {
+        use Engine::{MvTools, Rife, RifeTrt};
+        let measured = measured(&[MvTools, Rife, RifeTrt], |_, height| {
+            (height <= 1080).then_some(Preset::Quality)
+        });
+        let upright = Facts {
+            width: 1080,
+            height: 1920,
+            fitting: Some(measured.fitting(1080, 1920, 60.0)),
+            engines: Engines {
+                rife_trt: true,
+                ..facts().engines
+            },
+            ..facts()
+        };
+        assert_eq!(
+            steps(&on(Engine::Automatic), &upright).first(),
+            Some(&(Rife, Preset::Medium, 1920))
+        );
+    }
+
+    /// The automatic choice takes the threads RIFE needs: more of them where
+    /// Medium's do not keep the rate, and Fast's one where more run out of
+    /// the card's memory.
+    #[test]
+    fn the_automatic_engine_takes_the_threads_rife_needs() {
+        use Engine::{Automatic, MvTools, Rife};
+        for only in [Preset::Fast, Preset::Quality] {
+            let mut points = Vec::new();
+            while let Some((engine, preset, (width, height))) =
+                crate::calibration::next(&points, &[MvTools, Rife], &[])
+            {
+                let keeps = engine == MvTools || (preset == only && height <= 480);
+                points.push(crate::calibration::Point {
+                    engine,
+                    preset,
+                    width,
+                    height,
+                    fps: if keeps { 140.0 } else { 40.0 },
+                });
+            }
+            let calibration = crate::calibration::Calibration {
+                version: crate::calibration::VERSION,
+                points,
+                ..crate::calibration::Calibration::default()
+            };
+            let small = Facts {
+                width: 854,
+                height: 480,
+                fitting: Some(calibration.fitting(854, 480, 60.0)),
+                ..facts()
+            };
+            assert_eq!(
+                steps(&on(Automatic), &small).first(),
+                Some(&(Rife, only, 480))
+            );
+        }
+    }
+
+    #[test]
+    fn small_pictures_get_rifes_whole_search() {
+        use Engine::{MvTools, Rife, RifeHalf, RifeTrtHalf};
+        let settings = on(RifeHalf);
+        let of = |width, height, engines| Facts {
+            width,
+            height,
+            engines,
+            ..facts()
+        };
+        let all = Engines {
+            mvtools: true,
+            rife: true,
+            rife_half: true,
+            ..Engines::default()
+        };
+        let first = |settings: &SmoothingSettings, facts: &Facts| {
+            steps(settings, facts).first().map(|(engine, ..)| *engine)
+        };
+        assert_eq!(first(&settings, &of(1920, 1080, all)), Some(RifeHalf));
+        let small = of(1280, 720, all);
+        assert_eq!(first(&settings, &small), Some(Rife));
+        assert_eq!(
+            instead(
+                &settings,
+                &small,
+                &plan(&settings, &small, Lightened::default())
+            )
+            .as_deref(),
+            Some("pictures up to 720p get the whole search")
+        );
+        // The whole search chosen: the half-size one is the step below it.
+        let engines: Vec<Engine> = steps(&on(Rife), &of(1920, 1080, all))
+            .into_iter()
+            .map(|(engine, ..)| engine)
+            .collect();
+        assert_eq!(engines, [Rife, Rife, RifeHalf, RifeHalf, MvTools, MvTools]);
+        // TensorRT's not ready: the same search on ncnn stands in, and what
+        // is missing goes unsaid nowhere.
+        let settings = on(RifeTrtHalf);
+        let facts = of(1920, 1080, all);
+        assert_eq!(first(&settings, &facts), Some(RifeHalf));
+        assert_eq!(
+            instead(
+                &settings,
+                &facts,
+                &plan(&settings, &facts, Lightened::default())
+            )
+            .as_deref(),
+            Some("RIFE (TensorRT, half-size search): TensorRT's engine is not ready here")
+        );
+        // No model could be made: the whole search.
+        let whole = Engines {
+            rife_half: false,
+            ..all
+        };
+        assert_eq!(first(&on(RifeHalf), &of(1920, 1080, whole)), Some(Rife));
+    }
+
+    #[test]
+    fn the_half_size_search_has_its_own_model_and_module() {
+        let plugin = Path::new("/rvp/rife/librife.so");
+        let model = Path::new("/rvp/rife/models/rife-v4.6_ensembleFalse");
+        let half = Path::new("/state/vapoursynth/rife-half/rife-v4.6_ensembleFalse");
+        let folder = Path::new("/state/tensorrt");
+        let models = folder.join(crate::rife_half::TRT_MODELS);
+        let files = Files {
+            rife: Some((plugin, model)),
+            rife_half: Some(half),
+            tensorrt: Some((folder, Path::new("/rvp/vs-mlrt"))),
+            tensorrt_half: Some(&models),
+            ..Files::default()
+        };
+        let text = |engine| {
+            script(
+                &work(engine, Preset::Medium, (24000, 1001), (60, 1)),
+                &files,
+                &Parts::default(),
+            )
+        };
+        let whole = text(Engine::Rife);
+        assert!(whole.contains(&format!("model_path={}", python_path(model))));
+        assert!(!whole.contains("AddBorders"));
+        let ncnn = text(Engine::RifeHalf);
+        assert!(ncnn.contains(&format!("model_path={}", python_path(half))));
+        assert!(ncnn.contains("more = (-clip.width % 64, -clip.height % 64)"));
+        assert!(ncnn.contains("core.std.Crop(rgb, right=more[0], bottom=more[1])"));
+        let trt = text(Engine::RifeTrt);
+        assert!(trt.contains("import vsmlrt\n") && !trt.contains("models_path"));
+        assert!(trt.contains("// 32 * 32") && trt.contains("max_shapes=(2560, 1440)"));
+        // Python's modules are the process's: the module that has the other
+        // models folder is not the one the whole search imports.
+        let trt = text(Engine::RifeTrtHalf);
+        assert!(!trt.contains("import vsmlrt\n"));
+        assert!(trt.contains("sys.modules['rvp_vsmlrt_half'] = vsmlrt"));
+        assert!(trt.contains(&format!("vsmlrt.models_path = {}", python_path(&models))));
+        assert!(trt.contains("// 64 * 64") && trt.contains("max_shapes=(2560, 1472)"));
     }
 }
