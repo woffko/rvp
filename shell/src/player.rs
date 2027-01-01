@@ -3348,7 +3348,10 @@ impl qobject::Player {
 
     pub(crate) fn info_text(&self) -> QString {
         self.core().map_or_else(QString::default, |core| {
-            QString::from(&view::info_text(&core.app.model))
+            QString::from(&view::info_text(
+                &core.app.model,
+                &core.app.smoothing_info(),
+            ))
         })
     }
 

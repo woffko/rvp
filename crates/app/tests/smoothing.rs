@@ -558,8 +558,13 @@ fn toggles_leave_svp_alone_and_the_script_slot_takes_over() {
     let dir = scratch("toggles");
     let (engine, mut app) = playing(&dir, &fixture("fixture-60s.mkv"), SmoothingEngine::MvTools);
     assert_eq!(labels(&engine), ["rvpsmooth"]);
+    // The playback information says what runs.
+    let running = format!("Smoothing: {}", app.smoothing_plan().text());
+    assert!(running.starts_with("Smoothing: MVTools "), "{running}");
+    assert_eq!(app.smoothing_info(), running);
     app.dispatch(&engine, Action::Smoothing(SmoothingCommand::Toggle));
     assert!(labels(&engine).is_empty());
+    assert_eq!(app.smoothing_info(), "Smoothing: Off");
     // SVP attaches (a stand-in): smoothing stays off and leaves it alone.
     engine
         .command("vf", &["add", "@svp:lavfi=[null]"])
@@ -569,6 +574,7 @@ fn toggles_leave_svp_alone_and_the_script_slot_takes_over() {
     app.dispatch(&engine, Action::Smoothing(SmoothingCommand::Toggle));
     pump(&mut app, &engine, 200);
     assert_eq!(app.smoothing_plan(), Plan::Off("SVP is attached"));
+    assert_eq!(app.smoothing_info(), "Smoothing: SVP");
     assert_eq!(engine.get_text("vf").as_deref(), Some(svp.as_str()));
     // SVP goes: smoothing comes back by itself.
     engine

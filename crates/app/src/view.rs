@@ -433,9 +433,10 @@ pub fn apply_auto_values(
 }
 
 /// Playback information over the video (Tab): the file, video, decoder,
-/// audio, time and sync lines, from the observed properties (no mpv reads).
+/// `smoothing` ([`crate::app::App::smoothing_info`]), audio, time and sync
+/// lines, from the observed properties (no mpv reads).
 #[must_use]
-pub fn info_text(model: &PlayerModel) -> String {
+pub fn info_text(model: &PlayerModel, smoothing: &str) -> String {
     let Some(path) = model.loaded_path() else {
         return "No file".to_owned();
     };
@@ -466,6 +467,7 @@ pub fn info_text(model: &PlayerModel) -> String {
             .double(PropertyId::EstimatedVfFps)
             .map_or_else(String::new, |fps| format!(", output {fps:.2} fps"));
         lines.push(format!("Decoder: {decoder}{output}"));
+        lines.push(smoothing.to_owned());
     }
     let mut audio = Vec::new();
     if let Some(codec) = model.text(PropertyId::AudioCodecName) {
@@ -634,15 +636,16 @@ mod tests {
 
     #[test]
     fn playback_information() {
-        assert_eq!(info_text(&PlayerModel::new()), "No file");
+        assert_eq!(info_text(&PlayerModel::new(), "Smoothing: Off"), "No file");
         let mut model = playing_model();
         model.set(PropertyId::Speed, Some(Value::Double(1.5)));
         model.set(PropertyId::SubDelay, Some(Value::Double(-0.5)));
         assert_eq!(
-            info_text(&model),
+            info_text(&model, "Smoothing: MVTools Medium, 59.94 fps"),
             "Sample Film.mkv\n\
              Video: h264, 1920x800, 23.976 fps, 5621 kbit/s\n\
              Decoder: software, output 59.06 fps\n\
+             Smoothing: MVTools Medium, 59.94 fps\n\
              Audio: ac3, 5.1 ch, 48000 Hz, 448 kbit/s\n\
              Time: 01:02:05 / 02:08:49, speed 1.5x\n\
              Sync: audio +0.0 s, subtitles -500 ms\n\

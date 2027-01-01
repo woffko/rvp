@@ -664,6 +664,10 @@ smoothing for users without SVP, after a study of the engines.
   `docs/spikes/m18-smoothing.md`): change it only with new ones, and never
   on a few scenes of one film, which had put the half-size search first
   (D29).
+- The playback information over the video (Tab, the skins' INFO button)
+  has a line for what smooths: `App::smoothing_info`, the plan's text with
+  "(automatic)" where RVP chose the engine, or SVP while its filter is
+  there.
 - Smoothing's calibration (`crates/app/src/calibration.rs`, the owner,
   2026-11-07, SVP's way): while nothing plays, a core without a window
   (`rvp_engine::calibrate`: `vo=null` at speed 8, not `untimed`, which

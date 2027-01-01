@@ -155,8 +155,9 @@ Item {
             break
         case 13:
             t.waitFor("automatic_from_the_menu", () => s.smoothing.startsWith(mvtools ? "MVTools Medium" : "Blend")
-                          && JSON.parse(player.settings_view()).settings.smoothing.engine === "automatic",
-                      5000, () => shown(s))
+                          && JSON.parse(player.settings_view()).settings.smoothing.engine === "automatic"
+                          && player.info_text().indexOf("\nSmoothing (automatic): " + s.smoothing + "\n") > 0,
+                      5000, () => shown(s) + " | " + player.info_text())
             break
         case 14:
             player.key(Qt.Key_I, Qt.ControlModifier | Qt.ShiftModifier)
@@ -164,6 +165,7 @@ Item {
             break
         case 15:
             t.waitFor("ctrl_shift_i_turns_it_off", () => s.smoothing === "Off"
+                          && player.info_text().indexOf("\nSmoothing: Off\n") > 0
                           && chain().indexOf("@rvpsmooth") < 0, 5000, () => shown(s))
             break
         case 16:

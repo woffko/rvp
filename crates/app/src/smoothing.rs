@@ -2776,6 +2776,23 @@ impl App {
         )
     }
 
+    /// The smoothing's line of the playback information
+    /// ([`crate::view::info_text`]): what runs, whether RVP chose the engine
+    /// itself, and SVP where that smooths.
+    #[must_use]
+    pub fn smoothing_info(&self) -> String {
+        let plan = self.smoothing_plan();
+        if self.smoothing_facts().svp_attached {
+            return "Smoothing: SVP".to_owned();
+        }
+        let chosen = match (self.settings.smoothing.engine, &plan) {
+            (_, Plan::Off(_)) => "",
+            (Engine::Automatic, _) => " (automatic)",
+            _ => "",
+        };
+        format!("Smoothing{chosen}: {}", plan.text())
+    }
+
     /// What runs for a recording of the file that plays (Record Video), as
     /// [`App::smoothing_plan`] but by the size the recording has, the
     /// video's own. The engine of a film made smaller for the screen may be
