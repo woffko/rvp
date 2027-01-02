@@ -9,7 +9,7 @@
 ![RVP playing a video in its own skin, RVP Default, with the playlist beside it](docs/images/player.webp)
 
 RVP (Rust Video Player) is a fan project. It was started by a long-time
-PotPlayer user who wanted the player they know on Linux as well as on
+[PotPlayer](https://potplayer.tv) user who wanted the player they know on Linux as well as on
 Windows: the same window, the same menus and keys, the same settings and
 the same sound. RVP follows PotPlayer function by function, as closely
 as it can, and adds a few things of its own.
@@ -18,38 +18,47 @@ RVP is not affiliated with PotPlayer or its makers. It contains none of
 PotPlayer's files: it draws its own skin and logo, and reads PotPlayer's
 skins only from where you already have them.
 
-## The idea
+## Getting RVP
 
-PotPlayer is one of the most complete video players there is, but it
-runs only on Windows. RVP aims to feel familiar to anyone who uses it:
+Download 0.1.0-beta.2 from [Releases](https://github.com/woffko/rvp/releases).
+The release notes list the changes and known issues.
 
-- **It looks the same.** The classic PotPlayer window, with RVP's own
-  skin, RVP Default, or with the PotPlayer skins you have (BlackSpace and
-  the others load as they are, colour themes included).
-- **It works the same.** PotPlayer's right-click menu, its default keys
-  and mouse actions, and its Preferences tree, page by page.
-- **It sounds the same.** PotPlayer's volume steps and its normalizer
-  were measured and reproduced: RVP's normalizer follows recordings of
-  PotPlayer's within 0.1 dB.
+| System | File | How |
+|--------|------|-----|
+| Windows 10 and 11, 64-bit | `...-windows-x64-setup.exe` | An installer for the current user, without administrator rights. |
+| Windows 10 and 11, 64-bit | `...-windows-x64-portable.zip` | Unpack it anywhere; the settings stay in that folder. |
+| Ubuntu 22.04 and newer, Debian | `rvp_..._amd64.deb` | `sudo apt install ./FILE.deb` |
+| Fedora and other Linux, 64-bit | `...-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
 
-How far it got: 550 of the 672 commands in PotPlayer's menus, 635 of the
-1,040 options in its Preferences and 26 of its 29 command-line switches.
-Every item that is missing is listed with the reason in
-[docs/coverage](docs/coverage). They are mostly
-Windows' own machinery (DirectShow filters and renderers), TV tuners,
-Daum's online services, which no longer exist, and 3D subtitle modes that
-mpv cannot draw; searching for subtitles online is put off for later.
+For Arch Linux there is a [PKGBUILD](packaging/aur/PKGBUILD) in this
+repository. It hasn't been submitted to the AUR. You'll need to
+[make a source archive first](docs/building.md#arch-linux).
+
+The downloads are unsigned. Windows SmartScreen may say it protected
+your PC. Check that you got the file from the release page and compare
+its SHA-256 with `SHA256SUMS.txt` there. If it matches and you trust
+the download, choose **More info** and **Run anyway**. This is a beta.
+Expect rough edges.
 
 ## What it can do
+
+See the [full list](docs/features.md) for sources, recording, subtitles
+and differences between systems. The [menu table](docs/coverage/menus.md)
+lists the default keys. You can also
+[control playback from a phone](#remote-control-from-your-phone).
 
 ![The right-click menu, with PotPlayer's items and keys](docs/images/menu.webp)
 
 **Playback**
 
-- Plays almost any video or audio file, network streams, and videos from
-  streaming sites (through yt-dlp, if you have it).
-- DVDs and Blu-ray discs with their menus, audio CDs, webcams and capture
-  devices, and screen capture.
+- Audio and video files, folders and streams. For videos on streaming
+  sites, install [yt-dlp](https://github.com/yt-dlp/yt-dlp) separately.
+- DVDs and Blu-ray discs with menus, and audio CDs. RVP includes no
+  decryption software. Encrypted discs need your own libraries and keys.
+  Java-based Blu-ray menus also need Java.
+- Webcams, capture devices and the screen as video sources, without
+  audio. Screen capture on Linux needs X11.
+- One window or several, a sleep timer and actions when playback ends.
 - Hardware decoding, speed control, frame stepping, A-B repeat, skipping
   intros and endings, bookmarks and chapters.
 - Remembers where you stopped in every file, and still knows it after a
@@ -58,26 +67,34 @@ mpv cannot draw; searching for subtitles online is put off for later.
 **Playlist**
 
 - Albums in tabs, as in PotPlayer, with shuffle, repeat and a queue.
-- Imports PotPlayer's own playlists.
-- Thumbnails over the seek bar and a scene browser.
+- Reads and writes PotPlayer playlists, M3U, M3U8 and PLS.
+- A scene browser and a thumbnail when you point at the seek bar.
+  In beta.2 the preview works again after seeking with smoothing on.
 
 **Picture**
 
-- Brightness, contrast and colour controls, aspect ratio, crop, zoom,
+- Brightness, contrast and color controls, aspect ratio, crop, zoom,
   rotation and deinterlacing.
 - PotPlayer's pixel shaders, translated so they run in RVP.
 - Upscalers, sharpening, 3D and 360° video.
 - Frame captures to a file or the clipboard, and contact sheets.
+- VapourSynth scripts and a choice of renderers. New Windows installations
+  use Direct3D 11 and automatic hardware decoding. If the Direct3D check
+  fails or takes over two seconds, RVP uses OpenGL for that session.
+  Linux starts with OpenGL. Upgrades keep your settings.
+- Record a stream as it arrives or save the picture with filters.
 
 **Sound**
 
-- A ten-band equalizer with PotPlayer's presets, the normalizer, reverb,
-  Crystality and noise reduction.
+- A ten-band equalizer with PotPlayer's presets, reverb, Crystality and
+  noise reduction. In tests, the normalizer matched recordings of
+  PotPlayer's output to within 0.1 dB.
 - Speaker setups and downmixing, audio delay, a second audio device, and
   recording what RVP plays.
-- Sound that comes back by itself: after a USB DAC was switched off, a
-  monitor went to sleep, or a film was paused for long, RVP opens the
-  sound again on the device that is there.
+- External tracks, pass-through and exclusive audio.
+- Visualizations, album art and slideshows.
+- If a USB DAC disconnects, a monitor goes to sleep or playback resumes
+  after a long pause, RVP restores sound on an available device.
 
 **Subtitles**
 
@@ -85,9 +102,13 @@ mpv cannot draw; searching for subtitles online is put off for later.
 
 - SRT, ASS, WebVTT and the subtitles inside videos, with their styles,
   position and timing.
-- A subtitle browser and editor.
-- Subtitles made from a video's speech, on your own computer and offline
-  (with whisper.cpp).
+- A second subtitle in another language, a browser and an editor.
+- RVP can turn speech into subtitles offline on your computer. Transcribe
+  a whole file, follow the dialogue in real time or have RVP start when
+  a file has no subtitles. The packages include the CPU and Vulkan engines.
+  Download a [whisper.cpp](https://github.com/ggml-org/whisper.cpp) model.
+  In Preferences, the page for subtitles from audio shows the models
+  folder. Click **Open** and put the `ggml-<model>.bin` file there.
 
 **Settings, keys and the control panel**
 
@@ -97,8 +118,7 @@ mpv cannot draw; searching for subtitles online is put off for later.
   PotPlayer's own.
 - Preferences with search, and presets you can switch between, export and
   import.
-- Takes over PotPlayer's settings: a list shows first what will change, and
-  Undo Import, or the preset RVP saves before, takes you back.
+  RVP can choose a preset automatically for a file.
 - The F7 control panel for sound, picture, subtitles and playback.
 - The interface in fourteen languages: English, Russian, Brazilian
   Portuguese, German, Spanish, French, Italian, Polish, Ukrainian,
@@ -116,42 +136,80 @@ mpv cannot draw; searching for subtitles online is put off for later.
 - Windows that follow the system's light or dark theme.
 - Keeps the screen awake while a video plays and can pause when the
   screen locks.
-- Updates itself: RVP finds a new version, downloads it, installs it and
-  starts again (see [Updates](#updates)).
-- Can read its notices aloud and takes an Xbox controller.
+- A screen saver, spoken notices, touch and Xbox controller support.
 
-## A little more than PotPlayer
+## Smooth motion
 
 ![Preferences: Motion Smoothing](docs/images/settings-smoothing.webp)
 
-- **Linux.** RVP runs on Linux as well as Windows, with the same
-  settings and the same look.
-- **Smooth motion without SVP.** Like PotPlayer, RVP works with SVP 4.
-  It can also make films smoother by itself: seven engines, from a light
-  blend to motion compensation and AI-based frame interpolation (RIFE),
-  three of them NVIDIA's for its cards. RVP measures what your
-  computer can manage and picks the best engine that keeps up.
-- **A power budget for the graphics card.** RVP keeps the card under a
-  share of its power by turning down its own work step by step, so heavy
-  settings do not push the card to its limit.
-- **Other players' skins.** Classic Winamp skins, VLC skins, and mpv's
-  on-screen controllers.
-- **Remote control.** From your phone's browser with nothing to install,
-  or with a ready-made remote for Unified Remote
-  ([below](#remote-control-from-your-phone)).
+Smoothing is off by default. Press **Ctrl+Shift+I** to switch it on or open
+**Preferences > Video > Motion Smoothing**. On a new installation,
+**Automatic** picks an engine for each film based on measurements on
+your computer. An upgrade keeps your choice. You can also
+select any of the seven engines yourself. Press **Tab** for INFO
+to see which engine is running, at what rate and size, or why it is off.
 
-Some things cannot work everywhere. On Linux, a Wayland desktop does not
-let programs place their windows or keep them on top, and Direct3D's HDR
-output and NVIDIA's RTX Video are Windows-only. Such limits are listed in
-[docs/coverage/linux.md](docs/coverage/linux.md).
+| Engine | What it needs |
+|---|---|
+| Blend | Little processing power. It mixes neighboring frames. |
+| MVTools | CPU |
+| [RIFE](https://github.com/hzwer/Practical-RIFE) or RIFE (half-size search) | A graphics card with Vulkan |
+| RIFE (TensorRT) or RIFE (TensorRT, half-size search) | NVIDIA GeForce RTX 20 series or newer |
+| NVIDIA Optical Flow | RTX 30 series or newer, up to 1080p. On Linux, use the Vulkan renderer. |
 
-### Remote control from your phone
+The two half-size variants look for movement at half resolution.
+Try them for fast scenes. TensorRT needs an extra download from NVIDIA
+after you accept its terms. Allow 2.2 GB on Windows or 3.8 GB on Linux.
+
+After upgrading, leave smoothing on with nothing playing so RVP can
+measure performance again. Until then, films above 1080p use Blend.
+In beta.2 the **Motion compensation up to** setting changes from
+1080p to 2160p for MVTools and RIFE. To keep the old limit, set it
+back to 1080p once.
+
+If the sound drifts out of sync on variable-frame-rate recordings,
+turn smoothing off. RIFE can also make full-range video look washed out.
+
+Profiles range from **Full size** to **Low power**. RVP steps down
+if frames drop. On NVIDIA and AMD cards, the power budget is on by
+default. RVP reduces its own workload in steps to stay below 90% of
+the card's rated power. It never changes the card's limits.
+
+To use [SVP 4](https://www.svp-team.com), start SVP 4 Manager and turn
+on **Enable SVP support** in Preferences.
+
+## Coming from PotPlayer
+
+Leave your `.dsf` skin where it is. RVP loads BlackSpace and other
+PotPlayer skins with their color themes. Or stay with RVP Default.
+RVP also reads classic Winamp and VLC skins and mpv's on-screen controllers.
+
+On Windows, import settings from the registry. On Linux, export them
+from PotPlayer first and open the `.reg` or `.ini` file in RVP. Preview
+the changes before applying them. **Undo Import** or the preset saved
+before import takes you back.
+
+RVP implements [550 of 672 menu commands](docs/coverage/menus.md),
+[635 of 1,040 preferences](docs/coverage/preferences.md) and
+[26 of 29 command-line switches](docs/coverage/command-line.md).
+The [tables](docs/coverage/README.md) explain what is missing, including
+DirectShow filters and renderers, TV tuners, Daum's discontinued
+services and some 3D subtitle modes. Online subtitle search is pending.
+
+
+Changes are checked on both Windows and Linux. RVP has built-in
+self-tests that drive the player as a user would, and the sound and the
+skins were compared with PotPlayer recordings and screenshots.
+
+## Remote control from your phone
 
 **In the phone's browser.** RVP can serve a remote control page to phones
 in your home network, on Windows and Linux: playback, position, volume,
 audio and subtitle tracks and their delays, speed, and your albums.
 
 <img src="docs/images/phone-page-player.webp" width="220" alt="RVP's page in a phone's browser: playback, position and volume"> <img src="docs/images/phone-page-tracks.webp" width="220" alt="The page's tracks, delays and speed"> <img src="docs/images/phone-page-list.webp" width="220" alt="The page's playlist">
+
+**Pair a phone**
 
 1. In RVP open Preferences > Remote Control, let phones control RVP and
    choose your network. On Windows, press **Let phones in…** once if RVP
@@ -162,20 +220,25 @@ audio and subtitle tracks and their delays, speed, and your albums.
 3. RVP shows four digits. When the phone shows the same ones, press
    **Allow**.
 
+**What the phone can do**
+
 The page is off until you turn it on, works only in the network you chose
 and only for phones you allowed, and cannot open files, close RVP or turn
 the computer off. Use it only in a network you trust. Turning it off or
 uninstalling RVP leaves the rule "RVP remote control page" in Windows'
 firewall: delete it there, under Inbound Rules.
 
-It can run over HTTP or HTTPS, as you choose there. Over HTTP it is not
-encrypted: others in the same network could see what plays and the names in
-your playlists, and someone who can change the network's traffic could
-control RVP in a paired phone's place. Over HTTPS nobody reads along, but the
-phone's browser warns that it does not know RVP's certificate, because RVP
-makes that itself, and it asks again from time to time. Compare the
-fingerprint it shows with the one on the settings page: without that,
-someone who can change the network's traffic could still get in between.
+**HTTP or HTTPS**
+
+HTTP leaves the connection unencrypted. Others on the network could
+see what plays and read playlist names. Someone who can change traffic
+could take control in a paired phone's place.
+
+HTTPS encrypts the connection. RVP makes its own certificate, so the
+browser warns about it and may ask again from time to time. Compare
+the fingerprint on the phone with the one in RVP's settings. Skipping
+this check leaves room for someone to intercept the connection.
+
 Pair the phone again after changing between the two, or when the router
 gives the computer another address.
 
@@ -197,97 +260,70 @@ speed and plays any entry of your albums.
 
 <img src="docs/images/remote-phone.webp" width="220" alt="RVP's remote in Unified Remote's app on an Android phone">
 
-This way is off until you turn it on too. RVP then listens on your computer
-only and refuses requests without its secret token; the phone talks to
-Unified Remote's server.
+This option is also off by default. RVP listens only on this computer.
+The phone talks to Unified Remote's server. Control requests need
+RVP's secret token. The [local JSON API](docs/control-api.md) also
+works with scripts.
 
-## How it was made
+## Updates
 
-RVP was built step by step, in this order:
+Since 0.1.0-alpha.5, RVP asks GitHub about new releases at startup.
+The check sends no information about your files. Turn it off on the
+General page or check manually under **Misc > Check for updates**
+or in About.
 
-1. **Studies.** Can mpv's playback library carry a PotPlayer-like
-   player? Does SVP work with it? Every PotPlayer key, menu item and
-   setting was catalogued, and its normalizer and volume were measured.
-2. **The skin engine.** RVP reads PotPlayer's skin files itself and draws
-   them as PotPlayer does, checked against screenshots of PotPlayer.
-3. **The player.** The window, playback and resume, then the menus and
-   the settings window.
-4. **Its own look.** RVP got its own logo and its own skin, drawn from
-   scratch, so it needs nothing of PotPlayer's.
-5. **Packages.** Installers for Windows and packages for Linux, and the
-   desktop's file associations and media controls.
-6. **Parity, area by area.** Sound, playback and the playlist, the
-   picture and the window, subtitles, the remaining preferences and
-   skins, remote control, and DVD and Blu-ray menus. Each area was
-   compared with PotPlayer item by item, and every gap got its reason.
-7. **Other players' skins** (Winamp, VLC, mpv's controllers).
-8. **Smooth motion without SVP.** First a study of the engines that
-   exist, then RVP's own smoothing and the power budget.
-9. **Linux.** The Linux side of every part, then checks on a real Linux
-   PC with an NVIDIA card, an audit of the Linux version, and its fixes.
+**Download and install** fetches the new version and checks its SHA-256.
+RVP then closes, installs the update and starts again. If a file is open,
+RVP waits for you to press **Install and restart** before it closes.
+Settings and playlists stay in place.
+This works for the Windows installer and portable version, AppImage
+and .deb (which asks for your password). On alpha.4 and earlier,
+install a newer version manually once.
 
-Changes are checked on both Windows and Linux. RVP has built-in
-self-tests that drive the player as a user would, and the sound and the
-skins were compared with recordings and screenshots of PotPlayer itself.
-The full plan and the report of each step are in [docs](docs).
+## Known limits
 
-## Getting RVP
+Some things cannot work everywhere. On Linux, a Wayland desktop does not
+let programs place their windows or keep them on top, and Direct3D's HDR
+output and NVIDIA's RTX Video are Windows-only. Such limits are listed in
+[docs/coverage/linux.md](docs/coverage/linux.md).
 
-RVP is in beta. The newest pre-release, 0.1.0-beta.2, is on the
-[Releases](https://github.com/woffko/rvp/releases) page, with what
-changed in it:
+A second launch on Wayland cannot raise the first window. For a tray
+icon on GNOME, install the AppIndicator extension. The pointer can
+disappear on [some Intel graphics](https://github.com/woffko/rvp/issues/1).
+The Xbox controller hasn't been tried on Linux. The remote page has had little testing on phones.
+On iPhone, the browser may refuse to continue past the HTTPS warning.
 
-| System | File | How |
-|--------|------|-----|
-| Windows 10 and 11, 64-bit | `...-windows-x64-setup.exe` | An installer for the current user, without administrator rights. |
-| Windows 10 and 11, 64-bit | `...-windows-x64-portable.zip` | Unpack it anywhere; the settings stay in that folder. |
-| Ubuntu 22.04 and newer, Debian | `rvp_..._amd64.deb` | `sudo apt install ./FILE.deb` |
-| Fedora and other Linux, 64-bit | `...-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
+## Help and bugs
 
-For Arch Linux the repository has an AUR recipe
-([packaging/aur](packaging/aur)).
+[Report a problem](https://github.com/woffko/rvp/issues) with the version
+from About and the steps to reproduce it. The playback and system
+information window and the Log page can help. By default, crash logs go
+to `%APPDATA%\RVP` on Windows or `~/.local/state/rvp` on Linux
+(`$XDG_STATE_HOME/rvp` if set). The portable version uses `state` beside
+the executable. Check for private details before sharing logs.
 
-The files are not signed: Windows' SmartScreen may say it protected your
-PC. Choose "More info", then "Run anyway". `SHA256SUMS.txt` on the release
-has each file's SHA-256.
+## Building from source
 
-Expect rough edges: [report](https://github.com/woffko/rvp/issues) what
-breaks with the version from the About window.
-
-### Updates
-
-From 0.1.0-alpha.5 on, RVP updates itself. When it starts, it asks GitHub
-whether a newer version is out, and shows what changed in it. Download and
-install fetches it, checks it, closes RVP, installs it and starts RVP
-again; your settings and playlists stay, and a film that plays is not
-interrupted. This works for the installer, the portable folder, the
-AppImage and the .deb, which asks for your password.
-
-- Ask at any time with Misc > Check for updates in the right-click menu,
-  or with the button in the About window.
-- Turn the question at the start off in the settings, on the General
-  page. The question goes to GitHub alone and says nothing about you or
-  your files.
-- 0.1.0-alpha.4 and older cannot do this yet: install the new version over
-  them by hand once.
-
-For building from source and the developers' notes, see
-[AGENTS.md](AGENTS.md) and [docs/PLAN.md](docs/PLAN.md).
+With Rust, Qt 6.10 and libmpv set up, run
+`cargo build --release --locked -p rvp-shell`. See the
+[build instructions](docs/building.md) for dependencies and checks.
 
 ## Thanks
 
-RVP stands on the work of others: mpv and FFmpeg play the media, Qt
-draws the windows, VapourSynth, MVTools and RIFE smooth the motion,
-whisper.cpp writes subtitles, libdvdnav and libbluray play the discs.
-And PotPlayer, the player it all started from.
+[mpv](https://mpv.io) and [FFmpeg](https://github.com/FFmpeg/FFmpeg)
+play the media. Qt draws the windows.
+[VapourSynth](https://github.com/vapoursynth/vapoursynth),
+[MVTools](https://github.com/dubhatervapoursynth/vapoursynth-mvtools)
+and RIFE smooth the motion. whisper.cpp writes subtitles. libdvdnav
+and libbluray play the discs. And PotPlayer started it all.
 
-[RVP Lite](https://github.com/KurosagiStar/rvp-Lite), the fork by
+RVP Lite, the fork by
 KurosagiStar, gave RVP the ideas for its fullscreen on Windows, the
 shuffle and repeat buttons of its default skin and the RTX Video Super
 Resolution switch.
 
 The screenshots show frames from *Sintel* and *Big Buck Bunny*,
-© Blender Foundation, under the Creative Commons Attribution 3.0 licence
+© Blender Foundation, under the Creative Commons Attribution 3.0 license
 ([durian.blender.org](https://durian.blender.org),
 [peach.blender.org](https://peach.blender.org)); the subtitle text is
 RVP's own. `tools/screenshots/tour.sh` takes them, except those of the
