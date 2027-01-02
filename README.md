@@ -43,8 +43,9 @@ Expect rough edges.
 ## What it can do
 
 See the [full list](docs/features.md) for sources, recording, subtitles
-and differences between systems. The [menu table](docs/coverage/menus.md)
-lists the default keys. You can also
+and differences between systems. The right-click menu shows the keys next
+to its items, and **Preferences > General > Keys and Mouse** lists them
+all. You can also
 [control playback from a phone](#remote-control-from-your-phone).
 
 ![The right-click menu, with PotPlayer's items and keys](docs/images/menu.webp)
@@ -69,7 +70,6 @@ lists the default keys. You can also
 - Albums in tabs, as in PotPlayer, with shuffle, repeat and a queue.
 - Reads and writes PotPlayer playlists, M3U, M3U8 and PLS.
 - A scene browser and a thumbnail when you point at the seek bar.
-  In beta.2 the preview works again after seeking with smoothing on.
 
 **Picture**
 
@@ -155,14 +155,17 @@ to see which engine is running, at what rate and size, or why it is off.
 | MVTools | CPU |
 | [RIFE](https://github.com/hzwer/Practical-RIFE) or RIFE (half-size search) | A graphics card with Vulkan |
 | RIFE (TensorRT) or RIFE (TensorRT, half-size search) | NVIDIA GeForce RTX 20 series or newer |
-| NVIDIA Optical Flow | RTX 30 series or newer, up to 1080p. On Linux, use the Vulkan renderer. |
+| NVIDIA Optical Flow | RTX 30 series or newer, up to 1080p. It needs the Vulkan renderer on Windows and Linux. Select Vulkan in **Preferences > Video** and restart RVP. |
 
 The two half-size variants look for movement at half resolution.
 Try them for fast scenes. TensorRT needs an extra download from NVIDIA
 after you accept its terms. Allow 2.2 GB on Windows or 3.8 GB on Linux.
 
-After upgrading, leave smoothing on with nothing playing so RVP can
-measure performance again. Until then, films above 1080p use Blend.
+RVP measures your computer while smoothing is on and nothing plays. Leave
+it open like that for a few minutes after you first switch smoothing on,
+and again after upgrading to beta.2. Until the measurements are done,
+films above 1080p use Blend.
+
 In beta.2 the **Motion compensation up to** setting changes from
 1080p to 2160p for MVTools and RIFE. To keep the old limit, set it
 back to 1080p once.
