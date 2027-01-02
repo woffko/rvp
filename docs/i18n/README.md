@@ -6,6 +6,22 @@ language is a translation written for RVP (D20, M19): its files in
 (`docs/i18n/<code>.md`). No language but English is written into RVP's
 code; adding a language is adding its files.
 
+## Correct a translation
+
+1. Find the English label and its context in the matching `.ts` file
+   under `shell/i18n`. Use `qml_` for a window, `menu_` for an action and
+   `packaging_` for desktop or installer text. See the table below.
+2. Check the language's glossary in this folder. Change the
+   `translation` element. Keep the `source`, placeholders such as `%1`,
+   shortcuts and markup intact.
+3. Run `cargo test -p rvp-app --test translations` from the repository
+   root. Check the result in the window if possible. The tests below
+   cover more than spelling.
+
+If you only want to report a mistake, include the language, where you
+saw the text, the current wording and your suggested replacement in an
+[issue](https://github.com/woffko/rvp/issues).
+
 ## The files
 
 | File | What | Made by |
